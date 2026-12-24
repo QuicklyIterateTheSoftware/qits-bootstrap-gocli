@@ -575,3 +575,30 @@ func TestPipelineAMaintenanceThatNeverLearnsTheReleaseStopsTheBoot(t *testing.T)
 		t.Error("opened a request")
 	}
 }
+
+// A FINALIZED REQUEST WITHOUT A VERSION ENDS THE WAIT AT ONCE. The Java's Json.text answers "" for
+// it, never null, so its wait is done on the first read: nothing is recorded for the blank version,
+// and the line and the note say it as it is.
+func TestPipelineAFinalizedRequestWithoutAVersionEndsTheWait(t *testing.T) {
+	reads := &pipelineTestTrainCounter{}
+	http := pipelineTestTrainReleasing(reads)
+	http.AnswerWith(pipelineTestTrainRead, func() api.Response {
+		reads.next()
+		return api.Response{Status: 200, Body: `{"request":` + pipelineTestTrainRequest("FINALIZED", "") + "}"}
+	})
+
+	pc, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, pipelineTestTrainGit(), http, pipelineTestTrainSoon),
+		pipelineTestTrainRelease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := reads.count(); n != 1 {
+		t.Errorf("read %d times", n)
+	}
+	if !pipelineTestTrainLogged(pc, "  qits-system-goservice  FINALIZED") {
+		t.Errorf("logs = %q", pc.logs)
+	}
+	if len(pc.notes) == 0 || pc.notes[len(pc.notes)-1] != "" {
+		t.Errorf("notes = %q", pc.notes)
+	}
+}

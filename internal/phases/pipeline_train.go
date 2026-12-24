@@ -179,7 +179,10 @@ func (p *pipelinePhases) releaseRequest(idPrefix, name, application string) engi
 					return engine.Poll[string]{}, errors.New(repo + ": " + verdict.Stop +
 						p.requestHelp(read, repoID))
 				}
-				if verdict.Version != "" {
+				// FINALIZED ends the wait at once, with or without a version: the Java's
+				// verdict.version() is "" then, not null. What follows records nothing for a
+				// blank version (recordRelease), and says it as it is.
+				if verdict.Finalized {
 					return engine.PollDone(verdict.Version, "FINALIZED"), nil
 				}
 				waiting := verdict.Waiting
@@ -382,6 +385,9 @@ func (p *pipelinePhases) openRequest(ctx context.Context, pc engine.PhaseContext
 
 // pipelineRequestVerdictRecord is what one read of a request says. Java: PipelinePhases.RequestVerdict.
 type pipelineRequestVerdictRecord struct {
+	// Finalized is the request done. Its Version may still be "": the Java's Json.text answers ""
+	// for a request without one, never null, and the wait ends on it all the same.
+	Finalized bool
 	// Version is the released version once FINALIZED, else "".
 	Version string
 	// Stop is the request's own words when it waits for a person, else "".
@@ -398,7 +404,7 @@ func pipelineRequestVerdict(request api.Node) pipelineRequestVerdictRecord {
 	state := api.Text(request, "state")
 	id := api.Text(request, "qualifiedId")
 	if state == "FINALIZED" {
-		return pipelineRequestVerdictRecord{Version: api.Text(request, "version")}
+		return pipelineRequestVerdictRecord{Finalized: true, Version: api.Text(request, "version")}
 	}
 	if PipelineStopStates[state] {
 		if pipelineRepeatsItself(request) {
