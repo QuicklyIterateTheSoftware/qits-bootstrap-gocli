@@ -205,7 +205,7 @@ func seedFileRegistryProbeCommand(storePaths []string) ([]string, error) {
 	}
 	script.WriteString("exit 0\n")
 	return platform.DockerHostRunArgv(docker.HostRunRemovedSpec("maven:3.9-eclipse-temurin-25").
-		Volume(SeedSeedRepoVolume + ":/repo:ro").
+		Volume(SeedSeedRepoVolume+":/repo:ro").
 		Entrypoint("sh").
 		Args("-c", script.String()).
 		Build())

@@ -209,7 +209,9 @@ func (j seedContractJar) tree() string { return "/contracts/" + j.ArtifactID + "
 // archive is where the archive is copied into the container.
 func (j seedContractJar) archive() string { return "/tmp/" + j.ArtifactID + "@" + j.Version + ".tar" }
 
-func (j seedContractJar) repositoryPath() string { return seedProtocolStorePath(j.ArtifactID, j.Version) }
+func (j seedContractJar) repositoryPath() string {
+	return seedProtocolStorePath(j.ArtifactID, j.Version)
+}
 
 // contractJars is EVERY CONTRACT JAR OF ONE KIND THE SEED'S BUILDS PIN, WITH ITS SOURCE FOUND. A pin
 // whose source this boot cannot read — a repository it clones no checkout of, a version that is

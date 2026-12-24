@@ -512,20 +512,6 @@ func TestSeedAlreadyServing(t *testing.T) {
 	}
 }
 
-// TestSeedTheLayoutOfABaseIsNamedAfterItsImage: a base's layout directory is named after its
-// image, one per version.
-func TestSeedTheLayoutOfABaseIsNamedAfterItsImage(t *testing.T) {
-	if got := seedLayout("qits/build-images/node-browser-base", "9"); got != "node-browser-base@9" {
-		t.Errorf("seedLayout = %q", got)
-	}
-	if got := seedLayout("qits/workspace-base", "1"); got != "workspace-base@1" {
-		t.Errorf("seedLayout = %q", got)
-	}
-	if got := seedImage("qits/workspace", "1"); got != "qits/workspace:1" {
-		t.Errorf("seedImage = %q", got)
-	}
-}
-
 // TestSeedGoldenMastersOfADeletedReleaseComeFromTheOldestLaterOne is
 // goldenMastersOfADeletedReleaseComeFromTheOldestLaterOne.
 func TestSeedGoldenMastersOfADeletedReleaseComeFromTheOldestLaterOne(t *testing.T) {

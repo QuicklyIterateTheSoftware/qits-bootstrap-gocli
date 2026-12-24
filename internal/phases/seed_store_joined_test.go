@@ -1,4 +1,4 @@
-//go:build port_seed && seed_joined
+//go:build port_seed && port_pipeline
 
 package phases
 

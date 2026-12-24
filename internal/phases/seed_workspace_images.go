@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
@@ -387,16 +386,6 @@ func (s *seedPhases) workspaceStoreImages(ctx context.Context) ([]pipelineStoreI
 		images = append(images, pipelineStoreImage{Repository: SeedMirrorNodeImage, Tag: v})
 	}
 	return images, nil
-}
-
-// seedSortedKeys is a map's keys in natural (string) order: a TreeMap's keySet.
-func seedSortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for key := range m {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // --- the images the train's Dockerfiles pin (qits-4828) --------------------------------------

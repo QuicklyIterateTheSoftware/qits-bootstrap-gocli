@@ -99,7 +99,11 @@ func (s *seedPhases) toolchainSeed() engine.Phase {
 // on the image the phase is about to use anyway. A probe that fails answers "none", which costs a
 // rebuild.
 func (s *seedPhases) fileRegistryHolds(ctx context.Context, storePaths []string) []string {
-	result := s.boot.Docker.Run(ctx, proc.CmdOf(seedFileRegistryProbeCommand(storePaths)).
+	command, err := seedFileRegistryProbeCommand(storePaths)
+	if err != nil {
+		return nil
+	}
+	result := s.boot.Docker.Run(ctx, proc.CmdOf(command).
 		WithCaptureLimit(len(storePaths)+100), nil)
 	if !result.OK() {
 		return nil

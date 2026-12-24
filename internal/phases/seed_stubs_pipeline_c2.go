@@ -27,10 +27,10 @@ func pipelineSeedStoreImage(name, version string) pipelineStoreImage {
 	return pipelineStoreImage{Repository: "qits/" + model.Application(name), Tag: version}
 }
 
-// pipelineStoreImages is PipelinePhases.storeImages(runnerVersion, workspace): the step images,
+// pipelineStoreImagesWith is PipelinePhases.storeImages(runnerVersion, workspace): the step images,
 // release-tools and the target's runner image, in the order they are asked for and pushed, then
 // the workspace-side images phase 1 built.
-func pipelineStoreImages(runnerVersion string, workspace []pipelineStoreImage) []pipelineStoreImage {
+func pipelineStoreImagesWith(runnerVersion string, workspace []pipelineStoreImage) []pipelineStoreImage {
 	var images []pipelineStoreImage
 	for _, name := range SeedStepImages {
 		images = append(images, pipelineStoreImage{Repository: "qits/build-images/" + name, Tag: "latest"})

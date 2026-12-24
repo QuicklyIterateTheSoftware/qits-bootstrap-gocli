@@ -187,7 +187,7 @@ func TestSeedTrainEveryPinnedImageIsPushed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pushed := pipelineStoreImages(runner, workspace)
+	pushed := pipelineStoreImagesWith(runner, workspace)
 	contains := func(image pipelineStoreImage) bool {
 		for _, p := range pushed {
 			if p == image {

@@ -270,12 +270,8 @@ func (s *seedPhases) npmStoreSeed(ctx context.Context, pc engine.PhaseContext, a
 			return "", err
 		}
 	}
-	sourced := map[platform.NpmPkg]bool{}
-	for _, source := range sources {
-		sourced[source.Pkg] = true
-	}
 	for _, pkg := range seedNpmPinOrder(pins) {
-		if !sourced[pkg] {
+		if _, sourced := sources[pkg]; !sourced {
 			continue
 		}
 		file := filepath.Join(staged, platform.NpmStorePath(pkg))
@@ -393,9 +389,8 @@ func (s *seedPhases) npmPinsAt(ctx context.Context, name, ref, origin string, pi
 }
 
 // npmSources is where each pinned package is built from, with what its build needs.
-func (s *seedPhases) npmSources(ctx context.Context, pins seedNpmPins, lost *[]string) []seedNpmSource {
-	var sources []seedNpmSource
-	have := map[platform.NpmPkg]bool{}
+func (s *seedPhases) npmSources(ctx context.Context, pins seedNpmPins, lost *[]string) map[platform.NpmPkg]seedNpmSource {
+	sources := map[platform.NpmPkg]seedNpmSource{}
 	for _, pkg := range seedNpmPinOrder(pins) {
 		closure, err := s.npmClosure(ctx, map[platform.NpmPkg]string{
 			pkg: strings.Join(seedSortedKeys(pins[pkg]), ", ")})
@@ -403,12 +398,8 @@ func (s *seedPhases) npmSources(ctx context.Context, pins seedNpmPins, lost *[]s
 			*lost = append(*lost, err.Error())
 			continue
 		}
-		// putAll into a LinkedHashMap: a package already found keeps its place.
-		for _, source := range closure {
-			if !have[source.Pkg] {
-				have[source.Pkg] = true
-				sources = append(sources, source)
-			}
+		for pkg, source := range closure {
+			sources[pkg] = source
 		}
 	}
 	return sources
