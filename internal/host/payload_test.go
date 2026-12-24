@@ -19,6 +19,7 @@ func checkout(t *testing.T) string {
 		mkdirs(t, filepath.Join(root, dir))
 	}
 	write(t, filepath.Join(root, "docker/Dockerfile.bootstrap"), "FROM scratch\n")
+	write(t, filepath.Join(root, "docker/cold-build.sh"), "#!/bin/sh\n")
 	write(t, filepath.Join(root, "go.mod"), "module x\n")
 	write(t, filepath.Join(root, "go.sum"), "")
 	write(t, filepath.Join(root, "cmd/qits-bootstrap/main.go"), "package main\n")

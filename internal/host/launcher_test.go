@@ -23,6 +23,7 @@ func cliCheckout(t *testing.T, temp, at string) string {
 	root := filepath.Join(temp, at)
 	mkdirs(t, filepath.Join(root, "docker"))
 	write(t, filepath.Join(root, Dockerfile), "FROM scratch\n")
+	write(t, filepath.Join(root, "docker/cold-build.sh"), "#!/bin/sh\n")
 	return root
 }
 
@@ -254,7 +255,7 @@ func TestTheLauncherBuildsStartsTheSupervisorAndRelaysThePayloadsExitCode(t *tes
 	for _, dir := range []string{"docker", "cmd", "internal"} {
 		mkdirs(t, filepath.Join(cli, dir))
 	}
-	for _, file := range []string{Dockerfile, "go.mod", "go.sum", "cmd/main.go", "internal/x.go"} {
+	for _, file := range []string{Dockerfile, "docker/cold-build.sh", "go.mod", "go.sum", "cmd/main.go", "internal/x.go"} {
 		write(t, filepath.Join(cli, file), file)
 	}
 	fake := &fakeDocker{reachable: true, images: map[string]bool{}, names: []string{Supervisor}}
