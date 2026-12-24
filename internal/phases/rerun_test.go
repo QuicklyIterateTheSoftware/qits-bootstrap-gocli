@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api/apitest"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/ingress"
@@ -52,10 +53,14 @@ func rerun(t *testing.T, services []string, deployerReleased, joined bool, deplo
 	var stacks []string
 	var mu sync.Mutex
 	up := joined
+	tasks := rerunTasks(services, deployments)
 	runner := proctest.NewScripted(func(command []string) proc.ProcessResult {
 		mu.Lock()
 		defer mu.Unlock()
 		line := strings.Join(command, " ")
+		if strings.HasPrefix(line, "docker ps --format") {
+			return proctest.OK(tasks...)
+		}
 		if strings.HasPrefix(line, "docker service ls") {
 			if strings.Contains(line, "label=qits.platform.deployments.deployment") {
 				if deployerReleased {
@@ -279,6 +284,23 @@ func TestRerunAfterTheTrainTheReleasedDeployerIsLeftAlone(t *testing.T) {
 	if len(r.stacks) != 1 || strings.Contains(r.stacks[0], "\n  "+strings.TrimPrefix(rerunDeployer, "qits_")+":\n") {
 		t.Errorf("stacks %d, or the released deployer is in the stack", len(r.stacks))
 	}
+}
+
+// rerunTasks is what docker ps lists of the services that stand there: a serving task of each
+// ACTIVE row whose service is among them, at the row's version (qits-5129: a row alone is no
+// proof).
+func rerunTasks(services, deployments []string) []string {
+	var tasks []string
+	for _, raw := range deployments {
+		row := api.Parse(raw)
+		service := api.Text(row, "containerName")
+		if api.Text(row, "status") != "ACTIVE" || !slices.Contains(services, service) {
+			continue
+		}
+		tasks = append(tasks, service+".1.abc|qits/"+api.Text(row, "applicationName")+":"+
+			api.Text(row, "version")+"|Up 3 hours (healthy)")
+	}
+	return tasks
 }
 
 func rerunRow(name, version, status string) string {

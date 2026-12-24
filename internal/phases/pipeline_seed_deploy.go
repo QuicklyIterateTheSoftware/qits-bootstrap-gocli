@@ -73,8 +73,17 @@ func (p *pipelinePhases) seedDeploy(name string) engine.Phase {
 				live = api.Text(active, "version")
 			}
 			if pipelineNewerRelease(live, version) {
-				pc.Note("already live at " + live + ", newer than the seed's " + version)
-				return nil
+				// The row alone is no proof (qits-5129): unwrap keeps the deployer's volume and
+				// removes every service, and the deployer never deploys a vanished one again.
+				if _, serving := p.platformContainer(ctx, name, live); serving {
+					pc.Note("already live at " + live + ", newer than the seed's " + version)
+					return nil
+				}
+				// The seed's version, not live: the manual door takes an older version than the
+				// newest row (its tip check is only for a replayed release), and the train hands
+				// live over again once its request is found FINALIZED.
+				pc.Log("  " + application + " has an ACTIVE row at " + live +
+					" but its service is gone — handing over the seed's " + version)
 			}
 			recorded := platform.NewBootstrapState(filepath.Join(b.State.WrapperDir,
 				platform.BootstrapStateFileName))
@@ -459,7 +468,13 @@ func (p *pipelinePhases) alreadyLive(ctx context.Context, pc engine.PhaseContext
 // running/unhealthy container counted as live once, and the rollback that followed looked like a
 // success.
 func (p *pipelinePhases) platformContainer(ctx context.Context, name, version string) (string, bool) {
-	container, ok := p.platformContainerAt(ctx, name, version)
+	return p.applicationContainer(ctx, model.Application(name), version)
+}
+
+// applicationContainer is platformContainer for an application as its deployments.yml spells it,
+// which is what the train knows a deployable by.
+func (p *pipelinePhases) applicationContainer(ctx context.Context, application, version string) (string, bool) {
+	container, ok := p.applicationContainerAt(ctx, application, version)
 	if !ok || !pipelineServing(container[1]) {
 		return "", false
 	}
@@ -474,14 +489,19 @@ func (p *pipelinePhases) platformContainer(ctx context.Context, name, version st
 // container was there and restarting, so the operator could not tell a build that had not finished
 // from one that had crash-looped.
 func (p *pipelinePhases) platformContainerAt(ctx context.Context, name, version string) ([2]string, bool) {
+	return p.applicationContainerAt(ctx, model.Application(name), version)
+}
+
+// applicationContainerAt is platformContainerAt for an application as its deployments.yml spells it.
+func (p *pipelinePhases) applicationContainerAt(ctx context.Context, application, version string) ([2]string, bool) {
 	env := p.boot.Config.EnvName
-	prefix := model.PdNamePrefix(name, env)
+	prefix := model.ApplicationPdNamePrefix(application, env)
 	// The swarm driver deploys a SERVICE under the wire alias, and swarm names its task
 	// containers <service>.<slot>.<taskid> — no qits-pd- prefix anywhere. Matching only the
 	// docker driver's names left this wait blind while the deployer's log said "Deployed …
 	// into the platform": measured on the third flip boot, 44 minutes staring at a healthy
 	// healthy task.
-	alias := model.WireAlias(name, env)
+	alias := model.ApplicationWireAlias(application, env)
 	var notServing [2]string
 	found := false
 	// A pipe separator, deliberately: the process pipeline strips control characters — tabs

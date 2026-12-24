@@ -176,6 +176,8 @@ it.
   and with commands that work on that server (`(*pipelinePhases).requestHelp`); never work around
   one. The one exception is a failure an EARLIER run left (qits-4849): `(*pipelinePhases).rerunFailed`
   reruns it once, never in a loop, and never one that happened in the same run.
+  A rerun's FINALIZED request skips a deployable only while docker shows it serving that release
+  or a newer one; otherwise the release goes to the deployer's manual door again (qits-5129).
   The consumer's owed pin bump is qits-maintenance's to join to the open request (qits-4064), not
   this program's. Older pinned versions are not rebuilt.
 - **After `edge-ready`, the bearer-only APIs go through the edge, latched** (qits-1430, epic

@@ -225,10 +225,12 @@ func TestPipelineASeedDeploymentThatDoesNotLandStopsTheBoot(t *testing.T) {
 // A rerun after the train: a newer release is live, and the seed does not replace it.
 func TestPipelineASeedIsNotHandedOverWhenANewerReleaseIsLive(t *testing.T) {
 	http := apitest.New().Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf(
-		pipelineTestEnvRow("d-9", "qits-system-go", "2099.101.1", "ACTIVE", "prod-qits-system-go.1.abc")).Body)
-	b, temp := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
+		pipelineTestEnvRow("d-9", "qits-system-go", "2099.101.1", "ACTIVE", "prod-qits-system-go")).Body)
+	b, temp := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker([]string{
+		"prod-qits-system-go.1.abc|qits/qits-system-go:2099.101.1@sha256:abc|Up 3 hours (healthy)"}), http, nil)
+	pc := &recorder{}
 
-	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{}); err != nil {
+	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), pc); err != nil {
 		t.Fatal(err)
 	}
 
@@ -237,6 +239,46 @@ func TestPipelineASeedIsNotHandedOverWhenANewerReleaseIsLive(t *testing.T) {
 	}
 	if strings.Contains(pipelineTestEnvRecordedState(t, temp), "SEED_DEPLOYED_") {
 		t.Error("recorded")
+	}
+	if len(pc.notes) == 0 || pc.notes[len(pc.notes)-1] != "already live at 2099.101.1, newer than the seed's "+
+		pipelineTestEnvRelease {
+		t.Errorf("notes = %q", pc.notes)
+	}
+}
+
+// AFTER unwrap (qits-5129): the newer release's row is still ACTIVE, but its service is gone, and
+// the deployer never deploys it again by itself. The seed is handed over at its own version.
+func TestPipelineAfterUnwrapANewerRowWithoutItsServiceGetsTheSeedHandedOver(t *testing.T) {
+	http := apitest.New().Answer(pipelineTestEnvDoor, 202, "")
+	http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
+		newer := pipelineTestEnvRow("d-9", "qits-system-go", "2099.101.1", "ACTIVE", "prod-qits-system-go")
+		if pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
+			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-10", "qits-system-go",
+				pipelineTestEnvRelease, "ACTIVE", "prod-qits-system-go"), newer)
+		}
+		return pipelineTestEnvDeploymentsOf(newer)
+	})
+	// Another version's task, and the newer one's name with no serving status, are no proof.
+	b, temp := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker([]string{
+		"prod-qits-system-go.1.abc|qits/qits-system-go:2026.1.1|Up 3 hours (healthy)",
+		"prod-qits-system-go.1.def|qits/qits-system-go:2099.101.1|Restarting (1) 4 seconds ago"}), http, nil)
+	pc := &recorder{}
+
+	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), pc); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := pipelineTestEnvCount(http, pipelineTestEnvDoor); n != 1 {
+		t.Fatalf("door posted %d times", n)
+	}
+	if got := http.Bodies[pipelineTestEnvDoor]; !strings.Contains(got, `"version":"`+pipelineTestEnvRelease+`"`) {
+		t.Errorf("door body %s", got)
+	}
+	if !strings.Contains(pipelineTestEnvRecordedState(t, temp), "SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestEnvRelease) {
+		t.Error("not recorded")
+	}
+	if !pipelineTestTrainLogged(pc, "ACTIVE row at 2099.101.1 but its service is gone") {
+		t.Errorf("logs = %q", pc.logs)
 	}
 }
 

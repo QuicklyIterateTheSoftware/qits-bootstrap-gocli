@@ -74,24 +74,26 @@ func pipelineTestTrainBoot(t *testing.T, runner proc.Runner, http *apitest.Canne
 // pipelineTestTrainGit is deployDocker plus the plumbing the bootstrap commit is written with
 // (trainGit): git answers every checkout with the release and main's sha, a push is accepted.
 func pipelineTestTrainGit() *proctest.Scripted {
-	return proctest.NewScripted(func(argv []string) proc.ProcessResult {
-		line := strings.Join(argv, " ")
-		switch {
-		case strings.Contains(line, " show -s --format=%ct %cz"):
-			return proctest.OK("1765900000 +0100")
-		case strings.Contains(line, " hash-object -w --stdin"):
-			return proctest.OK("b10bb10bb10bb10bb10bb10bb10bb10bb10bb10b")
-		case strings.Contains(line, " write-tree"):
-			return proctest.OK("7ree7ree7ree7ree7ree7ree7ree7ree7ree7ree")
-		case strings.Contains(line, " commit-tree "):
-			return proctest.OK(pipelineTestTrainCommit)
-		case strings.HasPrefix(line, "git -C") && strings.Contains(line, " tag --list"):
-			return proctest.OK(pipelineTestTrainReleaseTag)
-		case strings.HasPrefix(line, "git -C") && strings.Contains(line, " rev-list"):
-			return proctest.OK(pipelineTestTrainMainSha)
-		}
-		return proctest.OK()
-	})
+	return proctest.NewScripted(pipelineTestTrainGitAnswer)
+}
+
+func pipelineTestTrainGitAnswer(argv []string) proc.ProcessResult {
+	line := strings.Join(argv, " ")
+	switch {
+	case strings.Contains(line, " show -s --format=%ct %cz"):
+		return proctest.OK("1765900000 +0100")
+	case strings.Contains(line, " hash-object -w --stdin"):
+		return proctest.OK("b10bb10bb10bb10bb10bb10bb10bb10bb10bb10b")
+	case strings.Contains(line, " write-tree"):
+		return proctest.OK("7ree7ree7ree7ree7ree7ree7ree7ree7ree7ree")
+	case strings.Contains(line, " commit-tree "):
+		return proctest.OK(pipelineTestTrainCommit)
+	case strings.HasPrefix(line, "git -C") && strings.Contains(line, " tag --list"):
+		return proctest.OK(pipelineTestTrainReleaseTag)
+	case strings.HasPrefix(line, "git -C") && strings.Contains(line, " rev-list"):
+		return proctest.OK(pipelineTestTrainMainSha)
+	}
+	return proctest.OK()
 }
 
 func pipelineTestTrainRequest(state, extra string) string {
@@ -253,21 +255,168 @@ func TestPipelineTheTrainReleasesARepositoryThroughOneRequest(t *testing.T) {
 	}
 }
 
-// A rerun finds the FINALIZED request of its branch and pushes nothing.
+// pipelineTestTrainVersion is what the FINALIZED request of the branch released.
+const pipelineTestTrainVersion = "2026.1217.90000"
+
+// pipelineTestTrainFinalized is a list that holds the FINALIZED request of the branch.
+func pipelineTestTrainFinalized() *apitest.Canned {
+	return apitest.New().Answer(pipelineTestTrainList, 200, `{"requests":[`+
+		pipelineTestTrainRequest("FINALIZED", `,"version":"`+pipelineTestTrainVersion+`"`)+"]}")
+}
+
+// pipelineTestTrainGitWith is pipelineTestTrainGit over a docker whose ps lists tasks.
+func pipelineTestTrainGitWith(tasks ...string) *proctest.Scripted {
+	return proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		if strings.HasPrefix(strings.Join(argv, " "), "docker ps --format") {
+			return proctest.OK(tasks...)
+		}
+		return pipelineTestTrainGitAnswer(argv)
+	})
+}
+
+func pipelineTestTrainPushed(runner *proctest.Scripted) bool {
+	return pipelineTestTrainIndexOf(runner.Lines(), func(l string) bool { return strings.Contains(l, " push ") }) >= 0
+}
+
+// A rerun finds the FINALIZED request of its branch and pushes nothing, while the release serves.
 func TestPipelineARerunPassesARequestAlreadyFinalized(t *testing.T) {
-	http := apitest.New().Answer(pipelineTestTrainList, 200, `{"requests":[`+
-		pipelineTestTrainRequest("FINALIZED", `,"version":"2026.1217.90000"`)+"]}")
-	runner := pipelineTestTrainGit()
+	http := pipelineTestTrainFinalized()
+	runner := pipelineTestTrainGitWith("prod-qits-system-go.1.abc|qits/qits-system-go:" +
+		pipelineTestTrainVersion + "@sha256:abc|Up 3 hours (healthy)")
 	_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, runner, http, nil), pipelineTestTrainDeploy)
 	reason, skipped := engine.IsSkip(err)
-	if !skipped || !strings.Contains(reason, "2026.1217.90000") {
+	if !skipped || !strings.Contains(reason, pipelineTestTrainVersion) {
 		t.Errorf("err = %v, want a skip naming the version", err)
 	}
 	if pipelineTestTrainHas(http.Calls, pipelineTestTrainOpen) {
 		t.Error("opened a request")
 	}
-	if pipelineTestTrainIndexOf(runner.Lines(), func(l string) bool { return strings.Contains(l, " push ") }) >= 0 {
+	if pipelineTestTrainHas(http.Calls, pipelineTestTrainDoor) {
+		t.Error("asked the deployer's door")
+	}
+	if pipelineTestTrainPushed(runner) {
 		t.Error("pushed")
+	}
+}
+
+// A newer release that serves on its ACTIVE row is passed by too.
+func TestPipelineARerunPassesAFinalizedRequestWhileANewerReleaseServes(t *testing.T) {
+	http := pipelineTestTrainFinalized()
+	http.Answer(pipelineTestTrainDeployments, 200, pipelineTestEnvDeploymentsOf(
+		pipelineTestEnvRow("d-9", "qits-system-go", "2099.101.1", "ACTIVE", "prod-qits-system-go")).Body)
+	runner := pipelineTestTrainGitWith("prod-qits-system-go.1.abc|qits/qits-system-go:2099.101.1|Up 3 hours (healthy)")
+	_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, runner, http, nil), pipelineTestTrainDeploy)
+	reason, skipped := engine.IsSkip(err)
+	if !skipped || !strings.Contains(reason, "serves the newer 2099.101.1") {
+		t.Errorf("err = %v, want a skip naming the newer release", err)
+	}
+	if pipelineTestTrainHas(http.Calls, pipelineTestTrainDoor) {
+		t.Error("asked the deployer's door")
+	}
+}
+
+// AFTER unwrap (qits-5129): the request is FINALIZED and its row ACTIVE, but nothing runs it, and
+// the deployer never deploys a vanished service again by itself. The release is handed to it at
+// the manual door and waited for; nothing is pushed and no request opened.
+func TestPipelineAfterUnwrapAFinalizedDeployWhoseServiceIsGoneIsHandedToTheDeployerAgain(t *testing.T) {
+	http := pipelineTestTrainFinalized()
+	http.Answer(pipelineTestTrainDoor, 202, "")
+	http.AnswerWith(pipelineTestTrainDeployments, func() api.Response {
+		gone := pipelineTestEnvRow("d-0", "qits-system-go", pipelineTestTrainVersion, "ACTIVE", "prod-qits-system-go")
+		if pipelineTestTrainHas(http.Calls, pipelineTestTrainDoor) {
+			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
+				pipelineTestTrainVersion, "ACTIVE", "prod-qits-system-go"), gone)
+		}
+		return pipelineTestEnvDeploymentsOf(gone)
+	})
+	runner := pipelineTestTrainGitWith()
+	b := pipelineTestTrainBoot(t, runner, http, nil)
+	state := filepath.Join(b.State.WrapperDir, ".qits-bootstrap.env")
+	if err := os.WriteFile(state, []byte("SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestTrainReleaseTag+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	pc, err := pipelineTestTrainRun(b, pipelineTestTrainDeploy)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if n := pipelineTestTrainCalls(http, pipelineTestTrainDoor); n != 1 {
+		t.Errorf("door posted %d times", n)
+	}
+	want := `{"repoId":"` + pipelineTestTrainStorageID + `","projectId":"qits","repoName":"qits-system-goservice",` +
+		`"application":"qits-system-go","version":"` + pipelineTestTrainVersion + `"}`
+	if got := http.Bodies[pipelineTestTrainDoor]; got != want {
+		t.Errorf("door body = %s", got)
+	}
+	if pipelineTestTrainHas(http.Calls, pipelineTestTrainOpen) {
+		t.Error("opened a request")
+	}
+	if pipelineTestTrainPushed(runner) {
+		t.Error("pushed")
+	}
+	if !pipelineTestTrainLogged(pc, "is released but not running") ||
+		!pipelineTestTrainLogged(pc, pipelineTestTrainVersion+" FINALIZED") {
+		t.Errorf("logs = %q", pc.logs)
+	}
+	if len(pc.notes) == 0 || pc.notes[len(pc.notes)-1] != pipelineTestTrainVersion {
+		t.Errorf("notes = %q", pc.notes)
+	}
+	recorded, _ := os.ReadFile(state)
+	if strings.Contains(string(recorded), "SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestTrainReleaseTag) {
+		t.Errorf("the seed record stayed: %s", recorded)
+	}
+}
+
+// A door that refuses, and a deployment that does not land, fail the phase with the way on.
+func TestPipelineAFinalizedDeployHandedOverAgainThatDoesNotLandFails(t *testing.T) {
+	refused := pipelineTestTrainFinalized()
+	refused.Answer(pipelineTestTrainDoor, 403, "qits:system required")
+	refused.Answer(pipelineTestTrainDeployments, 200, pipelineTestEnvDeploymentsOf().Body)
+	_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, pipelineTestTrainGitWith(), refused, nil),
+		pipelineTestTrainDeploy)
+	pipelineTestTrainWant(t, err, "the deployer refused qits-system-go "+pipelineTestTrainVersion, "403")
+
+	for _, status := range []string{"FAILED", "STARTING"} {
+		http := pipelineTestTrainFinalized()
+		http.Answer(pipelineTestTrainDoor, 202, "")
+		http.AnswerWith(pipelineTestTrainDeployments, func() api.Response {
+			if pipelineTestTrainHas(http.Calls, pipelineTestTrainDoor) {
+				return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
+					pipelineTestTrainVersion, status, "prod-qits-system-go"))
+			}
+			return pipelineTestEnvDeploymentsOf()
+		})
+		_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, pipelineTestTrainGitWith(), http,
+			map[string]string{"QITS_DEPLOY_TIMEOUT": "PT0.05S"}), pipelineTestTrainDeploy)
+		want := "QITS_DEPLOY_TIMEOUT"
+		if status == "FAILED" {
+			want = "DEPLOY FAILED"
+		}
+		pipelineTestTrainWant(t, err, "the deployment of qits-system-go "+pipelineTestTrainVersion, want,
+			"Rerun the bootstrap")
+		if _, skipped := engine.IsSkip(err); skipped {
+			t.Errorf("%s: skipped", status)
+		}
+	}
+}
+
+// A repository that deploys nothing passes its FINALIZED request by without asking docker or the
+// deployer.
+func TestPipelineAFinalizedReleaseAsksNeitherDockerNorTheDeployer(t *testing.T) {
+	http := pipelineTestTrainFinalized()
+	runner := pipelineTestTrainGitWith()
+	_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, runner, http, nil), pipelineTestTrainRelease)
+	if _, skipped := engine.IsSkip(err); !skipped {
+		t.Errorf("err = %v, want a skip", err)
+	}
+	for _, call := range http.Calls {
+		if strings.Contains(call, "-qits-deployments-goservice:") {
+			t.Errorf("asked the deployer: %s", call)
+		}
+	}
+	if pipelineTestTrainIndexOf(runner.Lines(), func(l string) bool { return strings.HasPrefix(l, "docker ") }) >= 0 {
+		t.Errorf("asked docker: %q", runner.Lines())
 	}
 }
 

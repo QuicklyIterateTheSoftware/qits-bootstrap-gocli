@@ -99,8 +99,34 @@ func (p *pipelinePhases) releaseRequest(idPrefix, name, application string) engi
 			if err := p.recordRelease(ctx, name, version); err != nil {
 				return err
 			}
-			return engine.Skip(repo + " " + version + " is released from " + branch + " (" +
-				api.Text(released, "qualifiedId") + ")")
+			skip := repo + " " + version + " is released from " + branch + " (" +
+				api.Text(released, "qualifiedId") + ")"
+			// A blank version leaves nothing to hand over.
+			if !deploys || strings.TrimSpace(version) == "" {
+				return engine.Skip(skip)
+			}
+			// FINALIZED says it was deployed once, not that it runs (qits-5129): unwrap removes
+			// every service and keeps the deployer's rows, and the deployer never deploys a
+			// vanished service again.
+			newer, serving, err := p.servesRelease(ctx, application, version)
+			if err != nil {
+				return err
+			}
+			if serving {
+				if newer != "" {
+					skip += ", and " + application + " serves the newer " + newer
+				}
+				return engine.Skip(skip)
+			}
+			if err := p.deployAgain(ctx, pc, name, repoID, application, version); err != nil {
+				return err
+			}
+			if err := p.clearSeedRecord(application); err != nil {
+				return err
+			}
+			pc.Log("  " + repo + " " + version + " FINALIZED")
+			pc.Note(version)
+			return nil
 		}
 		var request api.Node
 		var found bool
@@ -209,23 +235,96 @@ func (p *pipelinePhases) releaseRequest(idPrefix, name, application string) engi
 			return err
 		}
 		if pdLog != nil {
-			// The release's own image runs now, so there is no seed left to hand over again.
-			recorded := platform.NewBootstrapState(filepath.Join(b.State.WrapperDir,
-				platform.BootstrapStateFileName))
-			if err := recorded.Read(); err != nil {
+			if err := p.clearSeedRecord(application); err != nil {
 				return err
-			}
-			if _, ok := recorded.SeedDeployed(application); ok {
-				recorded.PutSeedDeployed(application, "")
-				if err := recorded.Write(); err != nil {
-					return err
-				}
 			}
 		}
 		pc.Log("  " + repo + " " + version + " FINALIZED")
 		pc.Note(version)
 		return nil
 	}}
+}
+
+// clearSeedRecord empties SEED_DEPLOYED_<APP>: the release's own image runs now, so there is no
+// seed left to hand over again.
+func (p *pipelinePhases) clearSeedRecord(application string) error {
+	recorded := platform.NewBootstrapState(filepath.Join(p.boot.State.WrapperDir,
+		platform.BootstrapStateFileName))
+	if err := recorded.Read(); err != nil {
+		return err
+	}
+	if _, ok := recorded.SeedDeployed(application); ok {
+		recorded.PutSeedDeployed(application, "")
+		return recorded.Write()
+	}
+	return nil
+}
+
+// servesRelease is whether docker runs application, serving, at version or at a newer release
+// whose row is ACTIVE; newer is that release, or "". The image TAG decides, and that matters for
+// qits-deployments: after unwrap its seed service runs under the same service name as its
+// release.
+func (p *pipelinePhases) servesRelease(ctx context.Context, application, version string) (newer string,
+	serving bool, err error) {
+	b := p.boot
+	if _, ok := p.applicationContainer(ctx, application, version); ok {
+		return "", true, nil
+	}
+	active, ok, err := b.Pd.ActiveDeployment(ctx, b.Config.EnvName, application)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	live := api.Text(active, "version")
+	if !pipelineNewerRelease(live, version) {
+		return "", false, nil
+	}
+	if _, ok := p.applicationContainer(ctx, application, live); ok {
+		return live, true, nil
+	}
+	return "", false, nil
+}
+
+// deployAgain hands a FINALIZED release that does not run to the deployer's manual door, as
+// rerunFailed does, and waits for it, as a seed deploy does.
+//
+// qits-deployments' own release is no exception: the door restarts the deployer, and the wait
+// outlives that. A listing it cannot give while it restarts is waited past (missedDeployment), and
+// its successor marks the row ACTIVE when it starts (the deployer's SweepInFlight).
+func (p *pipelinePhases) deployAgain(ctx context.Context, pc engine.PhaseContext, name, repoID,
+	application, version string) error {
+	b := p.boot
+	repo := model.Repo(name)
+	// BEFORE ANYTHING IS HANDED OVER: the row of the deployment that went away must not end the
+	// wait.
+	before, found, err := b.Pd.NewestDeployment(ctx, b.Config.EnvName, application)
+	if err != nil {
+		return err
+	}
+	baseline := deploymentBaseline{}
+	if found {
+		baseline = deploymentBaseline{id: api.Text(before, "id"), held: true}
+	}
+	pc.Log("  " + application + " " + version + " is released but not running — handing it to " +
+		"the deployer again")
+	handed, err := b.Pd.SoftwareReleased(ctx, repoID, b.ProjectSlug(), repo, application, version)
+	if err != nil {
+		return err
+	}
+	if !handed.OK() {
+		return errors.New("the deployer refused " + application + " " + version +
+			" at its manual door: " + handed.Describe())
+	}
+	missed, err := p.missedDeployment(ctx, pc, application, version, baseline)
+	if err != nil {
+		return err
+	}
+	if missed != "" {
+		return errors.New("the deployment of " + missed + ". Rerun the bootstrap: it hands " +
+			application + " " + version + " over again. The deployer's own account: " +
+			"docker service logs --tail 100 " + platform.DockerStackService(platform.DockerStack,
+			model.WireAlias(model.Deployments, b.Config.EnvName)))
+	}
+	return nil
 }
 
 // PipelineReleaseEnd is the end of the wait for one release request, however much it still moves.

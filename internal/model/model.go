@@ -847,7 +847,15 @@ func SeedStorageID() string {
 // nothing to collide with. Warm, it mints a second client beside the live row and every deployed
 // peer still holds a credential for the first — a 401 whose cause is unreadable from either end.
 func WireAlias(name, envName string) string {
-	return envName + "-" + Application(name)
+	return ApplicationWireAlias(Application(name), envName)
+}
+
+// ApplicationWireAlias is WireAlias for an application as its deployments.yml spells it
+// (estate.Estate.Application), which is the name the deployer derives the service from. A train
+// deployable's file may spell another name than its model name does: qits-landing-app's says
+// qits-landing (qits-5129).
+func ApplicationWireAlias(application, envName string) string {
+	return envName + "-" + application
 }
 
 // PrivateNetwork is the encrypted overlay a private application lives on — the deployer's
@@ -982,7 +990,13 @@ func SeedNetworks(name, envName, indent string) string {
 //
 // The prefix is qits-pd-; the retired qits-cd's was qits-cd-.
 func PdNamePrefix(name, envName string) string {
-	return "qits-pd-" + envName + "-" + Application(name) + "-"
+	return ApplicationPdNamePrefix(Application(name), envName)
+}
+
+// ApplicationPdNamePrefix is PdNamePrefix for an application as its deployments.yml spells it,
+// for the reason ApplicationWireAlias gives.
+func ApplicationPdNamePrefix(application, envName string) string {
+	return "qits-pd-" + envName + "-" + application + "-"
 }
 
 // PdContainerOf is whether a container is the deployer's container OF THIS application — its
