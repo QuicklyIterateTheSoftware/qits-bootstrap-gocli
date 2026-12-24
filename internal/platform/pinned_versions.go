@@ -441,7 +441,14 @@ func pinnedVersionsGoPins(repository, ref string, sources PinnedVersionsSources,
 		return pins
 	}
 	for _, module := range modules {
-		pins.put(model.DeclaredModuleName(module.Path), module.Release())
+		// GoModules refused every version that is no release, so this cannot fail; the Java
+		// caught the same IllegalStateException around both.
+		release, err := module.Release()
+		if err != nil {
+			*warnings = append(*warnings, model.Repo(repository)+" "+ref+": "+err.Error())
+			return pinnedVersionsOrdered{}
+		}
+		pins.put(model.DeclaredModuleName(module.Path), release)
 	}
 	return pins
 }

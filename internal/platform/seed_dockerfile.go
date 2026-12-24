@@ -288,7 +288,11 @@ func SeedLocalGo(dockerfile, origin string, modules []model.GoModule) (string, e
 		if edit.Len() == 0 {
 			edit.WriteString("go mod edit")
 		}
-		edit.WriteString(" -replace=" + module.Path + "=" + module.Seen(seedM2Target))
+		seen, err := module.Seen(seedM2Target)
+		if err != nil {
+			return "", err
+		}
+		edit.WriteString(" -replace=" + module.Path + "=" + seen)
 	}
 	editText := edit.String()
 	var out []string

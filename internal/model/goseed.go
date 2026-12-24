@@ -47,21 +47,31 @@ type GoModule struct {
 	Dir string
 }
 
-// Release is the release the version names: v0.20261204.81632 is 2026.1204.81632. It is empty
-// for a version that is no platform release; GoModules refuses such a module.
-func (m GoModule) Release() string {
-	release, _ := Calver(m.Version)
-	return release
+// Release is the release the version names: v0.20261204.81632 is 2026.1204.81632. An error for a
+// version that is no platform release ("… is no platform release"), as the Java's
+// Module.release() throws: no release, no tag, and nothing to pack or copy.
+func (m GoModule) Release() (string, error) {
+	return Calver(m.Version)
 }
 
-// Tree is the volume directory that holds the repository at that release.
-func (m GoModule) Tree() string {
-	return GoVolumeDir + "/" + m.Repository + "@" + m.Release()
+// Tree is the volume directory that holds the repository at that release; an error where the
+// version is no release.
+func (m GoModule) Tree() (string, error) {
+	release, err := m.Release()
+	if err != nil {
+		return "", err
+	}
+	return GoVolumeDir + "/" + m.Repository + "@" + release, nil
 }
 
-// Seen is where a seed build sees the module, under the mounted volume mount.
-func (m GoModule) Seen(mount string) string {
-	return mount + "/" + m.Tree() + m.Dir
+// Seen is where a seed build sees the module, under the mounted volume mount; an error where the
+// version is no release.
+func (m GoModule) Seen(mount string) (string, error) {
+	tree, err := m.Tree()
+	if err != nil {
+		return "", err
+	}
+	return mount + "/" + tree + m.Dir, nil
 }
 
 // GoModules is every platform module a go.mod requires, direct and indirect: a tidy go.mod lists
@@ -208,14 +218,18 @@ func GoldenMastersProvider(module GoModule) (string, bool) {
 // qits-release publishes (GoldenMastersSource): a go.mod, one package goldenmasters that embeds
 // the tree as FS, and the provider's golden-masters/. A build replaces the module with this
 // directory, so it needs no zip and no checksum; a release without the directory stops the copy by
-// name.
-func InstallScript(module GoModule, staged string) string {
-	tree := "/repo/" + module.Tree()
+// name. An error where the version is no release.
+func InstallScript(module GoModule, staged string) (string, error) {
+	moduleTree, err := module.Tree()
+	if err != nil {
+		return "", err
+	}
+	tree := "/repo/" + moduleTree
 	var script strings.Builder
 	script.WriteString("rm -rf " + tree + "\n")
 	if _, golden := GoldenMastersProvider(module); !golden {
 		script.WriteString("cp -a " + staged + " " + tree + "\n")
-		return script.String()
+		return script.String(), nil
 	}
 	script.WriteString("test -d " + staged + "/golden-masters || { echo '" + module.Path + " " +
 		module.Version + ": the release of its provider has no golden-masters/' >&2; exit 1; }\n")
@@ -225,7 +239,7 @@ func InstallScript(module GoModule, staged string) string {
 	script.WriteString(GoldenMastersGoMod(module.Path) + "QITS_GO_EOF\n")
 	script.WriteString("cat > " + tree + "/goldenmasters.go <<'QITS_GO_EOF'\n")
 	script.WriteString(GoldenMastersSource(module) + "QITS_GO_EOF\n")
-	return script.String()
+	return script.String(), nil
 }
 
 // GoldenMastersGoMod is the go.mod of a golden-masters module, as qits-release writes it.

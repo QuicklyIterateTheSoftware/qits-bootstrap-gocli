@@ -498,8 +498,14 @@ func (s *seedPhases) goModule(ctx context.Context, module model.GoModule, consum
 		return nil, refused(err.Error())
 	}
 	zip, err := platform.PackGoModuleZip(module, archive.Name())
-	if err != nil {
+	// Only an archive without the module is a refusal. One that cannot be read is the Java's
+	// IOException out of GoModuleZip.pack, which no catch of goStoreSeed takes: the phase stops.
+	var notHeld *platform.GoModuleZipRefusal
+	if errors.As(err, &notHeld) {
 		return nil, refused(err.Error())
+	}
+	if err != nil {
+		return nil, err
 	}
 	sums := zip.Sums()
 	for _, consumer := range seedSortedKeys(consumers) {

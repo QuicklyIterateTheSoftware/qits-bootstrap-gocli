@@ -185,14 +185,20 @@ func (s *seedPhases) goSource(ctx context.Context, module model.GoModule) (SeedG
 		return SeedGoSource{}, errors.New(module.Path + " " + module.Version + " is released from " +
 			from + ", which this boot does not clone")
 	}
-	ref, found := b.Git.ReleaseRef(ctx, b.State.RepoDir(source), module.Release())
+	// A version that is no release is refused here, as the Java's module.release() throws: with
+	// no release there is no tag to find, and the oldest one is not it.
+	release, err := module.Release()
+	if err != nil {
+		return SeedGoSource{}, err
+	}
+	ref, found := b.Git.ReleaseRef(ctx, b.State.RepoDir(source), release)
 	if !found && isGoldenMasters {
-		ref = seedNextRelease(b.Git.TagsNewestFirst(ctx, b.State.RepoDir(source), "HEAD"), module.Release())
+		ref = seedNextRelease(b.Git.TagsNewestFirst(ctx, b.State.RepoDir(source), "HEAD"), release)
 		found = ref != ""
 	}
 	if !found {
 		return SeedGoSource{}, errors.New(module.Path + " " + module.Version + " — " + model.Repo(source) +
-			" has neither the tag " + module.Release() + " nor a release(" + module.Release() + ") commit")
+			" has neither the tag " + release + " nor a release(" + release + ") commit")
 	}
 	return SeedGoSource{Repository: source, Ref: ref}, nil
 }
@@ -282,6 +288,7 @@ func seedReleaseParts(release string) []int {
 func (s *seedPhases) goSources(ctx context.Context, pc engine.PhaseContext, modules []model.GoModule) error {
 	type copyRef struct {
 		module model.GoModule
+		tree   string
 		source SeedGoSource
 	}
 	var refs []copyRef
@@ -293,16 +300,24 @@ func (s *seedPhases) goSources(ctx context.Context, pc engine.PhaseContext, modu
 		if err != nil {
 			return err
 		}
-		if trees[module.Tree()] {
+		tree, err := module.Tree()
+		if err != nil {
+			return err
+		}
+		if trees[tree] {
 			continue
 		}
-		trees[module.Tree()] = true
-		refs = append(refs, copyRef{module: module, source: source})
-		if source.Ref != module.Release() {
+		trees[tree] = true
+		refs = append(refs, copyRef{module: module, tree: tree, source: source})
+		if release, _ := module.Release(); source.Ref != release {
 			pc.Log("  " + module.Path + " " + module.Version + ": the tag is gone, taken from " +
 				model.Repo(source.Repository) + " at " + source.Ref)
 		}
-		script.WriteString(model.InstallScript(module, "/"+strings.ReplaceAll(module.Tree(), "/", "-")))
+		install, err := model.InstallScript(module, "/"+strings.ReplaceAll(tree, "/", "-"))
+		if err != nil {
+			return err
+		}
+		script.WriteString(install)
 	}
 	cid, err := s.create(ctx, pc, seedTemporary("alpine:3").User("root").Entrypoint("sh").
 		Volume(SeedSeedRepoVolume+":/repo").Args("-c", script.String()))
@@ -311,7 +326,7 @@ func (s *seedPhases) goSources(ctx context.Context, pc engine.PhaseContext, modu
 	}
 	for _, ref := range refs {
 		if err := s.copyTag(ctx, pc, ref.source.Repository, ref.source.Ref, cid,
-			"/"+strings.ReplaceAll(ref.module.Tree(), "/", "-")); err != nil {
+			"/"+strings.ReplaceAll(ref.tree, "/", "-")); err != nil {
 			return err
 		}
 	}

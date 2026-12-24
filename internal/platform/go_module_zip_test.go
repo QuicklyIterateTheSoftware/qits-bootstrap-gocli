@@ -3,6 +3,7 @@ package platform
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -164,5 +165,33 @@ func TestGoModuleZipAGoldenMastersModuleIsPackedAsThePackagerPublishesIt(t *test
 		Repository: "qits-x-golib", Dir: "/sub"}, goModuleZipTestArchive(t, map[string]string{"sub/a.go": ""}))
 	if err == nil || err.Error() != "its release has no sub/go.mod" {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// An archive without the module is a refusal, the Java's IllegalStateException; one that cannot be
+// read is any other error, the Java's IOException.
+func TestPackGoModuleZipPartsARefusalFromAnUnreadableArchive(t *testing.T) {
+	module := model.GoModule{Path: "qits.qits-dev.eu/qits-integrations-golib", Version: "v0.20261220.102",
+		Repository: "qits-integrations-golib"}
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty.zip")
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	entry, _ := w.Create("lib.go")
+	_, _ = entry.Write([]byte("package lib\n"))
+	_ = w.Close()
+	if err := os.WriteFile(empty, out.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var refusal *GoModuleZipRefusal
+	if _, err := PackGoModuleZip(module, empty); !errors.As(err, &refusal) || err.Error() != "its release has no go.mod" {
+		t.Errorf("no go.mod: %v", err)
+	}
+	garbage := filepath.Join(dir, "garbage.zip")
+	if err := os.WriteFile(garbage, []byte("no zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PackGoModuleZip(module, garbage); err == nil || errors.As(err, &refusal) {
+		t.Errorf("unreadable: %v", err)
 	}
 }

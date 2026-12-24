@@ -32,8 +32,16 @@ type GoModuleZip struct {
 // goModuleZipVendor is a vendored package, which is no part of the module.
 var goModuleZipVendor = regexp.MustCompile(`^(?:.*/)?vendor/.*/.*$`)
 
-// PackGoModuleZip is the module out of a git archive --format=zip of its directory. It is an
-// error when the archive does not hold the module.
+// GoModuleZipRefusal is an archive that does not hold the module: the Java's
+// IllegalStateException, which store-seed warns about and passes by. Every other error of
+// PackGoModuleZip is the archive unreadable — the Java's IOException — and stops the phase.
+type GoModuleZipRefusal struct{ Message string }
+
+func (r *GoModuleZipRefusal) Error() string { return r.Message }
+
+// PackGoModuleZip is the module out of a git archive --format=zip of its directory. It is a
+// *GoModuleZipRefusal when the archive does not hold the module, and any other error when it
+// cannot be read.
 func PackGoModuleZip(module model.GoModule, archive string) (*GoModuleZip, error) {
 	_, goldenMasters := model.GoldenMastersProvider(module)
 	root := ""
@@ -80,7 +88,7 @@ func PackGoModuleZip(module model.GoModule, archive string) (*GoModuleZip, error
 	}
 	goMod, ok := files["go.mod"]
 	if !ok {
-		return nil, fmt.Errorf("its release has no %sgo.mod", root)
+		return nil, &GoModuleZipRefusal{Message: fmt.Sprintf("its release has no %sgo.mod", root)}
 	}
 	return &GoModuleZip{Module: module, GoMod: goMod, Files: files}, nil
 }

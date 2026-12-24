@@ -376,7 +376,7 @@ func TestSeedDockerfileTheGoServicesResolveThePlatformsModulesFromTheVolume(t *t
 				}
 			}
 			for _, module := range modules {
-				if got := seedTestCount(seed, "-replace="+module.Path+"="+module.Seen("/qits-m2")); got != 2 {
+				if got := seedTestCount(seed, "-replace="+module.Path+"="+goseedSeen(module)); got != 2 {
 					t.Errorf("%s: %d replaces", module.Path, got)
 				}
 			}
@@ -706,4 +706,12 @@ func TestSeedDockerfileTheCliIsCopiedFromTheBuildContext(t *testing.T) {
 	}
 	_, err := SeedLocalCli("FROM x\n", "w", "1")
 	seedTestRefused(t, err, "w neither downloads nor copies the qits binary")
+}
+
+func goseedSeen(module model.GoModule) string {
+	seen, err := module.Seen("/qits-m2")
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	return seen
 }

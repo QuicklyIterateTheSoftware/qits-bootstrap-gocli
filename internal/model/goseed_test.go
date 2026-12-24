@@ -42,13 +42,13 @@ require (
 	if !reflect.DeepEqual(modules, want) {
 		t.Fatalf("modules = %v", modules)
 	}
-	if got := modules[1].Release(); got != "2026.905.81632" {
+	if got := goseedText(modules[1].Release()); got != "2026.905.81632" {
 		t.Errorf("release = %s", got)
 	}
-	if got := modules[1].Tree(); got != "go/qits-integrations-golib@2026.905.81632" {
+	if got := goseedText(modules[1].Tree()); got != "go/qits-integrations-golib@2026.905.81632" {
 		t.Errorf("tree = %s", got)
 	}
-	if got := modules[1].Seen("/qits-m2"); got != "/qits-m2/go/qits-integrations-golib@2026.905.81632/contracts" {
+	if got := goseedText(modules[1].Seen("/qits-m2")); got != "/qits-m2/go/qits-integrations-golib@2026.905.81632/contracts" {
 		t.Errorf("seen = %s", got)
 	}
 }
@@ -87,7 +87,7 @@ qits.example.org/qits-system-golib v0.20261223.24612/go.mod h1:mod=
 	releases := map[string]bool{}
 	for _, pin := range pins {
 		sums[pin.Sums] = true
-		releases[pin.Module.Release()] = true
+		releases[goseedText(pin.Module.Release())] = true
 	}
 	if !sums[GoSums{"h1:zip=", "h1:mod="}] || !sums[GoSums{"", "h1:oldmod="}] {
 		t.Errorf("sums = %v", sums)
@@ -136,7 +136,7 @@ require (
 	if _, ok := GoldenMastersProvider(modules[1]); ok {
 		t.Error("a library module has no provider")
 	}
-	if got := modules[0].Tree(); got != "go/qits-events-golden-masters@2026.1205.183202" {
+	if got := goseedText(modules[0].Tree()); got != "go/qits-events-golden-masters@2026.1205.183202" {
 		t.Errorf("tree = %s", got)
 	}
 }
@@ -148,7 +148,7 @@ func TestGoSeedAGoldenMastersModuleIsBuiltTheWayThePackagerPublishesIt(t *testin
 	modules := mustGoModules(t, "require qits.wohlben.eu/qits-idp-golden-masters v0.20261205.183906\n"+
 		"require qits.wohlben.eu/qits-integrations-golib v0.20261207.115625\n")
 
-	golden := InstallScript(modules[0], "/staged")
+	golden := goseedText(InstallScript(modules[0], "/staged"))
 	tree := "/repo/go/qits-idp-golden-masters@2026.1205.183906"
 	for _, want := range []string{
 		"rm -rf " + tree + "\n",
@@ -166,7 +166,7 @@ func TestGoSeedAGoldenMastersModuleIsBuiltTheWayThePackagerPublishesIt(t *testin
 			t.Errorf("the script lacks %q:\n%s", want, golden)
 		}
 	}
-	if got := InstallScript(modules[1], "/staged"); got != "rm -rf /repo/go/qits-integrations-golib@2026.1207.115625\n"+
+	if got := goseedText(InstallScript(modules[1], "/staged")); got != "rm -rf /repo/go/qits-integrations-golib@2026.1207.115625\n"+
 		"cp -a /staged /repo/go/qits-integrations-golib@2026.1207.115625\n" {
 		t.Errorf("library script = %q", got)
 	}
@@ -187,7 +187,7 @@ func TestGoSeedTheCopyScriptInstallsEveryModule(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(staged, "golden-masters/a.json"), []byte("{}"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		script += InstallScript(module, staged)
+		script += goseedText(InstallScript(module, staged))
 	}
 	output, err := exec.Command("sh", "-c",
 		strings.ReplaceAll(script, "/repo/", filepath.Join(dir, "repo")+"/")).CombinedOutput()
@@ -195,7 +195,7 @@ func TestGoSeedTheCopyScriptInstallsEveryModule(t *testing.T) {
 		t.Fatalf("%v: %s", err, output)
 	}
 	for _, module := range modules {
-		tree := filepath.Join(dir, "repo", module.Tree())
+		tree := filepath.Join(dir, "repo", goseedText(module.Tree()))
 		goMod, err := os.ReadFile(filepath.Join(tree, "go.mod"))
 		if err != nil || string(goMod) != "module "+module.Path+"\n\ngo 1.18\n" {
 			t.Errorf("go.mod = %q, %v", goMod, err)
@@ -213,7 +213,7 @@ func TestGoSeedAProviderWithoutGoldenMastersStopsTheCopy(t *testing.T) {
 	dir := t.TempDir()
 	module := mustGoModules(t, "require qits.wohlben.eu/qits-idp-golden-masters v0.20261205.183906\n")[0]
 	cmd := exec.Command("sh", "-c", "set -eu\n"+strings.ReplaceAll(
-		InstallScript(module, filepath.Join(dir, "empty")), "/repo/", filepath.Join(dir, "repo")+"/"))
+		goseedText(InstallScript(module, filepath.Join(dir, "empty"))), "/repo/", filepath.Join(dir, "repo")+"/"))
 	output, err := cmd.CombinedOutput()
 	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
 		t.Fatalf("exit = %v: %s", err, output)
@@ -232,4 +232,13 @@ func TestGoSeedPrefixesAreTheDomainsAGoModSpells(t *testing.T) {
 	if got := DeclaredModuleName("qits.wohlben.eu/qits-eventstream-golib/outbox"); got != "qits-eventstream-golib/outbox" {
 		t.Errorf("declared = %s", got)
 	}
+}
+
+// goseedText is a text that may fail, as the text itself or the error, so the comparison fails
+// naming it.
+func goseedText(text string, err error) string {
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	return text
 }
