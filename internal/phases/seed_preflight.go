@@ -314,22 +314,13 @@ func (s *seedPhases) join(ctx context.Context, pc engine.PhaseContext, self stri
 }
 
 // fetchClone is Boot.Fetch over a clone: platform.Git.Clone answers an error of its own when it
-// cannot put the clone in place, which the Java threw from the supplier, so it is kept aside and
-// is what the phase fails with.
+// cannot put the clone in place, which the Java threw from the supplier as an
+// UncheckedIOException. It stops the fetch at once, untried again, and is what the phase fails
+// with.
 func (s *seedPhases) fetchClone(ctx context.Context, pc engine.PhaseContext, what, from, hint, to string) error {
-	var cloneErr error
-	err := s.boot.Fetch(ctx, pc, what, from, hint, func(ctx context.Context) proc.ProcessResult {
-		result, err := s.boot.Git.Clone(ctx, from, to, pc.Log)
-		if err != nil {
-			cloneErr = err
-			return proc.ProcessResult{ExitCode: 127, Captured: []string{err.Error()}, Tail: []string{err.Error()}}
-		}
-		return result
+	return s.boot.Fetch(ctx, pc, what, from, hint, func(ctx context.Context) (proc.ProcessResult, error) {
+		return s.boot.Git.Clone(ctx, from, to, pc.Log)
 	})
-	if cloneErr != nil {
-		return cloneErr
-	}
-	return err
 }
 
 // wrapper is the phase "wrapper": THE WRAPPER REPOSITORY ITSELF, WHEN THIS MACHINE HAS NONE.
@@ -481,8 +472,8 @@ func (s *seedPhases) sources() engine.Phase {
 					pc.Status("refreshing " + repo)
 					if err := b.Fetch(ctx, pc, "refresh of "+repo, from, target+" cannot fast-forward to "+
 						from+", so this run would build a commit that is no longer anywhere. Delete "+
-						"that directory and rerun", func(ctx context.Context) proc.ProcessResult {
-						return b.Git.PullFastForward(ctx, target, pc.Log)
+						"that directory and rerun", func(ctx context.Context) (proc.ProcessResult, error) {
+						return b.Git.PullFastForward(ctx, target, pc.Log), nil
 					}); err != nil {
 						return err
 					}

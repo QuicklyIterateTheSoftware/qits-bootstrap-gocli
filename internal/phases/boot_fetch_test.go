@@ -2,10 +2,13 @@ package phases
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
 )
 
 // A clone the network lost is tried again; one the remote refused is not (qits-4838).
@@ -22,12 +25,12 @@ type bootFetchRun struct {
 // fetch is failures of failure first, then a clone that works.
 func (r *bootFetchRun) fetch(failure proc.ProcessResult, failures int) error {
 	return bootFetchRetrying(context.Background(), &r.pc, "clone of qits-dns-service", bootFetchURL, "the hint",
-		func(context.Context) proc.ProcessResult {
+		func(context.Context) (proc.ProcessResult, error) {
 			r.tries++
 			if r.tries <= failures {
-				return failure
+				return failure, nil
 			}
-			return proc.ProcessResult{}
+			return proc.ProcessResult{}, nil
 		}, r.clock.now, r.clock.sleep)
 }
 
@@ -97,5 +100,39 @@ func TestBootFetchAMovedHistoryIsNotTriedAgain(t *testing.T) {
 	}
 	if r.tries != 1 {
 		t.Errorf("tries %d", r.tries)
+	}
+}
+
+// A clone that worked and cannot be put in place stops the fetch at once, untried again: the
+// Java's UncheckedIOException out of the supplier. Not in the Java tests.
+func TestBootFetchACloneThatCannotBePutInPlaceIsNotTriedAgain(t *testing.T) {
+	parent := t.TempDir()
+	to := filepath.Join(parent, "qits-dns-service")
+	clones := 0
+	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		clones++
+		// git made the clone beside its place, and meanwhile something filled the place: the
+		// rename is refused with "directory not empty", which no retry mends.
+		if err := os.MkdirAll(argv[len(argv)-1], 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(to, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(to, "x"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return proctest.OK()
+	})
+	b := testBoot(t, map[string]string{}, runner, nil)
+	pc := &recorder{}
+
+	err := newSeedPhases(b).fetchClone(context.Background(), pc, "clone of qits-dns-service", bootFetchURL,
+		"the hint", to)
+	if err == nil || !strings.HasPrefix(err.Error(), "cannot put the clone of "+bootFetchURL+" at "+to) {
+		t.Fatalf("err %v", err)
+	}
+	if clones != 1 {
+		t.Errorf("cloned %d times", clones)
 	}
 }

@@ -560,19 +560,26 @@ func bootPushRetrying(ctx context.Context, pc engine.PhaseContext, what string, 
 // Fetch is A CLONE OR A REFRESH, TRIED AGAIN WHEN THE NETWORK LOST IT (qits-4838): the sources are
 // about fifty of them, and one reset connection stopped the run. A repository that is not there,
 // or that asks for a login, is refused on the first try and named.
+//
+// An error from attempt ends it at once, untried again: that is the Java supplier's
+// UncheckedIOException — a clone that worked and could not be put in place — which no retry
+// mends.
 func (b *Boot) Fetch(ctx context.Context, pc engine.PhaseContext, what, from, hint string,
-	attempt func(ctx context.Context) proc.ProcessResult) error {
+	attempt func(ctx context.Context) (proc.ProcessResult, error)) error {
 	return bootFetchRetrying(ctx, pc, what, from, hint, attempt,
 		func() int64 { return time.Now().UnixMilli() }, bootSleep)
 }
 
 func bootFetchRetrying(ctx context.Context, pc engine.PhaseContext, what, from, hint string,
-	attempt func(ctx context.Context) proc.ProcessResult, clock engine.Clock, sleeper engine.Sleeper) error {
+	attempt func(ctx context.Context) (proc.ProcessResult, error), clock engine.Clock, sleeper engine.Sleeper) error {
 	tries := 0
 	// The tries are what ends this, not the time: one try may be a long download.
 	_, err := engine.AwaitWith(ctx, pc, "the "+what, 3*time.Hour, bootFetchPause,
 		func(ctx context.Context) (engine.Poll[proc.ProcessResult], error) {
-			result := attempt(ctx)
+			result, err := attempt(ctx)
+			if err != nil {
+				return engine.Poll[proc.ProcessResult]{}, err
+			}
 			if result.OK() {
 				return engine.PollDone(result, "done"), nil
 			}
