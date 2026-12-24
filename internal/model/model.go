@@ -300,8 +300,6 @@ var NotBuilt = []Reason{
 	// The web app at the door (qits-4841): the boot reads the repository for its pacts and does
 	// not host it (ReadOnlyRepos), so the train cannot release it.
 	{"landing-app", "the web app at the door — read for its pacts only"},
-	// The boot-order library (qits-3): hosted, and nothing the train releases pins it.
-	{"bootstrap-javalib", "the boot-order library — only this CLI links it"},
 	// qits/workspace-editor: no consumer since qits-1152.
 	{"oci-workspace-editor", "qits/workspace-editor — no consumer since qits-1152"},
 }
@@ -403,10 +401,17 @@ const MavenGroupPath = "eu/wohlben/qits"
 // included, out of the run's own file repository (qits-889), and some of those coordinates are
 // cut from repositories that are no part of the platform's pipeline:
 //
-//   - qits-bootstrap-cli and qits-landing-app are pact CONSUMERS — nine seed services pin
-//     qits-bootstrap-cli-pacts-<provider>, qits-projects and qits-system pin
-//     qits-landing-app-pacts-<provider> — so their pacts/ at the pinned release is the only
-//     source of those jars;
+//   - qits-bootstrap-gocli and qits-landing-app are pact CONSUMERS, so their pacts/ at the
+//     pinned release is the only source of a <consumer>-pacts-<provider> jar a seed build pins.
+//     On 2026-12-24 no pom or go.mod of the wrapper pins one of either (the providers verify
+//     the deployed pacts through qits-maintenance instead), so seed-pacts packs nothing from
+//     them; they are cloned anyway, so a pin that comes back finds its source.
+//
+// qits-bootstrap-gocli is this program (qits-4295). It is read only for the same reason the Java
+// CLI it replaces, qits-bootstrap-cli, was: a person runs it from a clone of main, nothing deploys
+// or pins it, and a platform that hosted it would push it to its git host and replay its release
+// for nothing. qits-bootstrap-cli itself is retired (RetiredRepos), so it is never cloned, before
+// its archiving and after.
 //
 // qits-platform-access-monorepo was the third until qits-3494. It is still a pact consumer and
 // the producer of the qits binary qits-workspace-oci pins, and phase 1 still seeds both from their
@@ -420,7 +425,7 @@ const MavenGroupPath = "eu/wohlben/qits"
 // consumer pinned the Go git host's (qits-3299); it is read no more. Kept out of the platform's
 // repositories on purpose: those get a git-host repository, a main push and an inventory row, and
 // none of these is this platform's to host.
-var ReadOnlyRepos = []string{"bootstrap-cli", "landing-app"}
+var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app"}
 
 // ArchivedPrefix names an archived repository (qits-3743). Archiving removes a repository from
 // the wrapper's .gitmodules, which already drops it from the bootstrap's build list; any entry
@@ -452,8 +457,6 @@ func IsArchivedRepository(name string) bool {
 // program neither seeds nor probes it. The wrapper drops its submodule when the service is
 // decommissioned (qits-4265); until then a boot of that wrapper would otherwise derive it as a
 // deploy of the train. Remove the entry once the wrapper no longer declares it.
-// qits-containers-javalib, the docker driver this program embeds, is not retired.
-//
 // qits-toggles-service is replaced by Toggles (qits-4662). While the wrapper declares both, a boot
 // would otherwise deploy both.
 //
@@ -465,10 +468,18 @@ func IsArchivedRepository(name string) bool {
 //
 // qits-eventstream-javalib and qits-userflows-javalib are retired the same way (qits-4978): every
 // service is a Go service, and no pom resolves either library any more.
+//
+// qits-bootstrap-cli, qits-bootstrap-javalib and qits-containers-javalib are the Java bootstrap,
+// its boot-order library and its docker driver, retired by this Go port (qits-4295). Nothing else
+// links the two libraries: the only pom that pins qits-containers-driver or qits-bootstrap-graph
+// is qits-bootstrap-cli's, and no seed build pins qits-bootstrap-cli-pacts-<provider> any more.
+// Listed here they are skipped while the wrapper still declares them; archiving then removes them
+// from .gitmodules, or leaves them under ArchivedPrefix, and either is skipped the same way.
 var RetiredRepos = map[string]bool{
 	"qits-containers-service": true, "qits-toggles-service": true,
 	"qits-docs-service": true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
 	"qits-eventstream-javalib": true, "qits-userflows-javalib": true,
+	"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true,
 }
 
 // IsRetiredRepository is whether a repository name (or the last segment of a submodule path) is

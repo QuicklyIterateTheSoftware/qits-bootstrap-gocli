@@ -39,15 +39,11 @@ import (
 //   - qits-database-oci (oci-postgresql) is a seed image this run builds and the train never
 //     deploys — SeedHeldResources — so it is pushed for its checkout, its git-host repository and
 //     its seed-image build, and it carries deployments.yml for the seed stack alone.
-//   - qits-containers-javalib (2026-10-04, qits-796) publishes qits-containers-driver, the docker
-//     driver this CLI embeds; it has no dependency of its own on this platform.
 //   - qits-system-runner-godaemon (qits-4812): the target-localhost phase starts this host's
 //     target from qits/qits-system-runner-go at the version qits-system pins, and only that
 //     repository's own release run puts a later image in the store. It is not replayed:
 //     qits-system pins the runner in a file the derivation does not read, and the seed pushes the
 //     pinned image itself.
-//   - qits-bootstrap-javalib (qits-3) publishes qits-bootstrap-graph, the manifest readers and
-//     project graph qits-maintenance-service pins and this CLI links.
 //   - Gone, and why: qits-ci-runner-daemon (2026-09-30, qits-588, to 2026-10-23, qits-1547) built
 //     the runner that executed every run of a bootstrap until CI runs became leases on a
 //     qits-system target; qits-workspaces-runner-daemon (2026-10-05, qits-626) was a release
@@ -56,7 +52,10 @@ import (
 //     cutover resolved; both went with their submodules, and the derivation follows the wrapper.
 //     qits-system-runner-daemon (2026-10-23, qits-1535) was the Java runner and
 //     qits-runner-javalib (qits-1547) the library it compiled against, both until qits-4858: they
-//     are in model.RetiredRepos while a wrapper still declares them.
+//     are in model.RetiredRepos while a wrapper still declares them. qits-containers-javalib
+//     (2026-10-04, qits-796, the docker driver) and qits-bootstrap-javalib (qits-3, the boot-order
+//     library) were pushes the Java bootstrap linked; this Go port replaced both and the Java CLI
+//     (qits-4295), and all three are in model.RetiredRepos the same way.
 //
 // The replays are the pushes another repository pins at a release version, replayed on a fresh
 // platform because a pin is only as good as the registry behind it (decided in qits-3: being
@@ -72,11 +71,10 @@ import (
 //     chain: the editor's Dockerfile is FROM ${WORKSPACE_IMAGE} with a committed default of
 //     …/qits/workspace:<pin>. It holds among the pushes; the editor is no replay while nothing
 //     pins it.
-//   - qits-bootstrap-javalib, qits-containers-javalib and the other replays nothing among the
-//     replays depends on go where the name tie-break puts them; every replay precedes every
-//     deploy, which is the one order their consumers need — qits-maintenance-service's build in
-//     the train resolves qits-bootstrap-graph, qits-deployments-service resolves
-//     qits-containers-driver, both from the registry the replays fill.
+//   - The replays nothing among the replays depends on go where the name tie-break puts them;
+//     every replay precedes every deploy, which is the one order their consumers need: a
+//     deploy's build in the train resolves what the replays published from the registry they
+//     fill.
 //
 // Phase 1 builds the workspace-side images too since qits-889, at the versions the platform
 // PINS, and images-publish pushes them — so a replay of a pinned version finds its images held.

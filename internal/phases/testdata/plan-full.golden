@@ -92,9 +92,7 @@ seed-deploy-maintenance-goservice
 seed-deploy-release
 android-signing-key
 plan-train
-push-bootstrap-javalib
 push-oci
-push-containers-driver
 push-oci-postgresql
 push-eventstream-golib
 push-integrations-angular

@@ -364,7 +364,8 @@ func TestPipelineEveryReplaySaysWhatItsRunPublishes(t *testing.T) {
 	}
 	exactly("oci-workspace", graph.Coordinate{Ecosystem: graph.Docker, Name: "qits/workspace-base"})
 	exactly("workspace-godaemon", graph.Coordinate{Ecosystem: graph.Docker, Name: "qits/workspace"})
-	exactly("containers-driver", graph.Coordinate{Ecosystem: graph.Maven, Name: "eu.wohlben.qits:qits-containers-driver"})
+	// The docker driver is retired (qits-4295): nothing of its is published.
+	exactly("containers-driver")
 	// Every jar of the reactor, not one standing for it: a run that died half way published
 	// half of what the replay owes.
 	quarkus := e.Publishes("integrations-quarkus")

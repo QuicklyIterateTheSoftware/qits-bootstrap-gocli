@@ -77,8 +77,11 @@ const (
 // qits-integrations-quarkus publishes six jars a consumer pins one at a time. Of a repository the
 // seed publishes by module, model.MavenModule says which modules, and this reader uses that answer
 // to decide which of a tag's own pins are really needed.
+//
+// qits-containers-driver and qits-bootstrap-graph left with the Java bootstrap (qits-4295): their
+// repositories are retired, and the only pom that pinned either was that bootstrap's. A pin of
+// either that comes back is reported as published by no repository, and ignored.
 var PinnedVersionsProducers = map[string]string{
-	"containers-driver":    "containers-driver",
 	"integrations-quarkus": "integrations-quarkus",
 	"db-core":              "integrations-quarkus",
 	"arch-rules":           "integrations-quarkus",
@@ -88,9 +91,6 @@ var PinnedVersionsProducers = map[string]string{
 	// Two more of that reactor's jars.
 	"http-core":     "integrations-quarkus",
 	"pact-consumer": "integrations-quarkus",
-	// qits-maintenance-service pins the boot-order library by <qits.bootstrap-graph.version>
-	// (qits-3); its release replay publishes it, and a lagging pin is one more tag to replay.
-	"bootstrap-graph": "bootstrap-javalib",
 }
 
 // PinnedVersionsSources is what the closure reads: the checkouts, by (repository, ref). It is

@@ -433,7 +433,7 @@ func seedToolContractBoot(t *testing.T, runner proc.Runner) *Boot {
 	b.State.SrcDir = filepath.Join(temp, "src")
 	b.State.WrapperDir = temp
 	// Any Maven build of phase 1 will do: no seed service is one any more (qits-4785).
-	library := b.State.RepoDir("containers-driver")
+	library := b.State.RepoDir("integrations-quarkus")
 	if err := os.MkdirAll(library, 0o755); err != nil {
 		t.Fatal(err)
 	}

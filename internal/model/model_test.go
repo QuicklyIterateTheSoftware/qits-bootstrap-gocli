@@ -357,7 +357,6 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 		// service's component and plane.
 		"spa-idp": "qits-idp-frontend",
 		// The libraries and the image builds, renamed on 2026-08-30.
-		"containers-driver":    "qits-containers-javalib",
 		"integrations-angular": "qits-integrations-angular-jslib",
 		"integrations-quarkus": "qits-integrations-quarkus-javalib",
 		// The Go libraries the Go githost builds against (qits-3155).
@@ -373,8 +372,6 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 		"workspace-godaemon": "qits-workspace-godaemon",
 		// The target's runner, the same shape (qits-4812).
 		"system-runner-godaemon": "qits-system-runner-godaemon",
-		// The boot-order library (qits-3): the default qits-<name> is already its repository.
-		"bootstrap-javalib": "qits-bootstrap-javalib",
 		// Deployed by the train; egress-goservice (qits-3709) and toggles-goservice (qits-4662)
 		// by the plain derivation.
 		"egress-goservice":  "qits-egress-goservice",
@@ -759,22 +756,26 @@ func TestTheSystemRunnerIsAPushedImagePublisher(t *testing.T) {
 	eq(t, "path", model.RepoPath("system-runner-godaemon"), "daemons/qits-system-runner-godaemon")
 }
 
-// qits-containers-javalib, added on 2026-10-04 (qits-796), on qits-eventstream's own terms. It is a
-// seeded library with no platform dependency of its own: the docker driver this CLI embeds. It is
-// no replay since the Java runner retired (qits-4858): nothing the train builds pins it. It stays
-// when the service it was split out of retires (qits-4264).
-func TestTheContainersDriverIsASeededLibraryOnEventstreamsTerms(t *testing.T) {
+// The Java bootstrap, its boot-order library and its docker driver are retired by the Go port
+// (qits-4295): skipped while the wrapper still declares them, and harmless once archiving removes
+// them or leaves them under the archived_ prefix. Not cloned, hosted, replayed or deployed; the
+// fixture is the Java CLI's own snapshot, so it still declares all three.
+func TestTheJavaBootstrapsRepositoriesAreRetired(t *testing.T) {
 	e := fixtureEstate(t)
-	hasAll(t, "pushes", e.Order.Pushes, "containers-driver")
-	hasNone(t, "replays", e.Order.Replays, "containers-driver")
-	hasNone(t, "deploys", e.Deploys(), "containers-driver")
-	eq(t, "repo", model.Repo("containers-driver"), "qits-containers-javalib")
-	eq(t, "name", nameOf(t, "qits-containers-javalib"), "containers-driver")
-	eq(t, "path", model.RepoPath("containers-driver"), "libs/qits-containers-javalib")
-	eq(t, "module", model.MavenModule("containers-driver"), "")
-	eq(t, "publishes", e.Publishes("containers-driver"),
-		[]graph.Coordinate{{Ecosystem: graph.Maven, Name: "eu.wohlben.qits:qits-containers-driver"}})
-	eq(t, "version identity", e.CarriesVersionIdentity("containers-driver"), false)
+	for name, repository := range map[string]string{"bootstrap-cli": "qits-bootstrap-cli",
+		"bootstrap-javalib": "qits-bootstrap-javalib", "containers-driver": "qits-containers-javalib"} {
+		eq(t, name+" repo", model.Repo(name), repository)
+		eq(t, repository+" retired", model.IsRetiredRepository(repository), true)
+		eq(t, repository+" excluded", model.IsExcludedFromBuild(repository), true)
+		path := "components/qits-x/" + repository
+		eq(t, repository+" declared", model.IsArchivedSubmodule(repository, path, repository), true)
+		archived := model.ArchivedPrefix + repository
+		eq(t, archived, model.IsArchivedSubmodule(archived, "components/qits-x/"+archived, archived), true)
+		hasNone(t, "source repos", e.SourceRepos(), name)
+		hasNone(t, "pushes", e.Order.Pushes, name)
+	}
+	hasNone(t, "read only", model.ReadOnlyRepos, "bootstrap-cli")
+	hasNone(t, "not built", names(model.NotBuilt), "bootstrap-javalib")
 }
 
 // The Java toggles service is retired (qits-4662): the boot skips it while the wrapper still
@@ -807,11 +808,8 @@ func TestTheRetiredContainerOrchestratorIsNoPartOfTheBoot(t *testing.T) {
 	eq(t, "excluded", model.IsExcludedFromBuild("qits-containers-service"), true)
 	eq(t, "archived submodule", model.IsArchivedSubmodule("qits-containers-service",
 		"components/qits-containers/qits-containers-service", "qits-containers-service"), true)
-	// The docker driver split out of it stays.
-	eq(t, "driver retired", model.IsRetiredRepository("qits-containers-javalib"), false)
-	eq(t, "driver excluded", model.IsExcludedFromBuild("qits-containers-javalib"), false)
+	// The docker driver split out of it went with the Java bootstrap (qits-4295).
 	e := fixtureEstate(t)
-	hasAll(t, "repos", e.Repos(), "containers-driver")
 	hasNone(t, "repos", e.Repos(), "containers", "containers-service")
 	for _, name := range e.Repos() {
 		if model.Repo(name) == "qits-containers-service" {
@@ -1218,16 +1216,17 @@ func TestTheNewestCalverTagIsTheRelease(t *testing.T) {
 }
 
 // Two repositories the boot reads and never hosts (qits-889): the pact consumers that are no part
-// of the pipeline. Cloned — they are in the source list — and named nowhere a repository gets
+// of the pipeline — this Go CLI since it replaced the Java one (qits-4295), and the landing app. Cloned — they are in the source list — and named nowhere a repository gets
 // created, pushed or replayed. qits-platform-access-monorepo was the third until it had to deploy
 // (qits-3494); phase 1 still reads its binary pin and pacts.
 func TestTheReadOnlyRepositoriesAreClonedButNeverHosted(t *testing.T) {
 	e := fixtureEstate(t)
-	eq(t, "read only", model.ReadOnlyRepos, []string{"bootstrap-cli", "landing-app"})
+	eq(t, "read only", model.ReadOnlyRepos, []string{"bootstrap-gocli", "landing-app"})
 	hasAll(t, "source repos", e.SourceRepos(), e.Repos()...)
 	hasAll(t, "source repos", e.SourceRepos(), model.ReadOnlyRepos...)
 	hasNone(t, "repos", e.Repos(), model.ReadOnlyRepos...)
-	for repository, want := range map[string]string{"qits-landing-app": "landing-app", "qits-idp-frontend": "spa-idp"} {
+	for repository, want := range map[string]string{"qits-landing-app": "landing-app", "qits-idp-frontend": "spa-idp",
+		"qits-bootstrap-gocli": "bootstrap-gocli"} {
 		got, _ := model.SourceNameOf(repository)
 		eq(t, repository, got, want)
 	}
@@ -1251,8 +1250,8 @@ func TestDeferredToPhaseFourIsExactlyTheSatellitesAndNotBuiltWhatTheTrainNeverRe
 		"egress-goservice", "toggles-goservice"})
 	// qits-maintenance and qits-release left it: the seed builds them (qits-4061).
 	sameSet(t, "not built", names(model.NotBuilt), []string{"oci-workspace-editor",
-		// qits-4841: read or pushed, and never released by the train.
-		"landing-app", "bootstrap-javalib"})
+		// qits-4841: read, and never released by the train. bootstrap-javalib left with qits-4295.
+		"landing-app"})
 	hasNone(t, "deferred", names(model.DeferredToPhase4), names(model.NotBuilt)...)
 	for _, reason := range append(slices.Clone(model.DeferredToPhase4), model.NotBuilt...) {
 		if strings.TrimSpace(reason.Reason) == "" {

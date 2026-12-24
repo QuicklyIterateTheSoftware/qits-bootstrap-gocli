@@ -157,7 +157,11 @@ func planPrefix(prefix string) func(string) bool {
 // right after it — the same input as planPhases: QITS_DOMAIN=qits-dev.eu,
 // QITS_PUBLIC_IP=203.0.113.7 (plus QITS_SKIP_BUILD=1), Boot.deriveEstateFrom(EstateFixture). They
 // were printed by testdata/javaplan/PlanRun.java, compiled with javac against the Java CLI's main
-// and test sources (run.sh); refresh them that way whenever the estate fixture is refreshed.
+// and test sources (run.sh). Since then two ids left both: push-bootstrap-javalib and
+// push-containers-driver, because the Go port retired those repositories with the Java CLI
+// (qits-4295, model.RetiredRepos) and a retired repository is not hosted. The Java CLI is
+// archived, so the goldens are this program's now: refresh them from planPhases whenever the
+// estate fixture is refreshed.
 func TestBootstrapPlanParityWithTheJavaPlan(t *testing.T) {
 	cases := []struct {
 		golden string
@@ -965,7 +969,8 @@ func TestBootstrapPlanEveryRepositoryIsBuiltInPhaseOneOrDeferredOrNotBuilt(t *te
 		notBuiltNames = append(notBuiltNames, name)
 	}
 	slices.Sort(notBuiltNames)
-	if want := []string{"bootstrap-javalib", "landing-app", "oci-workspace-editor"}; !slices.Equal(notBuiltNames, want) {
+	// The boot-order library is retired with the Java bootstrap (qits-4295), so it is not cloned.
+	if want := []string{"landing-app", "oci-workspace-editor"}; !slices.Equal(notBuiltNames, want) {
 		t.Errorf("not built %v, want %v", notBuiltNames, want)
 	}
 	// Each heading of the summary is true: the train deploys the first list, and none of the other.

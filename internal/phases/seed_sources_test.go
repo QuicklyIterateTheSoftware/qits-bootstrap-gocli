@@ -105,7 +105,7 @@ func TestSourcesTheRetiredJavaRunnerIsNotClonedWhetherTheWrapperDeclaresItOrNot(
 			cloned = append(cloned, entry.Name())
 		}
 		sort.Strings(cloned)
-		if want := "qits-bootstrap-cli qits-landing-app qits-system-goservice qits-system-runner-godaemon"; strings.Join(cloned, " ") != want {
+		if want := "qits-bootstrap-gocli qits-landing-app qits-system-goservice qits-system-runner-godaemon"; strings.Join(cloned, " ") != want {
 			t.Errorf("declared=%v: cloned %v", declared, cloned)
 		}
 		e, err := b.Estate(context.Background())

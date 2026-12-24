@@ -44,13 +44,14 @@ func seedImgSubsequence(got, want []string) bool {
 
 // TestSeedTheSeedLibrariesAreEveryJarASeedImageResolves is theSeedLibrariesAreEveryJarASeedImageResolves.
 func TestSeedTheSeedLibrariesAreEveryJarASeedImageResolves(t *testing.T) {
-	if strings.Join(SeedSeedLibraries, ",") != "integrations-quarkus,containers-driver" {
+	if strings.Join(SeedSeedLibraries, ",") != "integrations-quarkus" {
 		t.Fatalf("SeedSeedLibraries = %v", SeedSeedLibraries)
 	}
 	// qits-4978: no pom resolves either any more, and their repositories are retired.
+	// qits-4295: the docker driver went with the Java bootstrap, its only consumer.
 	// qits-4264: the container orchestrator's client is not seeded; the service is retired.
 	// qits-3182: qits-githost-events is not seeded; no consumer pins it.
-	for _, absent := range []string{"eventstream", "userflows", "containers", "githost",
+	for _, absent := range []string{"eventstream", "userflows", "containers", "containers-driver", "githost",
 		"blobstore", "registries", "coding-agents"} {
 		if seedContains(SeedSeedLibraries, absent) {
 			t.Errorf("%s is seeded", absent)
@@ -123,10 +124,11 @@ func seedImgDeploy(tree string) string {
 // pinnedVersionsDoNotDisturbTheLibraryOrder and withNothingLaggingTheSeedIsOneBuildPerLibrary.
 func TestSeedPinnedVersions(t *testing.T) {
 	cases := []struct {
-		name   string
-		pinned map[string][]string
-		count  int
-		order  []string
+		name      string
+		libraries []string // nil: SeedSeedLibraries
+		pinned    map[string][]string
+		count     int
+		order     []string
 	}{
 		{
 			// THE 2026-09-05 DEFECT, IN THE SCRIPT IT PRODUCES. A consumer pinned a library release
@@ -134,20 +136,22 @@ func TestSeedPinnedVersions(t *testing.T) {
 			// and the phase died on a version nobody had published. Each pinned version is now its
 			// own tree and its own build, and the checkout's is LAST — everything else prefers it.
 			name:   "everyPinnedVersionOfALibraryIsSeededBesideTheCheckout",
-			pinned: map[string][]string{"containers-driver": {"2026.904.82646", "2026.905.1"}},
+			pinned: map[string][]string{"integrations-quarkus": {"2026.904.82646", "2026.905.1"}},
 			count:  len(SeedSeedLibraries) + 2,
-			order: []string{seedImgDeploy("/src-containers-driver@2026.904.82646"),
-				seedImgDeploy("/src-containers-driver@2026.905.1"),
-				seedImgDeploy("/src-containers-driver")},
+			order: []string{seedImgDeploy("/src-integrations-quarkus@2026.904.82646"),
+				seedImgDeploy("/src-integrations-quarkus@2026.905.1"),
+				seedImgDeploy("/src-integrations-quarkus")},
 		},
 		{
 			// The library ORDER is untouched by the extra versions: an older version of one library
 			// resolves only libraries above it, whose own pinned versions this container has
-			// already deployed.
-			name: "pinnedVersionsDoNotDisturbTheLibraryOrder",
+			// already deployed. One library is left since the driver retired (qits-4295), so the
+			// case lends the list a second one.
+			name:      "pinnedVersionsDoNotDisturbTheLibraryOrder",
+			libraries: []string{"integrations-quarkus", "containers-driver"},
 			pinned: map[string][]string{"containers-driver": {"2026.904.82646"},
 				"integrations-quarkus": {"2026.902.53026"}},
-			count: len(SeedSeedLibraries) + 2,
+			count: 2 + 2,
 			order: []string{seedImgDeploy("/src-integrations-quarkus@2026.902.53026"),
 				seedImgDeploy("/src-containers-driver@2026.904.82646")},
 		},
@@ -160,6 +164,11 @@ func TestSeedPinnedVersions(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if c.libraries != nil {
+				saved := SeedSeedLibraries
+				SeedSeedLibraries = c.libraries
+				defer func() { SeedSeedLibraries = saved }()
+			}
 			builds := seedImgLinesStarting(seedSeedScript(c.pinned), "cd ")
 			if len(builds) != c.count {
 				t.Fatalf("builds = %v", builds)
@@ -169,7 +178,7 @@ func TestSeedPinnedVersions(t *testing.T) {
 			}
 		})
 	}
-	if got := seedSeedTree("containers-driver", ""); got != "/src-containers-driver" {
+	if got := seedSeedTree("integrations-quarkus", ""); got != "/src-integrations-quarkus" {
 		t.Errorf("seedSeedTree = %q", got)
 	}
 }
@@ -188,7 +197,10 @@ func TestSeedTheMavenSeedResolvesFromTheFileRepository(t *testing.T) {
 	if strings.Contains(script, "/src-containers ") {
 		t.Error("the orchestrator's client is seeded")
 	}
-	if !strings.Contains(script, "cd /src-containers-driver && mvn -B -ntp deploy -DskipTests") {
+	if strings.Contains(script, "/src-containers-driver") {
+		t.Error("the retired docker driver is seeded")
+	}
+	if !strings.Contains(script, "cd /src-integrations-quarkus && mvn -B -ntp deploy -DskipTests") {
 		t.Errorf("script = %q", script)
 	}
 }

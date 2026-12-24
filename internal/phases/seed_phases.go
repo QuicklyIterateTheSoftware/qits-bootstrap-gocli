@@ -48,8 +48,9 @@ const SeedSeedRepoVolume = "qits-maven-seed"
 //     qits-blobstore and every registries jar in the registry, in the reactor's own order, before
 //     the first seed image is built. The pair that used to be spelled here (registries against
 //     the blob store's entities) is now inside one pom.
-//   - QITS-CONTAINERS-JAVALIB JOINED ON 2026-10-04 (qits-796) — it resolves nothing of ours, so
-//     nothing above forces an order on it.
+//   - QITS-CONTAINERS-JAVALIB JOINED ON 2026-10-04 (qits-796) AND LEFT WITH qits-4295. The only
+//     pom that pinned qits-containers-driver was the Java bootstrap's, which is retired with the
+//     driver (model.RetiredRepos): no seed image resolves it, and once archived it is not cloned.
 //   - QITS-EVENTSTREAM AND QITS-USERFLOWS LEFT WITH qits-4978: no pom resolves either any more.
 //     Two lessons of theirs stay. A library that grows a dependency on another one has to move
 //     behind it here: qits-eventstream grew one on qits-db-core and broke the 2026-08-11 proving
@@ -62,8 +63,7 @@ const SeedSeedRepoVolume = "qits-maven-seed"
 //     every qits jar a seed image could ask for, and a daemon that becomes a seed image must not be
 //     able to turn that into a failed build.
 //
-// EVERY ENTRY IS A LIBRARY REPOSITORY, PUBLISHED WHOLE. containers-driver is
-// qits-containers-javalib, the docker driver.
+// EVERY ENTRY IS A LIBRARY REPOSITORY, PUBLISHED WHOLE.
 //
 // QITS-GITHOST-EVENTS IS NOT SEEDED ANY MORE (qits-3182). No consumer pins it: qits-ci and
 // qits-projects dropped their unused qits.githost-events.version pins, and the git host builds the
@@ -76,7 +76,7 @@ const SeedSeedRepoVolume = "qits-maven-seed"
 // one library the pinned versions are built oldest first and the checkout last. An older version
 // of a library depends only on libraries ABOVE it here, whose own pinned versions this same
 // container has already deployed.
-var SeedSeedLibraries = []string{"integrations-quarkus", "containers-driver"}
+var SeedSeedLibraries = []string{"integrations-quarkus"}
 
 // SeedMavenCacheVolume is THE THIRD-PARTY DOWNLOAD CACHE EVERY MAVEN CONTAINER THIS PROGRAM STARTS
 // SHARES.

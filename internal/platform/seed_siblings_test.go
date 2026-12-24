@@ -102,14 +102,17 @@ func (s *seedSiblings) checkout(name string) (string, bool) {
 
 // retired: a repository that is being archived is in the wrapper today and gone tomorrow, and
 // this run is the same (qits-4858): the sources directory does not hold it, and the phases read
-// every repository out of that directory. The two libraries went the same way (qits-4978). Named
+// every repository out of that directory. The two libraries went the same way (qits-4978), and so
+// did the Java bootstrap's three repositories (qits-4295). Named
 // here, not asked of the model, which decides it.
 func (s *seedSiblings) retired() error {
 	if s.estate == nil {
 		return errors.New("the estate is not derived")
 	}
 	retired := map[string]bool{"qits-system-runner-daemon": true, "qits-runner-javalib": true,
-		"qits-eventstream-javalib": true, "qits-userflows-javalib": true}
+		"qits-eventstream-javalib": true, "qits-userflows-javalib": true,
+		// The Java bootstrap and its two libraries, retired by this Go port (qits-4295).
+		"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true}
 	var read []string
 	for _, name := range s.estate.SourceRepos() {
 		if retired[model.Repo(name)] {

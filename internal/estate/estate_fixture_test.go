@@ -50,8 +50,10 @@ func fixtureEstate(t *testing.T) (*CheckoutProjectSource, *graph.ProjectGraph, B
 // TestOrderGoldenOnTheEstateFixture holds the Go order to the Java OrderCommand's own output on
 // the same fixture: testdata/order-fixture.golden is the Java report, produced by running
 // OrderCommand.report(Checkouts.fixture(...)) of qits-bootstrap-cli at c5916e0, compiled with
-// qits-bootstrap-javalib at 2704dab. Refresh it the same way whenever testdata/estate is
-// refreshed.
+// qits-bootstrap-javalib at 2704dab, less what the Go port retired since (qits-4295):
+// qits-bootstrap-javalib and qits-containers-javalib are gone from the pushes, and so are both
+// from the repository count (36 to 34). The Java CLI is archived, so the golden is this program's
+// now: refresh it from `qits-bootstrap order` whenever testdata/estate is refreshed.
 func TestOrderGoldenOnTheEstateFixture(t *testing.T) {
 	want, err := os.ReadFile("testdata/order-fixture.golden")
 	if err != nil {
@@ -135,12 +137,12 @@ func TestBootOrderEstateTheReplaysAreThePushesAnotherRepositoryPinsAtARelease(t 
 	assertNone(t, "replays", order.Replays, "oci-workspace-editor")
 	// system-runner-godaemon: pinned by the retired Java services alone (qits-4784, qits-4785);
 	// the Go qits-system pins its runner in a file the reader passes by, and the seed pushes that
-	// image to the store itself. containers-driver: pinned by the retired Java runner and its
-	// library alone (qits-4858), and by the CLI, which is read-only.
-	assertAll(t, "pushes", order.Pushes, "oci-workspace-editor", "system-runner-godaemon", "containers-driver")
-	// Retired (qits-4858, qits-4978): skipped while the wrapper declares them.
+	// image to the store itself.
+	assertAll(t, "pushes", order.Pushes, "oci-workspace-editor", "system-runner-godaemon")
+	// Retired (qits-4858, qits-4978, qits-4295): skipped while the wrapper declares them.
 	assertNone(t, "pushes", order.Pushes, "system-runner-daemon", "runner", "runner-javalib",
-		"eventstream", "eventstream-javalib", "userflows", "userflows-javalib")
+		"eventstream", "eventstream-javalib", "userflows", "userflows-javalib",
+		"containers-driver", "bootstrap-javalib", "bootstrap-cli")
 }
 
 // A push is every repository the boot hosts that it does not deploy.
@@ -149,7 +151,7 @@ func TestBootOrderEstateThePushesAreEveryHostedRepositoryThatIsNoDeploy(t *testi
 	assertNone(t, "pushes", order.Pushes, order.Deploys...)
 	// Replays are a subset of pushes.
 	assertAll(t, "pushes", order.Pushes, order.Replays...)
-	assertAll(t, "pushes", order.Pushes, "oci", "oci-postgresql", "spa-idp", "bootstrap-javalib")
+	assertAll(t, "pushes", order.Pushes, "oci", "oci-postgresql", "spa-idp")
 	// Retired with their submodules: workspaces-runner-daemon (qits-1535) and spa-workspaces
 	// (qits-1245) are no part of the wrapper.
 	assertNone(t, "pushes", order.Pushes, "workspaces-runner-daemon", "spa-workspaces")
