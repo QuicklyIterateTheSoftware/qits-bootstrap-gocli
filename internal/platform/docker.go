@@ -804,7 +804,7 @@ func (d *Docker) BuildSeedImage(ctx context.Context, tag, dockerfile, buildConte
 // volume.
 func dockerClearLayoutCommand(layout string) ([]string, error) {
 	return DockerHostRunArgv(docker.HostRunRemovedSpec(DockerBuildkitImage).
-		Volume(DockerOCISeedVolume + ":/layouts").
+		Volume(DockerOCISeedVolume+":/layouts").
 		Entrypoint("rm").
 		Args("-rf", "/layouts/"+layout).
 		Build())
