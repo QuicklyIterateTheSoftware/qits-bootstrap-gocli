@@ -73,7 +73,10 @@ func (p *pipelinePhases) certificateReady() engine.Phase {
 			held, err := engine.Await(ctx, pc, "the Let's Encrypt certificate for "+domain,
 				b.Config.EdgeReadyTimeout, b.Config.PollInterval,
 				func(ctx context.Context) (engine.Poll[api.Node], error) {
-					answer := b.Certificates.PublicCertificateStatus(ctx)
+					answer, err := b.Certificates.PublicCertificateStatus(ctx)
+					if err != nil {
+						return engine.Poll[api.Node]{}, err
+					}
 					if !answer.OK() {
 						return engine.PollPending[api.Node]("qits-certificates: " + answer.Describe()), nil
 					}

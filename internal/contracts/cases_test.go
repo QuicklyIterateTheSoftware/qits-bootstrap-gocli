@@ -139,7 +139,7 @@ func status(r api.Response, err error, code int) error {
 // One address per client, relative to a mock server's root, shared with the method guard so that
 // what it records is in the rows' own coordinates.
 
-var bearer = api.Fixed("pact")
+var bearer = api.FixedCredential("pact")
 
 func releaseAPI(base string) *api.ReleaseAPI {
 	return api.NewReleaseAPI(api.NewHTTP(), api.Fixed(base), bearer)
@@ -147,7 +147,7 @@ func releaseAPI(base string) *api.ReleaseAPI {
 func maintenanceAPI(base string) *api.MaintenanceAPI {
 	return api.NewMaintenanceAPI(api.NewHTTP(), api.Fixed(base), bearer)
 }
-func certificatesAPI(base string, b api.Supplier) *api.CertificatesAPI {
+func certificatesAPI(base string, b api.Credential) *api.CertificatesAPI {
 	return api.NewCertificatesAPI(api.NewHTTP(), base+"/certificates", b)
 }
 func pdAPI(base string) *api.PdAPI {
@@ -157,10 +157,10 @@ func projectsAPI(base string) *api.ProjectsAPI {
 	return api.NewProjectsAPI(api.NewHTTP(), api.Fixed(base), bearer)
 }
 func githostAPI(base string) *api.GitHostAPI {
-	return api.NewGitHostAPI(api.NewHTTP(), base+"/git", base+"/githost", api.Fixed("pact-bearer"))
+	return api.NewGitHostAPI(api.NewHTTP(), base+"/git", base+"/githost", api.FixedCredential("pact-bearer"))
 }
 func artifactsAPI(base string) *api.ArtifactsAPI {
-	return api.NewArtifactsAPI(api.NewHTTP(), api.Fixed(base+"/artifacts"), api.Fixed("Bearer pact"))
+	return api.NewArtifactsAPI(api.NewHTTP(), api.Fixed(base+"/artifacts"), api.FixedCredential("Bearer pact"))
 }
 func systemAPI(base string) *api.SystemAPI {
 	return api.NewSystemAPI(api.NewHTTP(), base+"/system", bearer)
@@ -436,7 +436,10 @@ func rows() []row {
 		[]string{"$.serial", "$.names[*]", "$.notAfter", "$.staging", "$.temporary"}, caller, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
 			token := strings.TrimPrefix(op.Params["authorization"], "Bearer ")
-			answer := certificatesAPI(base, api.Fixed(token)).PublicCertificateStatus(ctx)
+			answer, err := certificatesAPI(base, api.FixedCredential(token)).PublicCertificateStatus(ctx)
+			if err != nil {
+				return err
+			}
 			if !answer.OK() {
 				return fmt.Errorf("held %s", answer.Describe())
 			}
@@ -699,7 +702,8 @@ func rows() []row {
 	add(artifacts, phase("images-publish"), "an image pushed under a tag", "getImageManifest", nil, nil, viaHTTP, imageHeld)
 	add(artifacts, phase("seed-images-publish"), "no image with the given name", "getImageManifest", nil, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			return status(artifactsAPI(base).Image(ctx, op.Params["name"], op.Params["tag"]), nil, 404)
+			answer, err := artifactsAPI(base).Image(ctx, op.Params["name"], op.Params["tag"])
+			return status(answer, err, 404)
 		})
 	add(artifacts, phase("target-localhost"), "an image pushed under a tag", "getImageManifest", nil, nil, viaHTTP, imageHeld)
 	add(artifacts, phase("release-<repository> (the packages held)"), "an image pushed under a tag", "getImageManifest", nil, nil, viaHTTP, imageHeld)

@@ -259,7 +259,7 @@ const releaseBase = "http://prod-qits-release:8080"
 
 func TestARequestIsOpenedReadAndListedUnderTheRepository(t *testing.T) {
 	h := answering(200, "{}")
-	release := NewReleaseAPI(h, Fixed(releaseBase+"/"), Fixed("t"))
+	release := NewReleaseAPI(h, Fixed(releaseBase+"/"), FixedCredential("t"))
 	release.Open(ctx, "repo-1", "bootstrap/abc")
 	release.Request(ctx, "repo-1", "qcs-rr-1")
 	release.Requests(ctx, "repo-1")
@@ -282,7 +282,7 @@ func TestARequestIsOpenedReadAndListedUnderTheRepository(t *testing.T) {
 
 func TestAPathSegmentIsEncoded(t *testing.T) {
 	h := answering(200, "{}")
-	NewReleaseAPI(h, Fixed(releaseBase), Fixed("t")).Request(ctx, "a b", "x/y")
+	NewReleaseAPI(h, Fixed(releaseBase), FixedCredential("t")).Request(ctx, "a b", "x/y")
 	if h.calls[0].url != releaseBase+"/release/api/repositories/a%20b/release-requests/x%2Fy" {
 		t.Fatal(h.calls[0].url)
 	}
@@ -290,7 +290,7 @@ func TestAPathSegmentIsEncoded(t *testing.T) {
 
 func TestNoBearerIsNoCall(t *testing.T) {
 	h := answering(200, "{}")
-	_, err := NewReleaseAPI(h, Fixed(releaseBase), Fixed("")).Requests(ctx, "r")
+	_, err := NewReleaseAPI(h, Fixed(releaseBase), FixedCredential("")).Requests(ctx, "r")
 	if err == nil || !strings.Contains(err.Error(), "no bearer") || len(h.calls) != 0 {
 		t.Fatal(err, h.calls)
 	}
@@ -298,7 +298,7 @@ func TestNoBearerIsNoCall(t *testing.T) {
 
 func TestMaintenanceIsAskedForOneRepositoryByName(t *testing.T) {
 	h := answering(200, "{}")
-	NewMaintenanceAPI(h, Fixed("http://prod-qits-maintenance-goservice:8080"), Fixed("t")).Repository(ctx, "qits-idp-service")
+	NewMaintenanceAPI(h, Fixed("http://prod-qits-maintenance-goservice:8080"), FixedCredential("t")).Repository(ctx, "qits-idp-service")
 	if h.calls[0].call != "GET http://prod-qits-maintenance-goservice:8080/maintenance/api/repositories/qits-idp-service" ||
 		h.calls[0].headers["Authorization"] != "Bearer t" {
 		t.Fatal(h.calls[0])
@@ -335,7 +335,7 @@ func TestAPublishWithNoCredentialIsMadeBare(t *testing.T) {
 // publish the boot needs.
 func TestEveryProbeCarriesTheRunsOwnReadToken(t *testing.T) {
 	h := answering(200, "{}")
-	a := NewArtifactsAPI(h, Fixed(artifactsBase), Fixed("Bearer read-token"))
+	a := NewArtifactsAPI(h, Fixed(artifactsBase), FixedCredential("Bearer read-token"))
 	a.DaemonPublished(ctx, "qits-ci-daemon", "abc123")
 	a.NpmPublished(ctx, "@qits/ui-components", "0.0.4")
 	a.MavenPublished(ctx, "eu/wohlben/qits", "qits-eventstream", "1.2.3", "jar")
@@ -357,7 +357,7 @@ func TestEveryProbeCarriesTheRunsOwnReadToken(t *testing.T) {
 
 func TestHealthIsTheOneCallThatPresentsNothing(t *testing.T) {
 	h := answering(200, "{}")
-	NewArtifactsAPI(h, Fixed(artifactsBase), Fixed("Bearer read-token")).Health(ctx)
+	NewArtifactsAPI(h, Fixed(artifactsBase), FixedCredential("Bearer read-token")).Health(ctx)
 	if len(h.calls[0].headers) != 0 {
 		t.Fatal(h.calls[0].headers)
 	}
@@ -365,7 +365,7 @@ func TestHealthIsTheOneCallThatPresentsNothing(t *testing.T) {
 
 func TestAProbeWithNoTokenYetIsMadeBare(t *testing.T) {
 	h := answering(200, "{}")
-	NewArtifactsAPI(h, Fixed(artifactsBase), Fixed("")).DaemonPublished(ctx, "qits-ci-daemon", "abc123")
+	NewArtifactsAPI(h, Fixed(artifactsBase), FixedCredential("")).DaemonPublished(ctx, "qits-ci-daemon", "abc123")
 	if len(h.calls[0].headers) != 0 {
 		t.Fatal(h.calls[0].headers)
 	}
@@ -391,7 +391,7 @@ func TestARefusedProbeIsAnErrorAndANotFoundIsFalse(t *testing.T) {
 			t.Fatal("daemon")
 		}
 	}
-	a := NewArtifactsAPI(answering(404, ""), Fixed(artifactsBase), Fixed("Bearer t"))
+	a := NewArtifactsAPI(answering(404, ""), Fixed(artifactsBase), FixedCredential("Bearer t"))
 	for _, f := range []func() (bool, error){
 		func() (bool, error) { return a.MavenPublished(ctx, "eu/wohlben/qits", "qits-x", "1", "jar") },
 		func() (bool, error) { return a.ImagePublished(ctx, "qits/ci", "2026.919.1") },
@@ -679,7 +679,7 @@ func TestARoutedClientDialsThePublicNameAfterTheLatch(t *testing.T) {
 	a := everyLabelPublic()
 	h := answering(200, "")
 	alias := "http://prod-qits-projects-goservice:8080"
-	p := NewProjectsAPI(h, a.Route("projects", alias), Fixed("t"))
+	p := NewProjectsAPI(h, a.Route("projects", alias), FixedCredential("t"))
 	p.Health(ctx)
 	a.Ready([]string{"projects"})
 	p.Health(ctx)

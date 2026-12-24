@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -9,22 +10,62 @@ import (
 
 // Shared by the clients below.
 
-// Supplier is a value asked per call: a base the edge latch may move, a bearer that is refreshed.
+// Supplier is a value asked per call: a base the edge latch may move.
 type Supplier func() string
 
 // Fixed is a Supplier of one value.
 func Fixed(value string) Supplier { return func() string { return value } }
 
+// Credential is what a call presents, asked per call because it is refreshed — or why there is
+// none. The error is the Java Supplier's IllegalStateException out of Boot.platformToken and
+// Boot.storeReadAuthorization: no secret for the bootstrap client, or the idp refusing to mint. A
+// client hands it back as a *NoCredential, its text unchanged, so the caller says the reason and
+// the waits that kept waiting on it in the Java keep waiting on it here.
+type Credential func() (string, error)
+
+// FixedCredential is a Credential of one value.
+func FixedCredential(value string) Credential { return func() (string, error) { return value, nil } }
+
+// NoCredential is a call not made because there was nothing to present: the Credential's own
+// error, or a bearer-only client given a blank one. The Java threw both as IllegalStateException.
+type NoCredential struct{ Err error }
+
+func (n *NoCredential) Error() string { return n.Err.Error() }
+
+func (n *NoCredential) Unwrap() error { return n.Err }
+
+// asNoCredential is err as a *NoCredential, never wrapped twice.
+func asNoCredential(err error) error {
+	var already *NoCredential
+	if errors.As(err, &already) {
+		return err
+	}
+	return &NoCredential{Err: err}
+}
+
+// IllegalState is whether err is a client's IllegalStateException in the Java — the deployer not
+// listing what it was asked for (*Unread), or no credential to present (*NoCredential). Those are
+// the failures a Java wait or warning around a client call catches; every other one stops it.
+func IllegalState(err error) bool {
+	var unread *Unread
+	var none *NoCredential
+	return errors.As(err, &unread) || errors.As(err, &none)
+}
+
 // bearerHeaders is what every call of a bearer-only client presents: the bootstrap's own bearer.
 // Owner ruling 2026-10-18 (and epic qits-543): no forwarded X-Qits-User/X-Qits-Roles pair beside
 // it, and no pair as a fallback when there is no bearer to present — the call fails closed.
-func bearerHeaders(service string, bearer Supplier) (map[string]string, error) {
+func bearerHeaders(service string, bearer Credential) (map[string]string, error) {
 	token := ""
 	if bearer != nil {
-		token = bearer()
+		t, err := bearer()
+		if err != nil {
+			return nil, asNoCredential(err)
+		}
+		token = t
 	}
 	if strings.TrimSpace(token) == "" {
-		return nil, fmt.Errorf("no bearer to present to %s — every call here needs the bootstrap's own machine token, and none was minted", service)
+		return nil, &NoCredential{Err: fmt.Errorf("no bearer to present to %s — every call here needs the bootstrap's own machine token, and none was minted", service)}
 	}
 	return map[string]string{"Authorization": "Bearer " + token}, nil
 }
@@ -34,11 +75,27 @@ func optionalAuthorization(authorization Supplier) map[string]string {
 	if authorization == nil {
 		return map[string]string{}
 	}
-	a := authorization()
-	if strings.TrimSpace(a) == "" {
+	return presented(authorization())
+}
+
+// optionalCredential is the same for a Credential, whose error is the call's: the Java's
+// storeReadAuthorization threw rather than let the read go uncredentialed.
+func optionalCredential(authorization Credential) (map[string]string, error) {
+	if authorization == nil {
+		return map[string]string{}, nil
+	}
+	a, err := authorization()
+	if err != nil {
+		return nil, asNoCredential(err)
+	}
+	return presented(a), nil
+}
+
+func presented(authorization string) map[string]string {
+	if strings.TrimSpace(authorization) == "" {
 		return map[string]string{}
 	}
-	return map[string]string{"Authorization": a}
+	return map[string]string{"Authorization": authorization}
 }
 
 func trimSlash(url string) string { return strings.TrimSuffix(url, "/") }
@@ -52,20 +109,27 @@ func itoa(i int) string { return strconv.Itoa(i) }
 type CertificatesAPI struct {
 	http   Requester
 	base   string
-	bearer Supplier
+	bearer Credential
 }
 
 // NewCertificatesAPI: certificatesURL with the /certificates prefix, on the internal address.
-func NewCertificatesAPI(http Requester, certificatesURL string, bearer Supplier) *CertificatesAPI {
+func NewCertificatesAPI(http Requester, certificatesURL string, bearer Credential) *CertificatesAPI {
 	return &CertificatesAPI{http: http, base: certificatesURL, bearer: bearer}
 }
 
 // PublicCertificateStatus is the certificate served: its names, its end, and whether it is the
 // temporary one or staging's. It names no key, so unlike the certificate itself it is answered
 // without TLS.
-func (c *CertificatesAPI) PublicCertificateStatus(ctx context.Context) Response {
+//
+// The bearer is presented as the Java presents it, "Bearer " and whatever the supplier gave; a
+// supplier that has none to give is the call's error, a *NoCredential with its reason.
+func (c *CertificatesAPI) PublicCertificateStatus(ctx context.Context) (Response, error) {
+	token, err := c.bearer()
+	if err != nil {
+		return Response{}, asNoCredential(err)
+	}
 	return c.http.Get(ctx, c.base+"/api/public-certificate/status",
-		map[string]string{"Authorization": "Bearer " + c.bearer()})
+		map[string]string{"Authorization": "Bearer " + token}), nil
 }
 
 // --- qits-events ---------------------------------------------------------------------------------
@@ -134,12 +198,12 @@ func (e *EventsAPI) Page(ctx context.Context, cursor string, ascending bool, lim
 type MaintenanceAPI struct {
 	http   Requester
 	base   Supplier
-	bearer Supplier
+	bearer Credential
 }
 
 // NewMaintenanceAPI: maintenanceURL is scheme, host and port with no path, asked per call — see
 // EdgeAddresses.Route.
-func NewMaintenanceAPI(http Requester, maintenanceURL, bearer Supplier) *MaintenanceAPI {
+func NewMaintenanceAPI(http Requester, maintenanceURL Supplier, bearer Credential) *MaintenanceAPI {
 	return &MaintenanceAPI{http: http, base: maintenanceURL, bearer: bearer}
 }
 
@@ -175,12 +239,12 @@ func (m *MaintenanceAPI) Repository(ctx context.Context, name string) (Response,
 type ProjectsAPI struct {
 	http   Requester
 	base   Supplier
-	bearer Supplier
+	bearer Credential
 }
 
 // NewProjectsAPI: projectsURL is scheme, host and port with no path, asked per call; bearer is the
 // bootstrap's own machine token, minted against the platform-wide audience.
-func NewProjectsAPI(http Requester, projectsURL, bearer Supplier) *ProjectsAPI {
+func NewProjectsAPI(http Requester, projectsURL Supplier, bearer Credential) *ProjectsAPI {
 	return &ProjectsAPI{http: http, base: projectsURL, bearer: bearer}
 }
 
@@ -234,11 +298,11 @@ func (p *ProjectsAPI) CreateProject(ctx context.Context, name, slug, description
 type ReleaseAPI struct {
 	http   Requester
 	base   Supplier
-	bearer Supplier
+	bearer Credential
 }
 
 // NewReleaseAPI: releaseURL is scheme, host and port with no path, asked per call.
-func NewReleaseAPI(http Requester, releaseURL, bearer Supplier) *ReleaseAPI {
+func NewReleaseAPI(http Requester, releaseURL Supplier, bearer Credential) *ReleaseAPI {
 	return &ReleaseAPI{http: http, base: releaseURL, bearer: bearer}
 }
 

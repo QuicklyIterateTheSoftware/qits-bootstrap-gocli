@@ -31,11 +31,11 @@ type SystemAPI struct {
 	base string
 	// bearer is the bootstrap's own machine token (qits:system), minted against the platform-wide
 	// audience and asked fresh per call.
-	bearer Supplier
+	bearer Credential
 }
 
 // NewSystemAPI is qits-system at systemURL (…/system).
-func NewSystemAPI(http Requester, systemURL string, bearer Supplier) *SystemAPI {
+func NewSystemAPI(http Requester, systemURL string, bearer Credential) *SystemAPI {
 	return &SystemAPI{http: http, base: systemURL, bearer: bearer}
 }
 

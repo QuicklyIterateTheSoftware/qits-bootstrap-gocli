@@ -20,24 +20,25 @@ type ArtifactsAPI struct {
 	// EdgeAddresses.
 	base Supplier
 	// readAuthorization is the header value this run's READS present, or "" where there is nothing
-	// to present yet. Every method here but Health asks it per call rather than holding one: a
+	// to present yet; its error — the idp refusing to mint — is the read's, never a bare read. Every method here but Health asks it per call rather than holding one: a
 	// boot's first probes happen before any idp exists, and the store they meet is the ungated
 	// seed. A PUBLISH takes its credential as an argument instead — it is a different identity,
 	// with a different lifetime.
-	readAuthorization Supplier
+	readAuthorization Credential
 }
 
 // NewArtifactsAPI: artifactsURL is where to dial, asked per call — see EdgeAddresses.Route;
 // readAuthorization may be nil, a store this run reads without presenting anything.
-func NewArtifactsAPI(http Requester, artifactsURL, readAuthorization Supplier) *ArtifactsAPI {
+func NewArtifactsAPI(http Requester, artifactsURL Supplier, readAuthorization Credential) *ArtifactsAPI {
 	return &ArtifactsAPI{http: http, base: artifactsURL, readAuthorization: readAuthorization}
 }
 
 // readHeaders is what a read carries: the run's own machine token where it has one, and nothing
 // where it has not. Never the publishing credential — that one is commissioned for the publish
-// phase and handed back at the end of it, while reads go on for the rest of the boot.
-func (a *ArtifactsAPI) readHeaders() map[string]string {
-	return optionalAuthorization(a.readAuthorization)
+// phase and handed back at the end of it, while reads go on for the rest of the boot. An error is
+// a *NoCredential: the Java's storeReadAuthorization threw it rather than let the read go bare.
+func (a *ArtifactsAPI) readHeaders() (map[string]string, error) {
+	return optionalCredential(a.readAuthorization)
 }
 
 // Base is where the next call goes: asked fresh, so the edge latch takes effect on it.
@@ -79,7 +80,11 @@ func ManifestURL(registryBase, repository, tag string) string {
 // did not ask for. Carries this run's own token where there is one: reads at the store are behind
 // the machine gate too.
 func (a *ArtifactsAPI) ImagePublished(ctx context.Context, repository, tag string) (bool, error) {
-	return held(a.Image(ctx, repository, tag), repository+":"+tag)
+	answer, err := a.Image(ctx, repository, tag)
+	if err != nil {
+		return false, err
+	}
+	return held(answer, repository+":"+tag)
 }
 
 // held is A PROBE'S ANSWER, WHERE A REFUSAL IS NEVER "NOT THERE" (qits-3273). Every private
@@ -97,10 +102,13 @@ func held(answer Response, what string) (bool, error) {
 
 // Image is the same question with the whole answer kept, for a caller to whom "not answering" and
 // "not there" are different: a push decided on a 503 is a push over whatever the store does hold.
-func (a *ArtifactsAPI) Image(ctx context.Context, repository, tag string) Response {
-	headers := a.readHeaders()
+func (a *ArtifactsAPI) Image(ctx context.Context, repository, tag string) (Response, error) {
+	headers, err := a.readHeaders()
+	if err != nil {
+		return Response{}, err
+	}
 	headers["Accept"] = ManifestTypes
-	return a.http.Get(ctx, ManifestURL(a.RegistryBase(), repository, tag), headers)
+	return a.http.Get(ctx, ManifestURL(a.RegistryBase(), repository, tag), headers), nil
 }
 
 // NpmTarballURL is WHERE ONE NPM VERSION'S TARBALL LIVES — which is the path npm ci fetches, and
@@ -115,7 +123,11 @@ func NpmTarballURL(base, packageName, version string) string {
 // at <package>/<version>, which this registry does not serve — measured, 404 for a version its own
 // packument lists. HEAD, so a probe moves no bytes.
 func (a *ArtifactsAPI) NpmPublished(ctx context.Context, packageName, version string) (bool, error) {
-	return held(a.http.Head(ctx, NpmTarballURL(a.Base(), packageName, version), a.readHeaders()),
+	headers, err := a.readHeaders()
+	if err != nil {
+		return false, err
+	}
+	return held(a.http.Head(ctx, NpmTarballURL(a.Base(), packageName, version), headers),
 		packageName+"@"+version)
 }
 
@@ -123,7 +135,11 @@ func (a *ArtifactsAPI) NpmPublished(ctx context.Context, packageName, version st
 func (a *ArtifactsAPI) MavenPublished(ctx context.Context, groupPath, artifactID, version, extension string) (bool, error) {
 	url := a.Base() + "/maven/maven/" + groupPath + "/" + artifactID + "/" + version + "/" +
 		artifactID + "-" + version + "." + extension
-	return held(a.http.Get(ctx, url, a.readHeaders()), artifactID+":"+version)
+	headers, err := a.readHeaders()
+	if err != nil {
+		return false, err
+	}
+	return held(a.http.Get(ctx, url, headers), artifactID+":"+version)
 }
 
 // DaemonPublished asks whether a daemon version is published. Re-publishing a version is 409 by
@@ -134,7 +150,11 @@ func (a *ArtifactsAPI) MavenPublished(ctx context.Context, groupPath, artifactID
 // HEAD with a 401, which is not a 404 — the probe would read "already published" from a refusal
 // and skip the publish the boot needs.
 func (a *ArtifactsAPI) DaemonPublished(ctx context.Context, name, version string) (bool, error) {
-	return held(a.http.Head(ctx, a.Base()+"/daemons/"+name+"/"+version, a.readHeaders()), name+" "+version)
+	headers, err := a.readHeaders()
+	if err != nil {
+		return false, err
+	}
+	return held(a.http.Head(ctx, a.Base()+"/daemons/"+name+"/"+version, headers), name+" "+version)
 }
 
 // daemonUploadTimeout is the budget of one daemon binary's upload.

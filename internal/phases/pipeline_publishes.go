@@ -276,7 +276,10 @@ func (p *pipelinePhases) seedImagesPublish() engine.Phase {
 				// 404 AND NOTHING ELSE is "not there". Every other answer is a store that did not
 				// say, and pushing on it would be pushing a seed build over whatever a release run
 				// put under that tag — a placeholder written over a live platform's release.
-				answer := b.Artifacts.Image(ctx, image.Repository, image.Tag)
+				answer, err := b.Artifacts.Image(ctx, image.Repository, image.Tag)
+				if err != nil {
+					return err
+				}
 				if !answer.OK() && answer.Status != 404 {
 					return errors.New("the registry did not say whether it holds " +
 						image.Repository + ":" + image.Tag + " — " + answer.Describe() +

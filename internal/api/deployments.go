@@ -24,11 +24,11 @@ type PdAPI struct {
 	// bearer is the bootstrap's own machine token, minted against the platform-wide audience.
 	// Owner ruling 2026-10-18: every call here presents it alone — no forwarded identity pair, and
 	// no pair as a fallback when there is none to present.
-	bearer Supplier
+	bearer Credential
 }
 
 // NewPdAPI: deploymentsURL is where to dial, asked per call — see EdgeAddresses.Route.
-func NewPdAPI(http Requester, deploymentsURL, bearer Supplier) *PdAPI {
+func NewPdAPI(http Requester, deploymentsURL Supplier, bearer Credential) *PdAPI {
 	return &PdAPI{http: http, base: deploymentsURL, bearer: bearer}
 }
 

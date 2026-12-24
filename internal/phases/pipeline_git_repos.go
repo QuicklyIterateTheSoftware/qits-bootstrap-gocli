@@ -191,6 +191,12 @@ func (p *pipelinePhases) register(ctx context.Context, pc engine.PhaseContext, p
 	refused := "registering " + repo + " (/git/" + id + ") at the git host under project " +
 		projectSlug + " answered " + answer.Describe() + ". "
 	byName, err := p.boot.Githost.RepositoryByName(ctx, projectSlug, repo)
+	// The Java's catch (IllegalStateException unreadable) around the re-read: no bearer to ask
+	// it with is said after what the registration answered. A blank bearer is the Java's
+	// IllegalArgumentException, which it let through unprefixed.
+	if api.IllegalState(err) {
+		return fmt.Errorf("%s%w", refused, err)
+	}
 	if err != nil {
 		return err
 	}

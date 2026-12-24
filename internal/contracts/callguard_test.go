@@ -124,7 +124,7 @@ func factories(base string) map[string]any {
 	h := api.NewHTTP()
 	return map[string]any{
 		"ArtifactsAPI":      artifactsAPI(base),
-		"CertificatesAPI":   certificatesAPI(base, api.Fixed("guard")),
+		"CertificatesAPI":   certificatesAPI(base, api.FixedCredential("guard")),
 		"EventsAPI":         eventsAPI(base),
 		"GitHostAPI":        githostAPI(base),
 		"IdpAPI":            idpAPI(base),

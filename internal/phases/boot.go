@@ -222,30 +222,18 @@ func newBootWith(cfg config.BootstrapConfig, log *proc.RunLog, runner proc.Runne
 	return b
 }
 
-// bearerSupplier is BootstrapToken as the clients ask for it: per call, with no context and no
-// error. A token that cannot be minted is "" — the client then fails closed, naming itself — and
-// the reason goes to the run log, where the Java exception's message would have been.
-func (b *Boot) bearerSupplier() api.Supplier {
-	return func() string {
-		token, err := b.BootstrapToken(context.Background())
-		if err != nil {
-			b.logLine("bootstrap token: " + err.Error())
-			return ""
-		}
-		return token
-	}
+// bearerSupplier is BootstrapToken as the clients ask for it: per call, with no context. A token
+// that cannot be minted is the call's error, with the reason the Java's IllegalStateException
+// carried — no secret for the bootstrap client, or the idp's refusal — and each client hands it
+// back as an *api.NoCredential, which the waits that tolerated it in the Java tolerate here.
+func (b *Boot) bearerSupplier() api.Credential {
+	return func() (string, error) { return b.BootstrapToken(context.Background()) }
 }
 
-// storeReadSupplier is StoreReadAuthorization as ArtifactsAPI asks for it, on the same terms.
-func (b *Boot) storeReadSupplier() api.Supplier {
-	return func() string {
-		authorization, err := b.StoreReadAuthorization(context.Background())
-		if err != nil {
-			b.logLine("store read authorization: " + err.Error())
-			return ""
-		}
-		return authorization
-	}
+// storeReadSupplier is StoreReadAuthorization as ArtifactsAPI asks for it, on the same terms: ""
+// reads bare, an error stops the read.
+func (b *Boot) storeReadSupplier() api.Credential {
+	return func() (string, error) { return b.StoreReadAuthorization(context.Background()) }
 }
 
 func (b *Boot) logLine(line string) {

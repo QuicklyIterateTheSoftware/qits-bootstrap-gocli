@@ -3,7 +3,6 @@ package phases
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -248,9 +247,9 @@ func (p *pipelinePhases) startAgain(ctx context.Context, pc engine.PhaseContext,
 		return engine.Skip(what.Key + " is this installation's own: " + value)
 	}
 	live, ok, err := b.Pd.ActiveDeployment(ctx, b.Config.EnvName, application)
-	var unread *api.Unread
-	if errors.As(err, &unread) {
-		pc.Warn(unread.Error() + ", so " + application + " still " + what.Stands + ". Rerun to try again")
+	// The Java's catch (IllegalStateException): an unread listing, or no bearer to read it with.
+	if api.IllegalState(err) {
+		pc.Warn(err.Error() + ", so " + application + " still " + what.Stands + ". Rerun to try again")
 		return nil
 	}
 	if err != nil {
@@ -274,7 +273,8 @@ func (p *pipelinePhases) startAgain(ctx context.Context, pc engine.PhaseContext,
 			answer.Describe() + ". It still " + what.Stands + ". Rerun to try again")
 		return nil
 	}
-	landed, err := p.awaitDeployment(ctx, pc, application, version, api.Text(live, "id"))
+	landed, err := p.awaitDeployment(ctx, pc, application, version,
+		deploymentBaseline{id: api.Text(live, "id"), held: true})
 	if err != nil {
 		return err
 	}

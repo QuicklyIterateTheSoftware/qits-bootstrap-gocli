@@ -31,13 +31,13 @@ type GitHostAPI struct {
 	// apiBase is /githost: the service's own segment, which carries its API and its health.
 	apiBase string
 	// bearer is the bootstrap's platform bearer for the registry routes, read per call.
-	bearer Supplier
+	bearer Credential
 }
 
 // NewGitHostAPI: gitHostURL is the wire protocol's base, …/git; gitHostAPIURL the service's own
 // segment, …/githost; bearer the bootstrap's platform token, asked per call because it is
 // refreshed.
-func NewGitHostAPI(http Requester, gitHostURL, gitHostAPIURL string, bearer Supplier) *GitHostAPI {
+func NewGitHostAPI(http Requester, gitHostURL, gitHostAPIURL string, bearer Credential) *GitHostAPI {
 	return &GitHostAPI{http: http, base: gitHostURL, apiBase: gitHostAPIURL, bearer: bearer}
 }
 
@@ -95,7 +95,7 @@ func (g *GitHostAPI) GitURL(projectSlug, repoName string) string {
 // nothing readable can stand here; name the public coordinate, the <repoName> half of the clone
 // url.
 func (g *GitHostAPI) AdoptRepository(ctx context.Context, projectSlug, repositoryID, name string) (Response, error) {
-	h, err := gitHostAuthorization(g.bearer())
+	h, err := g.registryAuthorization()
 	if err != nil {
 		return Response{}, err
 	}
@@ -108,11 +108,22 @@ func (g *GitHostAPI) AdoptRepository(ctx context.Context, projectSlug, repositor
 // serves, rather than an inference from a row this run wrote. Answers the repository's row under
 // repository, or 404 no-such-repository for a name nothing holds.
 func (g *GitHostAPI) RepositoryByName(ctx context.Context, projectSlug, name string) (Response, error) {
-	h, err := gitHostAuthorization(g.bearer())
+	h, err := g.registryAuthorization()
 	if err != nil {
 		return Response{}, err
 	}
 	return g.http.Get(ctx, g.apiBase+"/api/projects/"+projectSlug+"/repositories/"+name, h), nil
+}
+
+// registryAuthorization is the registry routes' bearer, asked per call. A supplier that has none
+// to give is a *NoCredential with its reason — the Java's IllegalStateException out of
+// bearer.get() — and a blank one the "bearer is required" refusal, as for a lifecycle call.
+func (g *GitHostAPI) registryAuthorization() (map[string]string, error) {
+	token, err := g.bearer()
+	if err != nil {
+		return nil, asNoCredential(err)
+	}
+	return gitHostAuthorization(token)
 }
 
 func gitHostAuthorization(bearer string) (map[string]string, error) {

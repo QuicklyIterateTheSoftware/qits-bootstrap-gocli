@@ -50,9 +50,9 @@ func (p *pipelinePhases) seedDeploy(name string) engine.Phase {
 			if err != nil {
 				return err
 			}
-			baselineRowID := ""
+			baseline := deploymentBaseline{}
 			if found {
-				baselineRowID = api.Text(before, "id")
+				baseline = deploymentBaseline{id: api.Text(before, "id"), held: true}
 			}
 			version, err := p.restoreRelease(ctx, pc, name)
 			if err != nil {
@@ -114,7 +114,7 @@ func (p *pipelinePhases) seedDeploy(name string) engine.Phase {
 				"image, until the train replaces it with its release run's")
 			// Not awaitDeployment, which only warns: every phase after this one needs the service,
 			// and would stop for a reason of its own that says nothing of this.
-			missed, err := p.missedDeployment(ctx, pc, application, version, baselineRowID)
+			missed, err := p.missedDeployment(ctx, pc, application, version, baseline)
 			if err != nil {
 				return err
 			}
@@ -581,8 +581,8 @@ func pipelineDeploymentVerdict(status, containerName, detail string) string {
 // otherwise finished boot. It answers whether the deployment landed ACTIVE; every other ending has
 // been warned here.
 func (p *pipelinePhases) awaitDeployment(ctx context.Context, pc engine.PhaseContext, application,
-	version, baselineRowID string) (bool, error) {
-	missed, err := p.missedDeployment(ctx, pc, application, version, baselineRowID)
+	version string, baseline deploymentBaseline) (bool, error) {
+	missed, err := p.missedDeployment(ctx, pc, application, version, baseline)
 	if err != nil {
 		return false, err
 	}
@@ -592,13 +592,24 @@ func (p *pipelinePhases) awaitDeployment(ctx context.Context, pc engine.PhaseCon
 	return missed == "", nil
 }
 
+// deploymentBaseline is the newest deployment row before a hand-over, by its id — the Java's
+// baselineRowId. With no earlier row there is none, the Java's null, and it matches no row at all:
+// not even one whose id is blank.
+type deploymentBaseline struct {
+	id   string
+	held bool
+}
+
+// is whether a row of this id is the baseline's.
+func (b deploymentBaseline) is(id string) bool { return b.held && id == b.id }
+
 // missedDeployment is the wait for the deployer's row of this version: ACTIVE, or another terminal
-// word. baselineRowID is the newest row before the hand-over, which belongs to an earlier
+// word. baseline is the newest row before the hand-over, which belongs to an earlier
 // deployment and never ends the wait.
 //
 // It answers "" once the deployment is ACTIVE, or how it ended otherwise.
 func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseContext, application,
-	version, baselineRowID string) (string, error) {
+	version string, baseline deploymentBaseline) (string, error) {
 	b := p.boot
 	env := b.Config.EnvName
 	pdLog := newDeployLogStream(b.Docker, pc, application, model.WireAlias(model.Deployments, env),
@@ -612,9 +623,10 @@ func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseCo
 			pdLog.follow(ctx)
 			deploymentState := "no row yet"
 			row, ok, err := b.Pd.NewestDeployment(ctx, env, application)
-			var unread *api.Unread
-			if errors.As(err, &unread) {
-				return engine.PollPending[string](unread.Error()), nil
+			// The Java's catch (IllegalStateException): a listing the deployer did not answer, or
+			// no bearer to ask it with — the idp refusing a mint across a seed restart.
+			if api.IllegalState(err) {
+				return engine.PollPending[string](err.Error()), nil
 			}
 			if err != nil {
 				return engine.Poll[string]{}, err
@@ -625,7 +637,7 @@ func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseCo
 				if strings.TrimSpace(status) == "" {
 					deploymentState = "PENDING"
 				}
-				stale := api.Text(row, "id") == baselineRowID
+				stale := baseline.is(api.Text(row, "id"))
 				if version == api.Text(row, "version") && !stale {
 					verdict := pipelineDeploymentVerdict(status, api.Text(row, "containerName"),
 						api.Text(row, "detail"))
