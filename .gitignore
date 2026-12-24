@@ -1,2 +1,20 @@
+# Build output and dependency directories are per-language; add yours as the component grows.
+target/
+build/
+dist/
+out/
+node_modules/
+
+# Local environment and editor state — never committed.
+.env
+.env.local
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Logs
+*.log
+
+# The built CLI (go build at the root, bootstrap.sh's target/launcher)
 /qits-bootstrap
-/target/
