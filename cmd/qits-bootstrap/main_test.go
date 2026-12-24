@@ -35,8 +35,6 @@ func TestTheCommandTree(t *testing.T) {
 		{"the two sweeps are refused together", []string{"unwrap", "--with-volumes", "--with-data-volumes"}, 2, "",
 			"two different sweeps"},
 		{"order needs a wrapper", []string{"order"}, 2, "", "Missing required option: '--wrapper=<wrapper>'"},
-		{"login is not ported", []string{"login", "--timeout", "10"}, 2, "", "login: not ported yet (qits-4295)"},
-		{"git-credential takes its action", []string{"git-credential", "store"}, 2, "", "git-credential: not ported yet (qits-4295)"},
 		{"bootstrap-edge needs its environment file", []string{"bootstrap-edge"}, 1, "",
 			"bootstrap-edge: QITS_BOOTSTRAP_INGRESS_INTERNAL_PORT is required"},
 		{"an unknown option is named as typed", []string{"--domain", "x"}, 2, "", "Unknown option: '--domain'"},
