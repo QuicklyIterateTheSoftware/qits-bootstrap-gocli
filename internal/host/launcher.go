@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/ui"
 	"qits.wohlben.eu/qits-integrations-golib/docker"
@@ -106,7 +107,7 @@ func NewLauncher() (*Launcher, error) {
 		WorkDir:     filepath.Clean(workDir),
 		Environment: environ(),
 		CPUs:        runtime.NumCPU(),
-		Docker:      func(runner proc.Runner) Docker { return NewRunnerDocker(runner) },
+		Docker:      func(runner proc.Runner) Docker { return platform.NewDocker(runner) },
 		Exec:        execInherited,
 		IsTerminal:  ui.IsTerminal,
 	}, nil
@@ -331,8 +332,8 @@ func HostFit(cfg config.BootstrapConfig, wrapper, root string, cpus int, freeByt
 // None when nothing was asked, or when the answer does not parse: the command has already refused
 // a bad option, and a bad recorded path is the phase's to name.
 func AndroidSigningKeyPaths(cfg config.BootstrapConfig, wrapper string) []string {
-	recorded, err := config.ReadRecorded(filepath.Join(wrapper, config.StateFile))
-	if err != nil {
+	recorded := platform.NewBootstrapState(filepath.Join(wrapper, platform.BootstrapStateFileName))
+	if err := recorded.Read(); err != nil {
 		return nil
 	}
 	key, err := config.AskedAndroidSigningKey(cfg, recorded)
@@ -355,7 +356,7 @@ func startSupervisor(ctx context.Context, d Docker, image, workDir, state, user 
 			break
 		}
 	}
-	words, err := argv.HostRun(docker.HostRunDetachedSpec(Supervisor, image).
+	words, err := platform.DockerHostRunArgv(docker.HostRunDetachedSpec(Supervisor, image).
 		Restart("unless-stopped").
 		User(user).
 		Volume(workDir+":"+workDir).

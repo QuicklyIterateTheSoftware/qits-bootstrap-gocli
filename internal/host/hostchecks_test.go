@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 )
 
 // What the launcher says of its host before anything is built (qits-4837).
@@ -131,7 +132,7 @@ func TestLittleDiskIsAWarningOnAFirstBootOnly(t *testing.T) {
 	saidAll(t, h.said, "80 GB of free disk", "200 GB")
 
 	mkdirs(t, h.wrapper)
-	write(t, filepath.Join(h.wrapper, config.StateFile), "A=b\n")
+	write(t, filepath.Join(h.wrapper, platform.BootstrapStateFileName), "A=b\n")
 	if !h.fit(anotherEstate(t), 8, 80_000_000_000) || h.said != "" {
 		t.Error(h.said)
 	}
@@ -182,7 +183,7 @@ func TestARecordedKeyIsAnAnswerAndAMissingFileOfItIsNot(t *testing.T) {
 	h := aFitHost(t)
 	keystore, password := keyFiles(t, h.temp)
 	mkdirs(t, h.wrapper)
-	write(t, filepath.Join(h.wrapper, config.StateFile),
+	write(t, filepath.Join(h.wrapper, platform.BootstrapStateFileName),
 		config.RecordedSigningKey+"="+keystore+"\n"+config.RecordedSigningKeyPasswordFile+"="+password+"\n")
 	if !h.fit(cfgOf(t, nil), 8, plenty) {
 		t.Error(h.said)

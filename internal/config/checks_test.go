@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 )
 
 func containsAll(t *testing.T, what string, err error, parts ...string) {
@@ -399,9 +401,9 @@ func TestARunToldNothingImportsWhatAnEarlierRunRecorded(t *testing.T) {
 	temp := t.TempDir()
 	ks := write(t, filepath.Join(temp, "k.p12"), "x")
 	pw := write(t, filepath.Join(temp, "k.password"), "y")
-	write(t, filepath.Join(temp, StateFile), RecordedSigningKey+"="+ks+"\n"+RecordedSigningKeyPasswordFile+"=\""+pw+"\"\n")
-	recorded, err := ReadRecorded(filepath.Join(temp, StateFile))
-	if err != nil {
+	write(t, filepath.Join(temp, platform.BootstrapStateFileName), RecordedSigningKey+"="+ks+"\n"+RecordedSigningKeyPasswordFile+"=\""+pw+"\"\n")
+	recorded := platform.NewBootstrapState(filepath.Join(temp, platform.BootstrapStateFileName))
+	if err := recorded.Read(); err != nil {
 		t.Fatal(err)
 	}
 

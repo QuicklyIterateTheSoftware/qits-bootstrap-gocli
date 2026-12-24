@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 )
 
 // What a run needs of its host and would otherwise miss hours in (qits-4837). The launcher asks,
@@ -105,8 +106,8 @@ var KeystoreCheck = func(key config.AndroidSigningKey) string {
 // platform's own app by name, in the wrapper's .gitmodules or, on a cold start, in the default
 // org. Any other estate is left to that phase.
 func KeyRefusal(cfg config.BootstrapConfig, wrapper string) (string, error) {
-	recorded, err := config.ReadRecorded(filepath.Join(wrapper, config.StateFile))
-	if err != nil {
+	recorded := platform.NewBootstrapState(filepath.Join(wrapper, platform.BootstrapStateFileName))
+	if err := recorded.Read(); err != nil {
 		return "", err
 	}
 	key, err := config.AskedAndroidSigningKey(cfg, recorded)
@@ -135,7 +136,7 @@ func KeyRefusal(cfg config.BootstrapConfig, wrapper string) (string, error) {
 func Warnings(cfg config.BootstrapConfig, wrapper string, freeBytes int64) []string {
 	var warnings []string
 	// On a rerun the platform itself fills the disk, and the key was made or is about to be.
-	if _, err := os.Stat(filepath.Join(wrapper, config.StateFile)); err == nil {
+	if _, err := os.Stat(filepath.Join(wrapper, platform.BootstrapStateFileName)); err == nil {
 		return warnings
 	}
 	if freeBytes < DiskGB*gb {
