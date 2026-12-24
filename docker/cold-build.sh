@@ -16,9 +16,17 @@
 # replaces it with that clone. The checkout itself is never edited: go.mod and go.sum stay as
 # committed, and a bump of go.mod is a bump here.
 #
+# The ten golden-masters requires of go.mod are never fetched, and GOPRIVATE below would send a
+# fetch of one to qits.wohlben.eu, which does not answer: the build reads no go.mod of a module
+# that provides none of its packages. Measured on 2026-12-24 with an empty module cache and a
+# proxy that held no qits.wohlben.eu module at all: the build fetched seven third-party modules and
+# no golden master. A golden master imported outside a _test.go file would break this build.
+#
 # Environment:
-#   QITS_ORG_URL  where the repositories are cloned from; GitHub by default. The release gate points
-#                 it at the node's git mirror.
+#   QITS_ORG_URL  where the repositories are cloned from; GitHub by default (also when empty). The
+#                 release gate points it at the node's git mirror; inside docker/Dockerfile.bootstrap
+#                 it is the build argument of that name, which bootstrap.sh and the launcher pass
+#                 when the person set one.
 #   GOPROXY       where the third-party modules come from; proxy.golang.org by default. Never set to
 #                 an address of this script's own: the CI lease gives the platform's cache of it.
 set -eu

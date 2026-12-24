@@ -119,6 +119,26 @@ func TestEverythingTheDockerfileCopiesIsHashed(t *testing.T) {
 	}
 }
 
+// The real Dockerfile: the build stage takes QITS_ORG_URL as an argument before the RUN that clones
+// the library (port gap #27), and the payload stage installs the zone database the TZ the launcher
+// passes is read against (port gap #26).
+func TestTheDockerfileTakesTheOrgAndCarriesTheZoneDatabase(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", Dockerfile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	build := text[strings.Index(text, " AS build"):strings.Index(text, " AS launcher")]
+	arg, run := strings.Index(build, "\nARG QITS_ORG_URL\n"), strings.Index(build, "docker/cold-build.sh &&")
+	if arg < 0 || run < 0 || arg > run {
+		t.Errorf("the build stage does not take ARG QITS_ORG_URL before the cold build:\n%s", build)
+	}
+	payload := text[strings.Index(text, " AS payload"):]
+	if !strings.Contains(payload, "        tzdata\n") {
+		t.Errorf("the payload stage installs no tzdata:\n%s", payload)
+	}
+}
+
 func TestAContextThatIsNotThisCheckoutSaysSo(t *testing.T) {
 	_, err := PayloadTag(t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "is not a qits-bootstrap-gocli checkout") {

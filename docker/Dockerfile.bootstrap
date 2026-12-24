@@ -21,6 +21,12 @@ COPY internal/ internal/
 # this module against that clone. The third-party modules come from the image's GOPROXY,
 # proxy.golang.org. The golang image has the git the clone needs. The binary is static
 # (CGO_ENABLED=0), so the same file runs in the scratch launcher stage, on the host and in alpine.
+#
+# QITS_ORG_URL is the org the script clones the library from (port gap #27). A RUN sees no
+# variable of the caller's own, so it is an argument: bootstrap.sh and the launcher's payload build
+# pass --build-arg QITS_ORG_URL when the person set one, and the script falls back to GitHub when it
+# is empty. It is an org URL and carries no credential.
+ARG QITS_ORG_URL
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     docker/cold-build.sh && mkdir -p /out && cp target/qits-bootstrap /out/qits-bootstrap
@@ -38,12 +44,18 @@ FROM alpine:3.22 AS payload
 # buildx is kept for ONE job now: sweeping the qits-bootstrap-builder* builders a host may still
 # carry from before the builds moved to qits-buildkitd.  Nothing here builds with it, and buildctl
 # is not installed at all — the client runs out of the buildkit image itself.
+#
+# tzdata is the zone database (port gap #26). The launcher passes the host's zone as TZ
+# (host.Environment), and the Go binary reads that name against /usr/share/zoneinfo; without the
+# package every zone but UTC is unknown and the log's times fall back to UTC. The JVM of the Java
+# payload carried its own zone data.
 RUN apk add --no-cache \
         ca-certificates \
         docker-cli \
         docker-cli-buildx \
         docker-cli-compose \
-        git
+        git \
+        tzdata
 
 WORKDIR /work
 

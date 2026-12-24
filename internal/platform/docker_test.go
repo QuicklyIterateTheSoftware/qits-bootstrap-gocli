@@ -395,10 +395,15 @@ func TestDockerBuildThePayloadImageIsBuiltOnTheHostDaemon(t *testing.T) {
 	runner := proctest.NewScripted(func([]string) proc.ProcessResult { return proctest.OK("done") })
 
 	platform.NewDocker(runner).BuildOnHostDaemon(context.Background(), "qits-bootstrap:abc",
-		"/src/cli/docker/Dockerfile", "/src/cli", nil)
+		"/src/cli/docker/Dockerfile", "/src/cli", nil, nil)
+	// A build argument goes right after the verb (port gap #27: QITS_ORG_URL).
+	platform.NewDocker(runner).BuildOnHostDaemon(context.Background(), "qits-bootstrap:abc",
+		"/src/cli/docker/Dockerfile", "/src/cli", []string{"QITS_ORG_URL=https://git.example.org/org"}, nil)
 
 	want := [][]string{{"docker", "build", "-f", "/src/cli/docker/Dockerfile", "-t",
-		"qits-bootstrap:abc", "/src/cli"}}
+		"qits-bootstrap:abc", "/src/cli"},
+		{"docker", "build", "--build-arg", "QITS_ORG_URL=https://git.example.org/org", "-f",
+			"/src/cli/docker/Dockerfile", "-t", "qits-bootstrap:abc", "/src/cli"}}
 	if !reflect.DeepEqual(runner.Argv, want) {
 		t.Fatalf("argv %q, want %q", runner.Argv, want)
 	}

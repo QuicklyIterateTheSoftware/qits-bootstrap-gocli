@@ -214,7 +214,7 @@ func (l *Launcher) Run(ctx context.Context, cfg config.BootstrapConfig, args []s
 		if err != nil {
 			return 0, err
 		}
-		if !buildIfMissing(ctx, d, image, buildContext, say) {
+		if !buildIfMissing(ctx, d, image, buildContext, PayloadBuildArgs(cfg), say) {
 			return 2, nil
 		}
 
@@ -501,7 +501,8 @@ func isCLICheckout(dir string) bool {
 // buildIfMissing: the image is addressed by its content, so "already built" is the ordinary answer
 // and the whole point — a bootstrap that built its payload every time would spend minutes before
 // its first phase.
-func buildIfMissing(ctx context.Context, d Docker, image, buildContext string, say func(string)) bool {
+func buildIfMissing(ctx context.Context, d Docker, image, buildContext string, buildArgs []string,
+	say func(string)) bool {
 	if d.ImageExists(ctx, image) {
 		say("payload image: " + image + " (built already)")
 		return true
@@ -511,12 +512,29 @@ func buildIfMissing(ctx context.Context, d Docker, image, buildContext string, s
 	// through the platform's buildkitd — but this one makes the container the phases run in, so it
 	// happens before any phase and therefore before any buildkitd exists. Plain `docker build` is
 	// enough: the image's build resolves nothing from the platform's servers.
-	built := d.BuildOnHostDaemon(ctx, image, filepath.Join(buildContext, Dockerfile), buildContext, say)
+	built := d.BuildOnHostDaemon(ctx, image, filepath.Join(buildContext, Dockerfile), buildContext, buildArgs, say)
 	if !built.OK() {
 		say(fmt.Sprintf("the payload image did not build (exit %d)", built.ExitCode))
 		return false
 	}
 	return true
+}
+
+// PayloadBuildArgs is the --build-arg pairs of the payload build (port gap #27): QITS_ORG_URL, and
+// only when it is not the default org. docker/cold-build.sh, inside the build stage, clones
+// qits-integrations-golib from that org; a `docker build` hands a RUN no variable of the caller's
+// own, so without the argument a non-default org still cloned the library from GitHub. Left out
+// for the default, so a default run's argv is what it always was; the script's own default is the
+// same org.
+//
+// The value lands in the build stage's history on this host, never in the payload stage, which
+// copies only the binary. It is the org URL, which carries no credential: git asks the host's own
+// credential helper, so a token never belongs in QITS_ORG_URL.
+func PayloadBuildArgs(cfg config.BootstrapConfig) []string {
+	if cfg.OrgURL == "" || cfg.OrgURL == config.ORGURL {
+		return nil
+	}
+	return []string{"QITS_ORG_URL=" + cfg.OrgURL}
 }
 
 // whoami is who started this. Shelled, as the Java one was; the alternative — the owner of a file

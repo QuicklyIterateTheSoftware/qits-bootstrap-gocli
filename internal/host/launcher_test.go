@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
 )
@@ -107,6 +108,20 @@ func TestACloneBesideTheWorkingDirectoryAnswersItToo(t *testing.T) {
 		if got, ok := ImageContext(filepath.Join(other, "work", "qits-qits"), filepath.Join(other, "work")); ok {
 			t.Errorf("%s answered: %s", name, got)
 		}
+	}
+}
+
+// QITS_ORG_URL reaches the payload build only when it is not the default org (port gap #27).
+func TestThePayloadBuildTakesTheOrgOnlyWhenItIsNotTheDefault(t *testing.T) {
+	if got := PayloadBuildArgs(cfgOf(t, nil)); got != nil {
+		t.Errorf("default: %q", got)
+	}
+	if got := PayloadBuildArgs(cfgOf(t, map[string]string{"QITS_ORG_URL": config.ORGURL})); got != nil {
+		t.Errorf("the default spelled out: %q", got)
+	}
+	got := PayloadBuildArgs(cfgOf(t, map[string]string{"QITS_ORG_URL": "https://git.example.org/qits"}))
+	if !reflect.DeepEqual(got, []string{"QITS_ORG_URL=https://git.example.org/qits"}) {
+		t.Errorf("another org: %q", got)
 	}
 }
 
@@ -213,6 +228,7 @@ type fakeDocker struct {
 	names     []string
 	runs      [][]string
 	built     []string
+	buildArgs [][]string
 	removed   []string
 }
 
@@ -222,8 +238,10 @@ func (f *fakeDocker) RootDir(context.Context) string       { return "" }
 func (f *fakeDocker) ImageExists(_ context.Context, ref string) bool {
 	return f.images[ref]
 }
-func (f *fakeDocker) BuildOnHostDaemon(_ context.Context, tag, _, _ string, _ func(string)) proc.ProcessResult {
+func (f *fakeDocker) BuildOnHostDaemon(_ context.Context, tag, _, _ string, buildArgs []string,
+	_ func(string)) proc.ProcessResult {
 	f.built = append(f.built, tag)
+	f.buildArgs = append(f.buildArgs, buildArgs)
 	return proctest.OK()
 }
 func (f *fakeDocker) SocketGroupID(context.Context) string { return "988" }
@@ -270,6 +288,10 @@ func TestTheLauncherBuildsStartsTheSupervisorAndRelaysThePayloadsExitCode(t *tes
 	image, _ := PayloadReference(cli)
 	if !reflect.DeepEqual(fake.built, []string{image}) || !reflect.DeepEqual(fake.removed, []string{Supervisor}) {
 		t.Errorf("built %v, removed %v", fake.built, fake.removed)
+	}
+	// The default org passes no build argument.
+	if len(fake.buildArgs) != 1 || fake.buildArgs[0] != nil {
+		t.Errorf("build args %q", fake.buildArgs)
 	}
 	progress := filepath.Join(wrapper, ".qits-bootstrap-progress.json")
 	user := strings.TrimSpace(runOut(t, "id", "-u")) + ":" + strings.TrimSpace(runOut(t, "id", "-g"))

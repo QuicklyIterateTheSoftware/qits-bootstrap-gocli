@@ -19,7 +19,10 @@ type Docker interface {
 	RootDir(ctx context.Context) string
 	// ImageExists is whether an image reference is already on this daemon.
 	ImageExists(ctx context.Context, reference string) bool
-	BuildOnHostDaemon(ctx context.Context, tag, dockerfile, buildContext string, out func(string)) proc.ProcessResult
+	// BuildOnHostDaemon is docker build on the host daemon's own builder; buildArgs are NAME=value
+	// pairs passed as --build-arg.
+	BuildOnHostDaemon(ctx context.Context, tag, dockerfile, buildContext string, buildArgs []string,
+		out func(string)) proc.ProcessResult
 	// SocketGroupID is the docker socket's group.
 	SocketGroupID(ctx context.Context) string
 	// AllNames is every container's name, stopped ones too; a failed listing lists nothing.

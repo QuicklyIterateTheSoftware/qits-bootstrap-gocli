@@ -937,9 +937,20 @@ func (d *Docker) buildkitBuild(ctx context.Context, tag, dockerfileDir, dockerfi
 // phase has run and therefore before any buildkitd exists to build it. It resolves nothing of the
 // platform and needs no buildx either: plain `docker build` with whatever builder the daemon has
 // is exactly right, and routing it through buildkitd would be a chicken-and-egg.
+//
+// buildArgs are NAME=value pairs, each passed as --build-arg right after `build`; nil passes none.
+// The payload's one is QITS_ORG_URL (port gap #27).
 func (d *Docker) BuildOnHostDaemon(ctx context.Context, tag, dockerfile, buildContext string,
-	out func(string)) proc.ProcessResult {
+	buildArgs []string, out func(string)) proc.ProcessResult {
 	words, err := dockerArgv.Build(dockerfile, tag, buildContext)
+	if err == nil && len(buildArgs) > 0 {
+		// dockerArgv.Build answers [docker build -f …]: the flags go after the verb.
+		withArgs := append([]string{}, words[:2]...)
+		for _, arg := range buildArgs {
+			withArgs = append(withArgs, "--build-arg", arg)
+		}
+		words = append(withArgs, words[2:]...)
+	}
 	return d.runArgv(ctx, words, err, DockerBuildTimeout, out)
 }
 
