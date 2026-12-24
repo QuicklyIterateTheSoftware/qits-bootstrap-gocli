@@ -546,8 +546,8 @@ it.
   default and never on the seed stack — seeding qits-projects did not change that and could not, because
   the credential the PUTs present is the BOOTSTRAP's and the guard demands one other client's
   self-role. `README.md`'s "Two coordinates, one seam" is the
-  long form, including the two switches the seed qits-projects is started with. (Go: not found — check
-  —: this repository's README has no such section; it is in qits-bootstrap-cli's README.)
+  long form, including the two switches the seed qits-projects is started with. (Go: not found — check:
+  this repository's README has no such section; it is in qits-bootstrap-cli's README.)
 - **The seed qits-projects starts with its self-seed HELD and its wrapper reconcile OFF, and both
   are load-bearing.** `QITS_STARTUP_SEED_ENABLED=false` on the stack, turned on by the
   `qits-project` phase (`internal/phases/pipeline_project.go`): creating the `qits` project also creates the wrapper's origin on the git
@@ -696,8 +696,8 @@ it.
 - **THE ADDRESS AND THE IDENTITY ARE TWO THINGS NOW, and confusing them is a silent 401.**
   `PlatformModel.dialAlias` is what a peer DIALS and it carries the environment for every
   application, both planes: `<env>-qits-platform-idp`. `model.WireAlias` is the seed stack's
-  SERVICE KEY and the idp CLIENT ID, and it still goes bare on the platform plane. (Go: not found — check
-  —: Go has no dialAlias; `internal/model/model_test.go`
+  SERVICE KEY and the idp CLIENT ID, and it still goes bare on the platform plane. (Go: not found — check:
+  Go has no dialAlias; `internal/model/model_test.go`
   (`TestEveryApplicationIsReachedAndIdentifiedByTheSameQualifiedName`) says the plane is deleted,
   dialAlias is gone and `model.WireAlias` answers both questions, qualified for every application.)
   Every URL in a
@@ -861,8 +861,8 @@ it.
   `docker/cold-build.sh` (see "Build forms").
 - **New ids are UUIDv7**: mint them with `ids.New()` of `qits.wohlben.eu/qits-integrations-golib/ids`;
   a SQL backfill that mints ids uses `uuidv7()`. Random values only for secrets, nonces or kept
-  prefixes, from `crypto/rand`, where Java marked them `@RandomUuid` (qits-2910). (Go: not found — check
-  —: Go has no `@RandomUuid` marker and no guard that enforces the rule.)
+  prefixes, from `crypto/rand`, where Java marked them `@RandomUuid` (qits-2910). (Go: not found — check:
+  Go has no `@RandomUuid` marker and no guard that enforces the rule.)
 
 ## Build forms
 
