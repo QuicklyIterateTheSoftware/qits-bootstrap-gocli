@@ -138,10 +138,9 @@ is guarded and the run itself is not locked out of its own first phase. A rerun 
 
 **The seed qits-projects is the Go service** (qits-3398). It has no startup self-seed and no
 wrapper reconcile, so the switches that held the Java service's back for the seed window
-(`QITS_STARTUP_SEED_ENABLED`, `QITS_STARTUP_SEED_RECONCILE_REPOSITORIES`) are gone with it. It owns
-the desks and the dispatch, and its events carry no name prefix: the seed stack and the deployment
-settings both say so (`QITS_PROJECTS_DESKS_OWNED`, `QITS_PROJECTS_DISPATCH_OWNED`,
-`QITS_EVENTSTREAM_NAME_PREFIX`).
+(`QITS_STARTUP_SEED_ENABLED`, `QITS_STARTUP_SEED_RECONCILE_REPOSITORIES`) are gone with it. Its
+events carry no name prefix: the seed stack and the deployment settings both say so
+(`QITS_EVENTSTREAM_NAME_PREFIX`).
 
 ## How it differs from the shell port
 

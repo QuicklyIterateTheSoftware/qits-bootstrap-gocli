@@ -45,9 +45,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 		// The Go registry copies nothing from the Java one (qits-3560).
 		"qits-artifacts-goservice/prod/QITS_ARTIFACTS_JAVA_ORIGIN",
 		"qits-githost-goservice/prod/QITS_REPOSITORIES_GIT_PUSH_TOKEN",
-		// The Go qits-projects owns its work and names its events plainly (qits-3398).
-		"qits-projects-goservice/prod/QITS_PROJECTS_DESKS_OWNED",
-		"qits-projects-goservice/prod/QITS_PROJECTS_DISPATCH_OWNED",
+		// The Go qits-projects names its events plainly (qits-3398).
 		"qits-projects-goservice/prod/QITS_EVENTSTREAM_NAME_PREFIX",
 		// qits-release waits for a step's start (qits-4061).
 		"qits-release/prod/QITS_RELEASE_STEP_START_TIMEOUT",
@@ -73,7 +71,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 	}
 
 	puts := pipelineTestEnvPuts(http)
-	if len(puts) != 17 {
+	if len(puts) != 15 {
 		t.Fatalf("%d puts: %v", len(puts), puts)
 	}
 	for _, put := range puts {
@@ -124,7 +122,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 	if !strings.Contains(lines, "qits-deployments-goservice QITS_PLATFORM_DEPLOYMENTS_POSTGRES_ADMIN_PASSWORD (secret)") {
 		t.Errorf("no secret row line:\n%s", lines)
 	}
-	if note := pc.notes[len(pc.notes)-1]; note != "15 settings" {
+	if note := pc.notes[len(pc.notes)-1]; note != "13 settings" {
 		t.Errorf("note %q", note)
 	}
 
@@ -140,7 +138,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 	if err := newPipelinePhases(b).deploymentSettings().Action(ctx, &recorder{}); err != nil {
 		t.Fatal(err)
 	}
-	if puts := pipelineTestEnvPuts(http); len(puts) != 15 {
+	if puts := pipelineTestEnvPuts(http); len(puts) != 13 {
 		t.Errorf("rerun: %d puts", len(puts))
 	}
 	if !strings.Contains(http.Bodies["PUT "+base+"qits-release/prod/QITS_RELEASE_SEALING_KEY"], sealingKey) {
@@ -158,7 +156,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 	if err := newPipelinePhases(whole).deploymentSettings().Action(ctx, &recorder{}); err != nil {
 		t.Fatal(err)
 	}
-	if puts := pipelineTestEnvPuts(http); len(puts) != 15 {
+	if puts := pipelineTestEnvPuts(http); len(puts) != 13 {
 		t.Errorf("deployed: %d puts", len(puts))
 	}
 }

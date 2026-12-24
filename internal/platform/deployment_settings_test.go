@@ -70,9 +70,7 @@ func TestDeploymentSettingsCoverEveryPerInstallationKeyAndNothingElse(t *testing
 		// The Go registry copies nothing from the Java one (qits-3560).
 		"qits-artifacts-goservice QITS_ARTIFACTS_JAVA_ORIGIN",
 		"qits-githost-goservice QITS_REPOSITORIES_GIT_PUSH_TOKEN",
-		// The Go qits-projects owns its work and names its events plainly (qits-3398).
-		"qits-projects-goservice QITS_PROJECTS_DESKS_OWNED",
-		"qits-projects-goservice QITS_PROJECTS_DISPATCH_OWNED",
+		// The Go qits-projects names its events plainly (qits-3398).
 		"qits-projects-goservice QITS_EVENTSTREAM_NAME_PREFIX",
 		// qits-release's step start wait (qits-4061). No event-name prefix.
 		"qits-release QITS_RELEASE_STEP_START_TIMEOUT",
@@ -97,10 +95,8 @@ func TestDeploymentSettingsTheValuesAreThisRunsAndOneSecretIsOneValue(t *testing
 		{"qits-deployments-goservice", "QITS_PLATFORM_DEPLOYMENTS_POSTGRES_ADMIN_PASSWORD", "pg-superuser-secret"},
 		// One push token, checked by the git host. The Go qits-projects presents none.
 		{"qits-githost-goservice", "QITS_REPOSITORIES_GIT_PUSH_TOKEN", "push-token-secret"},
-		// The Go qits-projects owns the desks and the dispatch, and its events carry no prefix:
-		// one space, which it trims to nothing (qits-3398).
-		{"qits-projects-goservice", "QITS_PROJECTS_DESKS_OWNED", "true"},
-		{"qits-projects-goservice", "QITS_PROJECTS_DISPATCH_OWNED", "true"},
+		// The events of the Go qits-projects carry no prefix: one space, which it trims to
+		// nothing (qits-3398).
 		{"qits-projects-goservice", "QITS_EVENTSTREAM_NAME_PREFIX", " "},
 		{"qits-egress-goservice", "QITS_EGRESS_SECRET_HETZNER_DNS", "hetzner-secret"},
 		{"qits-release", "QITS_RELEASE_DEPLOYMENTS_URL", "http://prod-qits-deployments-goservice:8080"},

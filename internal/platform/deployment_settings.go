@@ -155,15 +155,9 @@ func DeploymentSettingsOf(in DeploymentInputs) ([]Setting, error) {
 	// service (qits-3398) pushes nothing.
 	rows.secret(model.Application(model.Githost),
 		"QITS_REPOSITORIES_GIT_PUSH_TOKEN", in.PushToken)
-	// THE GO qits-projects OWNS ITS WORK (qits-3398). Each switch below is off by default, because
-	// the Go service started beside the Java one. With the Java service retired, a fresh platform
-	// states what the live one has: it owns the desks and the dispatch, and its events carry no
-	// name prefix (unset, every name starts with "shadow.", which no consumer reads). The service
-	// trims the prefix, so one space is the empty prefix, as on the live platform.
-	projects := model.Application(model.Projects)
-	rows.plain(projects, "QITS_PROJECTS_DESKS_OWNED", "true")
-	rows.plain(projects, "QITS_PROJECTS_DISPATCH_OWNED", "true")
-	rows.settings = append(rows.settings, Setting{projects, EventPrefixKey, NoEventPrefix, false})
+	// THE GO qits-projects NAMES ITS EVENTS PLAINLY (qits-3398): with no prefix, as on the live
+	// platform. The service trims it, so one space is the empty prefix.
+	rows.settings = append(rows.settings, Setting{model.Application(model.Projects), EventPrefixKey, NoEventPrefix, false})
 
 	// qits-release (qits-4061): a step start budget long enough for a cold image pull on a fresh
 	// platform.

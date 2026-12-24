@@ -749,11 +749,7 @@ services:
       QITS_RESOURCE_IDP_URL: http://prod-qits-idp-goservice:8080/idp
       QITS_RESOURCE_IDP_CLIENT_ID: prod-qits-projects-goservice
       QITS_RESOURCE_IDP_CLIENT_SECRET: "secret-prod-qits-projects-goservice"
-      # WHAT IT OWNS, as the deployment settings say (DeploymentSettings): the desks,
-      # the dispatch, and event names with no prefix. Unset, every event name would
-      # start with "shadow.", and no consumer reads those.
-      QITS_PROJECTS_DESKS_OWNED: "true"
-      QITS_PROJECTS_DISPATCH_OWNED: "true"
+      # EVENT NAMES WITH NO PREFIX, as the deployment settings say (DeploymentSettings).
       QITS_EVENTSTREAM_NAME_PREFIX: ""
       # THE SLUGS NO PROJECT MAY TAKE: this platform's environment name, and every
       # label this platform already publishes. A slug that spells a published label is

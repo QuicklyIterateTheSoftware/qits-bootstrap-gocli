@@ -1213,8 +1213,7 @@ func TestComposeTemplateTheSeedProjectsServiceIsTheGoServiceWithItsTwoStores(t *
 		"QITS_PROJECTS_SYSTEM_URL: http://"+c1Env+"-qits-system-go:8080",
 		"QITS_EVENTS_URL: http://"+c1Env+"-qits-events-goservice:8080",
 		"networks: [qits-net, qits-private]",
-		// What it owns, as the deployment settings say, and event names with no prefix.
-		"QITS_PROJECTS_DESKS_OWNED: \"true\"", "QITS_PROJECTS_DISPATCH_OWNED: \"true\"",
+		// Event names with no prefix, as the deployment settings say.
 		"QITS_EVENTSTREAM_NAME_PREFIX: \"\"")
 	// No self-seed to hold, no mirrors to keep, no push token to present.
 	c1NotContains(t, "projects", block, "EPICS", "QITS_STARTUP_SEED", "QITS_PROJECTS_DATA_DIR", "volumes:",
