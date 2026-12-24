@@ -203,7 +203,7 @@ func (l *Launcher) Run(ctx context.Context, cfg config.BootstrapConfig, args []s
 			if err != nil {
 				return 0, err
 			}
-			fit, err := HostFit(cfg, wrapper.Path, "/", l.CPUs, free, out)
+			fit, err := HostFit(ctx, cfg, wrapper.Path, "/", l.CPUs, free, d, out)
 			if err != nil {
 				return 0, err
 			}
@@ -305,9 +305,10 @@ func isDir(path string) bool {
 }
 
 // HostFit is HostChecks, all of them, before anything is built. False when one refused.
-func HostFit(cfg config.BootstrapConfig, wrapper, root string, cpus int, freeBytes int64, out io.Writer) (bool, error) {
+func HostFit(ctx context.Context, cfg config.BootstrapConfig, wrapper, root string, cpus int, freeBytes int64, d Docker,
+	out io.Writer) (bool, error) {
 	refusals := HostRefusals(root, cpus)
-	key, err := KeyRefusal(cfg, wrapper)
+	key, err := KeyRefusal(ctx, cfg, wrapper, d)
 	if err != nil {
 		return false, err
 	}
