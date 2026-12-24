@@ -18,6 +18,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
 	"strings"
 	"syscall"
@@ -73,6 +74,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "order" {
 		// The estate package parses its own arguments, help included, and answers the exit code.
 		return estate.RunOrder(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == api.ProbeSubcommand {
+		// names-ready's private probe, in a helper container started from this same binary
+		// (api.ProbeMain). Not a picocli command in the Java either — it was HttpProbe's own
+		// main — so it is in no help. An exception there was the JVM's exit 1.
+		if err := api.ProbeMain(ctx, args[1:], stdout); err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
+		return 0
 	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		for _, c := range commands() {

@@ -34,7 +34,7 @@ import (
 // unchanged. It never exits non-zero for an answer it did not like: a refused host is an answer.
 
 // ProbeSubcommand is the argument the payload binary is started with to run the probe:
-// `<binary> http-probe <url>…`. TODO(qits-4295): cmd/ wires it to ProbeMain.
+// `<binary> http-probe <url>…`; cmd/qits-bootstrap's run hands it to ProbeMain.
 const ProbeSubcommand = "http-probe"
 
 // ProbeBodyLimit is what a line keeps of a body: Response.Describe shows no more.

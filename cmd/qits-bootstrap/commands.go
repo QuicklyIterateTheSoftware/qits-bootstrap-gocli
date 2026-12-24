@@ -122,11 +122,7 @@ func bootstrapCommand() command {
 				if !effective.InContainer {
 					return launch(ctx, effective, relayed(ctx), true, stdout, stderr)
 				}
-				// TODO(qits-4295): the payload half — DockerLogin.adopt($HOME), the run log, Boot,
-				// BootstrapPlan, the EventFeed and the closing report (BootstrapCommand.call after
-				// the launcher). host.AdoptDockerLogin is ported; the rest are the phases.
-				fmt.Fprintln(stderr, "bootstrap: "+notPorted)
-				return 2
+				return runBootstrap(ctx, effective, stdout, stderr)
 			}
 		},
 	}
@@ -205,7 +201,7 @@ func unwrapCommand() command {
 		define: func(fs *flag.FlagSet) func(context.Context, []string, io.Writer, io.Writer) int {
 			withVolumes := fs.Bool("with-volumes", false, "")
 			withDataVolumes := fs.Bool("with-data-volumes", false, "")
-			_ = fs.Bool("dry-run", false, "")
+			dryRun := fs.Bool("dry-run", false, "")
 			wrapperDir := fs.String("wrapper-dir", "", "")
 			noTui := fs.Bool("no-tui", false, "")
 			return func(ctx context.Context, _ []string, stdout, stderr io.Writer) int {
@@ -241,11 +237,7 @@ func unwrapCommand() command {
 				if !effective.InContainer {
 					return launch(ctx, effective, relayed(ctx), false, stdout, stderr)
 				}
-				// TODO(qits-4295): the payload half — the run log, Boot, UnwrapPhases(withVolumes,
-				// withDataVolumes, dryRun) on the PhaseEngine, and the closing note about the volumes
-				// that stay (UnwrapCommand.call after the launcher).
-				fmt.Fprintln(stderr, "unwrap: "+notPorted)
-				return 2
+				return runUnwrap(ctx, effective, *withVolumes, *withDataVolumes, *dryRun, stdout, stderr)
 			}
 		},
 	}
