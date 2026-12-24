@@ -4,6 +4,8 @@ package phases
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -277,4 +279,42 @@ func unwrapContains(lines []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// THE PLAN PARITY, for unwrap: the Go plan lists exactly the phase ids, in order, that the Java
+// UnwrapPhases.build() lists for the same flags. testdata/plan-unwrap*.golden are the Java plans,
+// printed by compiling qits-bootstrap-cli at c5916e0 with javac (see bootstrap_plan_test.go).
+func TestUnwrapPlanParityWithTheJavaPlan(t *testing.T) {
+	cases := []struct {
+		golden                       string
+		withVolumes, withDataVolumes bool
+	}{
+		{"plan-unwrap", false, false},
+		{"plan-unwrap-with-volumes", true, false},
+		{"plan-unwrap-with-data-volumes", false, true},
+	}
+	for _, c := range cases {
+		t.Run(c.golden, func(t *testing.T) {
+			b := testBoot(t, map[string]string{}, nil, nil)
+			planGoldenCompare(t, c.golden, UnwrapPlan(b, c.withVolumes, c.withDataVolumes, false))
+		})
+	}
+}
+
+// planGoldenCompare holds a plan's ids to testdata/<golden>.golden, one id per line.
+func planGoldenCompare(t *testing.T, golden string, plan []engine.Phase) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", golden+".golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	got := make([]string, len(plan))
+	for i, phase := range plan {
+		got[i] = phase.ID
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("the Go plan differs from the Java one\n--- java (%d)\n%s\n--- go (%d)\n%s",
+			len(want), strings.Join(want, "\n"), len(got), strings.Join(got, "\n"))
+	}
 }

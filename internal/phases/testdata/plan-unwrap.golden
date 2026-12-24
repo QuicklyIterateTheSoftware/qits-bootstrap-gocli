@@ -1,0 +1,8 @@
+stack-rm
+compose-down
+services
+containers
+volumes-kept
+self-detach
+networks
+images
