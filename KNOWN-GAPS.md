@@ -86,9 +86,15 @@ Functions are named rather than lines, because lines move.
   release-tools uses whatever `release@latest` layout an earlier run left. Where:
   `(*seedPhases).seedImage` (`internal/phases/seed_image.go`), `(*seedPhases).releaseToolsImage`
   (`internal/phases/seed_step_images.go`). Shows in: a run where no release tag is reachable.
-- **A held mirror-node image or qits CLI ignores a changed `QITS_DOMAIN`.** The domain is baked
-  into the image, and both are skipped when they exist. Where: `(*seedPhases).mirrorNodeImages`,
-  `(*seedPhases).qitsCliSeed` (`internal/phases/seed_train_images.go`). Shows in: a rerun with a new
+- **With the Go node mirror pinned, the Java mirror cannot be released on the new platform**
+  (qits-5049, port difference, kept on purpose). Its build reads the musl tarballs from the store, and
+  seed-toolchain seeds them only for a boot that builds with them. Nothing uses that release, but an
+  automatic dependency bump may ask for one and fail. It ends when qits-mirror-node-daemon is archived.
+  Where: `(*seedPhases).toolchainWanted` (`internal/phases/seed_toolchain.go`). Shows in: B.
+- **A held Java mirror-node image or qits CLI ignores a changed `QITS_DOMAIN`.** The domain is baked
+  into the image, and both are skipped when they exist. The Go mirror gets no domain. Where:
+  `(*seedPhases).mirrorNodeImages` (`internal/phases/seed_mirror_node.go`), `(*seedPhases).qitsCliSeed`
+  (`internal/phases/seed_train_images.go`). Shows in: a rerun with a new
   domain.
 - **`--skip-build` after unwrap pulls postgres from Docker Hub.** unwrap removes
   `qits/oci-postgresql`, so the next start asks Docker Hub's `qits/` namespace for it. Where:

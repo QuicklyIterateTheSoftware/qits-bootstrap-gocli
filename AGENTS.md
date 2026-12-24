@@ -316,6 +316,14 @@ it.
   Teach the rewrite the new shape; never let a seed build fall back to a server. A seed build
   passes no `qits-client-*` secret: the Dockerfiles' secret mounts then mount nothing, their
   `|| true` reads an empty credential, and a file repository asks for none.
+- **Which node mirror is built is what qits-system's `MIRROR_NODE` line names** (qits-5049;
+  `internal/phases/seed_mirror_node.go`). `qits/qits-mirror-node` is the Java one, from
+  qits-mirror-node-daemon: jars and the musl toolchain out of the volume. `qits/qits-mirror-node-go` is
+  the Go one, from qits-mirror-node-godaemon: built as the target's runner is (`buildGoDaemon`). Any other
+  name, or a mirror whose repository the wrapper does not declare, stops the boot in `sources`. The
+  repository of the mirror that is not pinned may be missing. `seed-toolchain` skips unless this boot
+  builds something with it (`toolchainWanted`): the Java mirror, or the Java `qits` of an old workspace
+  base. While main of qits-system pins another mirror than the release the seed runs, both are built.
 - **Everything a seed service's poms pin is PRODUCED into that volume before its image, and the
   image's preflight proves it** (qits-889). `-DskipTests` resolves test scope, so that is more than
   the libraries: `seed-golden-masters` and `seed-pacts` (before `maven-seed`; no platform
@@ -660,7 +668,8 @@ it.
   host (`QITS_SYSTEM_RUNNER_CREDENTIAL_VOLUME=qits_shared_dot_claude`, `_M2_VOLUME`,
   `_PNPM_VOLUME`) — and the runner rolls itself over from then on. It runs before the first release
   request, so qits-system is a seed service. `target-mirrors` then waits until the runner has routed
-  the node to its mirror, whose image `seed-image-mirror-node` built. It stays as the platform's own target; nothing
+  the node to its mirror, whose image `seed-image-mirror-node` built; the Java and the Go mirror look the same here, because
+  the runner's own `nodeMirror` check answers for either. It stays as the platform's own target; nothing
   decommissions it. Do not give it a settings row, a deployments.yml or a stack service: a
   deployer replacing the container would race the runner's own rollover. It replaced the CI runner
   (`runner-localhost`, `qits/qits-ci-runner`) and the workspaces runner.
