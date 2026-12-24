@@ -117,3 +117,38 @@ func TestHostJoinEveryScriptParsesAsPosixShell(t *testing.T) {
 		hostShParses(t, command[slices.Index(command, "-c")+1])
 	}
 }
+
+// ONCE docker-anchor HAS READ THE PLATFORM CA, THE TUNNEL PROBE TRUSTS IT TOO (qits-3273): the
+// bundle goes in by environment, beside the public roots, and curl is told to use both. Without
+// anchors the probe is the plain one. Java: PipelinePhasesTest
+// .theTunnelProbeTrustsThePlatformCaBesideThePublicRoots.
+func TestHostJoinTheTunnelProbeTrustsThePlatformCaBesideThePublicRoots(t *testing.T) {
+	pem := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
+
+	probe, err := hostJoinRegistryProbe("registry.qits.qits-dev.eu", pem)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dns := slices.Index(probe, "--dns")
+	if dns < 0 || !slices.Contains(probe[dns+1:], "100.96.0.1") {
+		t.Errorf("no --dns 100.96.0.1 in %q", probe)
+	}
+	if !slices.Contains(probe, "QITS_PLATFORM_ANCHORS="+pem) || !slices.Contains(probe, "sh") {
+		t.Errorf("no anchors by environment, or no sh, in %q", probe)
+	}
+	last := probe[len(probe)-1]
+	for _, want := range []string{"cat /etc/ssl/certs/ca-certificates.crt > /tmp/qits-ca.pem",
+		"--cacert /tmp/qits-ca.pem", "'https://registry.qits.qits-dev.eu/v2/'"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("the script lacks %q: %s", want, last)
+		}
+	}
+	plain, err := hostJoinRegistryProbe("registry.qits.qits-dev.eu", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(plain, func(a string) bool { return strings.Contains(a, "--cacert") }) {
+		t.Errorf("the plain probe trusts a bundle: %q", plain)
+	}
+}

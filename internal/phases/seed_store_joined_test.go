@@ -1,9 +1,8 @@
 package phases
 
-// THE StoreSeedTest CASES THAT NEED ANOTHER PART OF THE PORT: the npm half needs npmClosure and
-// buildNpm (fork B of the SeedPhases port), the prefix half SeedPhases.tokens (fork A) and
-// PipelinePhases.deploymentSettings (port_pipeline). Behind seed_joined until those are merged;
-// once they are, this file's tag becomes port_seed like the rest.
+// THE StoreSeedTest CASES THAT SPAN THE SEED AND THE PIPELINE PHASES: the npm half reads
+// npmClosure and buildNpm, the prefix half the seed stack's tokens and
+// (*pipelinePhases).deploymentSettings.
 
 import (
 	"bytes"
