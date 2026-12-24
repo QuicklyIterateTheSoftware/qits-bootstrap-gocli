@@ -424,10 +424,12 @@ type PgIdpRow struct {
 // and a value this CLI remembers is what the credential WAS. The idp says a secret once, at the
 // call that issued it, so a row is the only place a working one can be read back from at all.
 //
-// EMPTY WHEN THERE IS NOTHING TO ASK, and a bootstrap from nothing is exactly that:
-// qits-deployments' Flyway has not run, so there is no database, no table and no column. A
-// connection that fails, a table that is not there and a table with no rows all mean "nothing
-// recorded", which is one answer and is answered one way.
+// EMPTY WHEN THERE IS NOTHING TO ASK, AND AN ERROR WHEN NOBODY ANSWERED. A bootstrap from nothing
+// has no pd_resource table yet — qits-deployments' Flyway has not run — and that table missing
+// (SQLSTATE 42P01) reads as "nothing recorded", the same answer as a table with no rows. Every
+// other failure, a connection that does not open included, is an ERROR: the caller decides from
+// this map whether to create and rotate, and a question nobody answered read as "there is none"
+// rotated every seed client a running service was holding (qits-5131).
 //
 // The same belt as everywhere in this file: a row that is not an application name, a client id
 // and a plausible secret never steers what a container is started with.
@@ -449,24 +451,27 @@ type PgIdpRow struct {
 // conflict with it and then rotate a secret the seed containers are holding.
 //
 // environmentName is the tier the rows are keyed under.
-func PgRecordedIdpClients(ctx context.Context, jdbcURL, user, password, environmentName string) map[string]PgIdpRow {
+func PgRecordedIdpClients(ctx context.Context, jdbcURL, user, password, environmentName string) (map[string]PgIdpRow, error) {
 	registry, err := PgConnect(ctx, jdbcURL, user, password)
 	if err != nil {
-		return map[string]PgIdpRow{}
+		return nil, fmt.Errorf("the deployer's registry could not be read: %w", err)
 	}
 	defer registry.Close(context.WithoutCancel(ctx))
 	return pgReadRecordedIdpClients(ctx, registry, environmentName)
 }
 
-func pgReadRecordedIdpClients(ctx context.Context, registry PgSession, environmentName string) map[string]PgIdpRow {
+func pgReadRecordedIdpClients(ctx context.Context, registry PgSession, environmentName string) (map[string]PgIdpRow, error) {
 	recorded := map[string]PgIdpRow{}
 	rows, err := registry.PgQuery(ctx,
 		"select application_name, client_id, password from pd_resource"+
 			" where resource_type = $1"+
 			" and (environment_name = $2 or environment_name is null)",
 		pgIdpClientType, environmentName)
+	if pgSQLState(err) == pgNoSuchTable {
+		return recorded, nil
+	}
 	if err != nil {
-		return map[string]PgIdpRow{}
+		return nil, fmt.Errorf("the deployer's registry could not be read: %w", err)
 	}
 	for _, row := range rows {
 		if len(row) < 3 {
@@ -478,7 +483,7 @@ func pgReadRecordedIdpClients(ctx context.Context, registry PgSession, environme
 			recorded[application] = PgIdpRow{ApplicationName: application, ClientID: clientID, Secret: secret}
 		}
 	}
-	return recorded
+	return recorded, nil
 }
 
 // PgRecordIdpClient records one idp client in the deployer's registry, in the shape the deployer's

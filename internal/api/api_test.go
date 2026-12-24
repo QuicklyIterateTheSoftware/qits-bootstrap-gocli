@@ -846,3 +846,32 @@ func TestTheSourceIsReadAndA404IsSimplyEmpty(t *testing.T) {
 		t.Fatal("404")
 	}
 }
+
+// THE IDP SAYS A SECRET IS WRONG ONE WAY: 401 with invalid_client. Everything else — no answer, a
+// 5xx, a 429, another 401 — says nothing about the secret, and must never read as a refusal that
+// a caller rotates on (qits-5131).
+func TestOnlyInvalidClientIsARefusalAndOnlyATokenIsAnIssue(t *testing.T) {
+	cases := []struct {
+		name            string
+		answer          Response
+		issued, refused bool
+	}{
+		{"a token", Response{Status: 200, Body: `{"access_token":"t"}`}, true, false},
+		{"a 200 without one", Response{Status: 200, Body: `{"access_token":"  "}`}, false, false},
+		{"invalid_client", Response{Status: 401, Body: `{"error":"invalid_client","error_description":"x"}`}, false, true},
+		{"another 401", Response{Status: 401, Body: `{"error":"unauthorized"}`}, false, false},
+		{"a bare 401", Response{Status: 401}, false, false},
+		{"invalid_client but not a 401", Response{Status: 400, Body: `{"error":"invalid_client"}`}, false, false},
+		{"a 503", Response{Status: 503, Body: "starting"}, false, false},
+		{"a 429", Response{Status: 429}, false, false},
+		{"no answer", Response{Body: "connection reset"}, false, false},
+	}
+	for _, c := range cases {
+		if got := TokenIssued(c.answer); got != c.issued {
+			t.Errorf("%s: issued %v", c.name, got)
+		}
+		if got := ClientRefused(c.answer); got != c.refused {
+			t.Errorf("%s: refused %v", c.name, got)
+		}
+	}
+}

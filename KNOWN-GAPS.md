@@ -5,10 +5,6 @@ run: the two line-by-line reviews and the phase-by-phase walk-through of qits-42
 was there in the Java CLI too, unless it says "port difference". When a real run hits one, fix it
 here, add a test, and remove the entry.
 
-The high-severity findings are tickets of their own and are not repeated here:
-
-- **qits-5131**: one failed probe of a deployer-managed idp client rotates the live client.
-
 The runs named below:
 
 - **A**: `unwrap`, then `bootstrap` over the kept volumes, with `.qits-bootstrap.env` kept.

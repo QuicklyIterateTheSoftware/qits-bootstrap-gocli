@@ -78,8 +78,7 @@ func (i *IdpAPI) Token(ctx context.Context, clientID, secret, audience string) (
 
 // Minted is Token, with the lifetime the idp gave it.
 func (i *IdpAPI) Minted(ctx context.Context, clientID, secret, audience string) (Token, error) {
-	response := i.http.PostForm(ctx, i.address()+"/token", clientID, secret,
-		map[string]string{"grant_type": "client_credentials", "audience": audience})
+	response := i.TokenAnswer(ctx, clientID, secret, audience)
 	if !response.OK() {
 		return Token{}, fmt.Errorf("the idp issued no token for %s (audience %s): %s", clientID, audience, response.Describe())
 	}
@@ -89,6 +88,28 @@ func (i *IdpAPI) Minted(ctx context.Context, clientID, secret, audience string) 
 		return Token{}, fmt.Errorf("the idp answered without an access_token: %s", response.Describe())
 	}
 	return Token{Value: token, Lifetime: lifetime(Text(body, "expires_in"))}, nil
+}
+
+// TokenAnswer is the token request and the idp's answer AS IT CAME, for a caller that has to tell
+// a refusal from no answer at all. Token and Minted fold both into one error, which is right for a
+// caller that wants a token and wrong for one deciding whether a secret is stale: a dropped
+// connection, a 5xx or a 429 says nothing about the secret (qits-5131). See ClientRefused.
+func (i *IdpAPI) TokenAnswer(ctx context.Context, clientID, secret, audience string) Response {
+	return i.http.PostForm(ctx, i.address()+"/token", clientID, secret,
+		map[string]string{"grant_type": "client_credentials", "audience": audience})
+}
+
+// TokenIssued is whether a token answer carries a token: a 2xx with a non-blank access_token.
+func TokenIssued(response Response) bool {
+	return response.OK() && strings.TrimSpace(Text(Parse(response.Body), "access_token")) != ""
+}
+
+// ClientRefused is whether a token answer says the client's secret is wrong or the client unknown:
+// a 401 whose error is invalid_client. That is the idp's ONE spelling of "this secret is not the
+// one I hold", and the only answer that may send a caller on to rotate. A 401 with any other body,
+// or none, is not it.
+func ClientRefused(response Response) bool {
+	return response.Status == 401 && Text(Parse(response.Body), "error") == "invalid_client"
 }
 
 func lifetime(expiresIn string) time.Duration {

@@ -5,8 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
-	"strings"
+	"time"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
@@ -97,27 +98,41 @@ func (s *seedPhases) refuseSeededIdp(ctx context.Context, stateFile string) erro
 
 // idpClients is THE SEED SERVICES' IDP CLIENTS, created against the idp that is already running.
 //
-// Five applications (model.SeedIdpClientApps) and one act each: find a working secret, or make
-// one. Everything else on this platform declares an idp:client resource and is handed its triple
-// by qits-deployments at deploy time; these five are up before there is a deployer to hand them
-// anything, so the bootstrap stands in — and it stands in by writing the SAME registry row the
-// deployer would, so the deployer inherits the credential rather than rotating it out from under a
-// running service on its first sweep.
+// Eight applications (model.SeedIdpClientApps) and one act each: leave the deployer's alone, find
+// a working secret, or make one. Everything else on this platform declares an idp:client resource
+// and is handed its triple by qits-deployments at deploy time; these eight are up before there is
+// a deployer to hand them anything, so the bootstrap stands in — and it stands in by writing the
+// SAME registry row the deployer would, so the deployer inherits the credential rather than
+// rotating it out from under a running service on its first sweep.
 //
-// THE ORDER OF THE THREE ARMS IS WHAT MAKES A RERUN SAFE.
+// THE ORDER OF THE ARMS IS WHAT MAKES A RERUN SAFE.
+//   - THE DEPLOYER'S, AND LEFT ALONE — an application the deployer runs (a service under its bare
+//     alias or a qits-pd- container, pipelineSeedPlan's test, or its release under the seed's own
+//     service name, which only PipelineDeploymentLabel tells apart). Its container holds the
+//     secret in the registry row, and nothing here would redeploy it: a rotation would be a 401
+//     on every call it makes, for good. So no probe, no create, no rotate; the row's secret is
+//     taken as it stands, and the seed stack leaves that application out anyway (qits-5131).
 //   - RECORDED AND IT STILL WORKS — the registry row is the authority, and a token minted with it
 //     is the only proof that it is current. The probe is not ceremony: the idp stores a HASH, so a
 //     row that has gone stale looks exactly like one that has not.
-//   - CREATE — a first boot, where the idp knows nothing about this client.
+//   - CREATE — a first boot, where the idp knows nothing about this client, or a recorded secret
+//     the idp REFUSED.
 //   - 409, THEN ROTATE — the client is there and its secret is unrecoverable. Rotating is the only
 //     way back to a usable pair, which is why a conflict is a step in this phase and never a
 //     failure of it.
 //
+// ONLY A REFUSAL ROTATES, AND A QUESTION NOBODY ANSWERED STOPS THE PHASE. The idp says a secret is
+// wrong one way — 401, invalid_client (api.ClientRefused) — and that is the one answer that moves
+// on to create. No answer, a 5xx, a 429 or anything else says nothing about the secret, so the
+// probe is tried again (idpProbeTries), and still unclear the phase stops with nothing changed
+// and says to rerun. The same for the registry: one that cannot be read is an error before any
+// client is touched, never "nothing recorded" — that reading rotated every live client once.
+//
 // A REGISTRY THAT IS NOT THERE YET DOES NOT STOP THE BOOT. On a cold machine qits-deployments'
-// Flyway has not run, so platform.PgRecordIdpClient has no table to write to. The secret is still
-// good for this run — the seed containers are started with what this phase resolved — and the next
-// run finds no row, creates, meets the 409 and rotates. The log says so rather than leaving a
-// person to work it out.
+// Flyway has not run, so there is no pd_resource table to read (an empty registry) or for
+// platform.PgRecordIdpClient to write to. The secret is still good for this run — the seed
+// containers are started with what this phase resolved — and the next run finds no row, creates,
+// meets the 409 and rotates. The log says so rather than leaving a person to work it out.
 //
 // THREE SPELLINGS OF ONE IDENTITY, AND ONLY ONE OF THEM FOLLOWS THE PLANE. The registry row is
 // keyed by the APPLICATION and the TIER — the tier for every application, platform services
@@ -136,25 +151,52 @@ func (s *seedPhases) idpClients() engine.Phase {
 			env := b.Config.EnvName
 			clients := api.NewServiceClientsAPI(b.HTTP, b.Config.IdpDialURL(),
 				b.State.BootstrapClientID, b.State.BootstrapSecret)
-			// The registry, read ONCE: one connection for five questions, and every row is
+			// The registry, read ONCE: one connection for eight questions, and every row is
 			// answered from the same snapshot.
-			registryURL := s.deploymentsRegistryURL()
-			recorded := platform.PgRecordedIdpClients(ctx, registryURL, "postgres", b.State.PgSuperuserPassword, env)
+			recorded, err := s.readIdpClients(ctx, env)
+			if err != nil {
+				return fmt.Errorf("whether the seed services' idp clients are recorded could not be "+
+					"read: %w. No secret was changed. Rerun once postgres answers", err)
+			}
 			plural := "s"
 			if len(recorded) == 1 {
 				plural = ""
 			}
 			pc.Log("  " + strconv.Itoa(len(recorded)) + " idp client" + plural + " already in the deployer's registry")
+			// What the deployer runs, asked once, the way seedStackUp asks it.
+			managed := pipelineSeedPlan(b.Docker.RunningNames(ctx), b.Docker.ServiceNames(ctx), env).Managed
+			released := b.Docker.ServiceNamesFiltered(ctx, "label="+PipelineDeploymentLabel)
 			registryWrote := true
 			for _, app := range model.SeedIdpClientApps {
 				clientID := model.WireAlias(app, env)
 				application := model.Application(app)
 				row, found := recorded[application]
+				found = found && clientID == row.ClientID
 				var secret, outcome string
-				if found && clientID == row.ClientID && s.probes(ctx, clientID, row.Secret) {
-					secret = row.Secret
-					outcome = "reused"
-				} else {
+				switch {
+				case slices.Contains(managed, clientID) ||
+					slices.Contains(released, platform.DockerStackService(platform.DockerStack, clientID)):
+					// The deployer's container holds the row's secret, and nothing here could
+					// hand it another one.
+					outcome = "the deployer's"
+					if found {
+						secret = row.Secret
+					} else {
+						outcome += " (no registry row: nothing to take)"
+					}
+				case found:
+					verdict, last := s.probe(ctx, clientID, row.Secret)
+					if verdict == idpProbeUnclear {
+						return fmt.Errorf("whether the recorded secret of %s is still the idp's could not "+
+							"be told after %d tries: the last answer was %s. No secret was changed. "+
+							"Rerun once the idp answers", clientID, idpProbeTries, last.Describe())
+					}
+					if verdict == idpProbeAccepted {
+						secret, outcome = row.Secret, "reused"
+						break
+					}
+					fallthrough
+				default:
 					made := clients.Create(ctx, clientID)
 					outcome = "created"
 					if made.Conflict {
@@ -169,14 +211,13 @@ func (s *seedPhases) idpClients() engine.Phase {
 					secret = made.Secret
 					// Recorded the moment it arrives, before anything else can fail: a secret this
 					// run holds and never wrote down is a credential nobody can recover.
-					// THE TIER, for every one of the five. A registry row's key is the
+					// THE TIER, for every one of the eight. A registry row's key is the
 					// environment's name and there is always one: a platform service is deployed
 					// into the designated environment like anything else since qits-deployments'
 					// V8 rekey, and its ResourceProvisioning REFUSES a deployment that names no
 					// environment. What IS plane-dependent is the client id above, which
 					// model.WireAlias already answers.
-					wrote, err := platform.PgRecordIdpClient(ctx, registryURL, "postgres",
-						b.State.PgSuperuserPassword, application, env, clientID, secret)
+					wrote, err := s.writeIdpClient(ctx, application, env, clientID, secret)
 					if err != nil {
 						return err
 					}
@@ -184,7 +225,9 @@ func (s *seedPhases) idpClients() engine.Phase {
 						registryWrote = false
 					}
 				}
-				b.State.ServiceClientSecrets[application] = secret
+				if secret != "" {
+					b.State.ServiceClientSecrets[application] = secret
+				}
 				pc.Log(fmt.Sprintf("  %-28s %s", clientID, outcome))
 			}
 			if !registryWrote {
@@ -198,14 +241,73 @@ func (s *seedPhases) idpClients() engine.Phase {
 		}}
 }
 
-// probes is whether a recorded secret is still the one the idp accepts. The service stores a
-// hash, so there is no cheaper question than asking for a token — GET /service-clients/<id> says
-// only that a row exists, which a stale secret says too.
+// readIdpClients is the deployer's idp-client rows, through the seam a test replaces.
+func (s *seedPhases) readIdpClients(ctx context.Context, env string) (map[string]platform.PgIdpRow, error) {
+	if s.recordedIdpClients != nil {
+		return s.recordedIdpClients(ctx, env)
+	}
+	return platform.PgRecordedIdpClients(ctx, s.deploymentsRegistryURL(), "postgres",
+		s.boot.State.PgSuperuserPassword, env)
+}
+
+// writeIdpClient records one row, through the seam a test replaces.
+func (s *seedPhases) writeIdpClient(ctx context.Context, application, env, clientID, secret string) (bool, error) {
+	if s.recordIdpClient != nil {
+		return s.recordIdpClient(ctx, application, env, clientID, secret)
+	}
+	return platform.PgRecordIdpClient(ctx, s.deploymentsRegistryURL(), "postgres",
+		s.boot.State.PgSuperuserPassword, application, env, clientID, secret)
+}
+
+// idpProbeVerdict is what one token probe says about a recorded secret.
+type idpProbeVerdict int
+
+const (
+	// idpProbeUnclear: no answer, or one that says nothing about the secret — a 5xx, a 429, a 401
+	// that is not invalid_client. Never a reason to rotate.
+	idpProbeUnclear idpProbeVerdict = iota
+	// idpProbeAccepted: a token was issued, so the secret is current.
+	idpProbeAccepted
+	// idpProbeRefused: 401 invalid_client, the idp's one way of saying the secret is not its own.
+	idpProbeRefused
+)
+
+// idpProbeTries is how often an unclear probe is asked in all, idpProbePause apart: long enough
+// to ride out a restart's dropped connection or a 429, short enough that a person waiting on a
+// stopped phase learns of it in seconds.
+const idpProbeTries = 3
+
+// idpProbePause is the wait between two of those tries.
+const idpProbePause = 2 * time.Second
+
+// probe is whether a recorded secret is still the one the idp accepts, and the last answer. The
+// service stores a hash, so there is no cheaper question than asking for a token — GET
+// /service-clients/<id> says only that a row exists, which a stale secret says too.
 //
-// A refusal is an ANSWER: api.IdpAPI.Token errs on one, and here that means "rotate", not "stop".
-func (s *seedPhases) probes(ctx context.Context, clientID, secret string) bool {
-	token, err := s.boot.Idp.Token(ctx, clientID, secret, PlatformAudience)
-	return err == nil && strings.TrimSpace(token) != ""
+// A REFUSAL IS AN ANSWER, AND ONLY A REFUSAL. An unclear one is asked again, and still unclear
+// it is the caller's to stop on — never to rotate on (qits-5131).
+func (s *seedPhases) probe(ctx context.Context, clientID, secret string) (idpProbeVerdict, api.Response) {
+	var last api.Response
+	for try := 1; try <= idpProbeTries; try++ {
+		if try > 1 && s.idpProbePause > 0 {
+			select {
+			case <-ctx.Done():
+				return idpProbeUnclear, api.Response{Body: ctx.Err().Error()}
+			case <-time.After(s.idpProbePause):
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return idpProbeUnclear, api.Response{Body: err.Error()}
+		}
+		last = s.boot.Idp.TokenAnswer(ctx, clientID, secret, PlatformAudience)
+		if api.TokenIssued(last) {
+			return idpProbeAccepted, last
+		}
+		if api.ClientRefused(last) {
+			return idpProbeRefused, last
+		}
+	}
+	return idpProbeUnclear, last
 }
 
 // deploymentsRegistryURL is the deployer's own database on the seed postgres, as an admin url. The

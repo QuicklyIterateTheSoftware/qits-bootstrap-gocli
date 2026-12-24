@@ -8,6 +8,7 @@ import (
 	"context"
 	"regexp"
 	"sort"
+	"time"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
@@ -23,10 +24,19 @@ import (
 // per repository per boot and no phase here picks its own.
 type seedPhases struct {
 	boot *Boot
+
+	// recordedIdpClients reads the deployer's idp-client rows: platform.PgRecordedIdpClients when
+	// nil. A test hands in its own.
+	recordedIdpClients func(ctx context.Context, environmentName string) (map[string]platform.PgIdpRow, error)
+	// recordIdpClient writes one: platform.PgRecordIdpClient when nil. A test hands in its own.
+	recordIdpClient func(ctx context.Context, applicationName, environmentName, clientID, secret string) (bool, error)
+	// idpProbePause is the wait between two tries of a token probe that got no clear answer
+	// (idpProbeTries). A test hands in none.
+	idpProbePause time.Duration
 }
 
 func newSeedPhases(b *Boot) *seedPhases {
-	return &seedPhases{boot: b}
+	return &seedPhases{boot: b, idpProbePause: idpProbePause}
 }
 
 // seedReadSourceNames is what Boot.SourceNames keeps: SeedPhases.readSourceNames.

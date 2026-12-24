@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // What can be tested without a server: the belt that stands between a name and a statement, and
@@ -201,7 +203,10 @@ func TestPgAdminTheIdpClientRowsAreReadBackAndTheBeltStillHolds(t *testing.T) {
 		{"qits-events", "PROD-QITS-EVENTS", "s3cr3t-and-long-enough"},
 		{"Robert'); drop", "prod-qits-x", "s3cr3t-and-long-enough"}}}
 
-	got := pgReadRecordedIdpClients(context.Background(), registry, "prod")
+	got, err := pgReadRecordedIdpClients(context.Background(), registry, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := map[string]PgIdpRow{"qits-projects": {ApplicationName: "qits-projects",
 		ClientID: "prod-qits-projects", Secret: "s3cr3t-and-long-enough"}}
 	if !reflect.DeepEqual(got, want) {
@@ -216,8 +221,41 @@ func TestPgAdminTheIdpClientRowsAreReadBackAndTheBeltStillHolds(t *testing.T) {
 // is no database, no table and no column. That answers the same as "nothing recorded", because it
 // is the same answer: the caller creates the clients and records them on the next run.
 func TestPgAdminAMachineWithNoDeployerRegistryAnswersNothingRatherThanFailing(t *testing.T) {
-	if got := pgReadRecordedIdpClients(context.Background(), &pgTestRegistry{}, "prod"); len(got) != 0 {
-		t.Fatalf("got %v", got)
+	got, err := pgReadRecordedIdpClients(context.Background(), &pgTestRegistry{}, "prod")
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("got %v, err %v", got, err)
+	}
+}
+
+// A REGISTRY THAT DID NOT ANSWER IS NOT AN EMPTY ONE (qits-5131). Read as "nothing recorded", it
+// sent every seed client down create, 409 and rotate, and rotated the secret a running service
+// holds. Only the missing table is a stage of a bootstrap; every other failure is the caller's to
+// stop on.
+func TestPgAdminARegistryThatFailsToAnswerIsAnErrorNotAnEmptyRegistry(t *testing.T) {
+	for name, failure := range map[string]error{
+		"another server error": &pgconn.PgError{Code: "57P01", Message: "terminating connection"},
+		"a dropped connection": errors.New("unexpected EOF"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := pgReadRecordedIdpClients(context.Background(), &pgTestRegistry{err: failure}, "prod")
+			if err == nil || got != nil {
+				t.Fatalf("got %v, err %v", got, err)
+			}
+			if !errors.Is(err, failure) {
+				t.Fatalf("the cause is not kept: %v", err)
+			}
+		})
+	}
+}
+
+// A registry that cannot be connected to is an error too, not "nothing recorded".
+func TestPgAdminARegistryThatCannotBeReachedIsAnError(t *testing.T) {
+	got, err := PgRecordedIdpClients(context.Background(), "jdbc:not a url", "postgres", pgTestPassword, "prod")
+	if err == nil || got != nil {
+		t.Fatalf("got %v, err %v", got, err)
+	}
+	if strings.Contains(err.Error(), pgTestPassword) {
+		t.Fatalf("the error repeats the password: %v", err)
 	}
 }
 
@@ -277,19 +315,24 @@ func (p *pgTestPostgres) PgQuery(_ context.Context, _ string, args ...any) ([][]
 }
 
 // pgTestRegistry is the deployer's registry, as the readers see it: a table of rows — or no table
-// at all, which is what nil rows mean here. It holds one table and answers every row of it, so
-// what was bound changes nothing.
+// at all, which is what nil rows mean here (the server's own 42P01). It holds one table and
+// answers every row of it, so what was bound changes nothing. err, when set, is every query's
+// failure instead.
 type pgTestRegistry struct {
 	rows [][]string
 	args []any
+	err  error
 }
 
 func (r *pgTestRegistry) PgExec(context.Context, string) error { return nil }
 
 func (r *pgTestRegistry) PgQuery(_ context.Context, _ string, args ...any) ([][]string, error) {
 	r.args = args
+	if r.err != nil {
+		return nil, r.err
+	}
 	if r.rows == nil {
-		return nil, errors.New(`ERROR: relation "pd_resource" does not exist (SQLSTATE 42P01)`)
+		return nil, &pgconn.PgError{Code: "42P01", Message: `relation "pd_resource" does not exist`}
 	}
 	return r.rows, nil
 }
