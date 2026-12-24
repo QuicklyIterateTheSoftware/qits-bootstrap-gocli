@@ -102,7 +102,6 @@ func TestStoreSeedThePrefixOfTheSourcesReachesEveryServiceOfAnotherDomain(t *tes
 		"prod-qits-artifacts-goservice QITS_GO_MODULE_PREFIX":  "qits.qits-dev.eu",
 		"prod-qits-system-go QITS_GO_MODULE_PREFIX":            "qits.qits-dev.eu",
 		"prod-qits-workspaces-goservice QITS_GO_MODULE_PREFIX": "qits.qits-dev.eu",
-		"prod-qits-projects-goservice QITS_GO_MODULE_PREFIX":   "qits.qits-dev.eu",
 	}; !reflect.DeepEqual(got, want) {
 		t.Errorf("the stack tells %v", got)
 	}
@@ -111,7 +110,6 @@ func TestStoreSeedThePrefixOfTheSourcesReachesEveryServiceOfAnotherDomain(t *tes
 		"qits-release/prod/QITS_GO_MODULE_PREFIX":                               seedStorePrefixRow,
 		"qits-system-go/prod/QITS_GO_MODULE_PREFIX":                             seedStorePrefixRow,
 		"qits-workspaces-goservice/prod/QITS_GO_MODULE_PREFIX":                  seedStorePrefixRow,
-		"qits-projects-goservice/prod/QITS_GO_MODULE_PREFIX":                    seedStorePrefixRow,
 		"qits-maintenance-goservice/prod/QITS_MAINTENANCE_INTERNAL_GO_PREFIXES": seedStorePrefixRow,
 	}; !reflect.DeepEqual(got, want) {
 		t.Errorf("the settings tell %v", got)

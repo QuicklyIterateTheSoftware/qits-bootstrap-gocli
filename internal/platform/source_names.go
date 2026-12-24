@@ -25,8 +25,8 @@ type SourceNames struct {
 
 const (
 	// GoModulePrefixKey is the prefix in qits-artifacts, qits-release and qits-system, which have
-	// to agree on it, and in qits-workspaces and qits-projects, which hand it to their containers
-	// (qits-4830).
+	// to agree on it, and in qits-workspaces, which hands it to its containers, the desks' included
+	// (qits-4830, qits-4856).
 	GoModulePrefixKey = "QITS_GO_MODULE_PREFIX"
 	// MaintenanceGoPrefixesKey is qits-maintenance's list of the prefixes that are the platform's
 	// own.
@@ -96,7 +96,6 @@ func (s SourceNames) Settings(domain string) []Setting {
 		s.goModulePrefix(model.Release, GoModulePrefixKey),
 		s.goModulePrefix("system", GoModulePrefixKey),
 		s.goModulePrefix(model.Workspaces, GoModulePrefixKey),
-		s.goModulePrefix(model.Projects, GoModulePrefixKey),
 		s.goModulePrefix(model.Maintenance, MaintenanceGoPrefixesKey),
 	}
 }

@@ -42,7 +42,7 @@ func TestSourceNamesOfNeedsExactlyOnePrefix(t *testing.T) {
 	}
 }
 
-// None where the sources name the platform's own domain; six rows on another.
+// None where the sources name the platform's own domain; five rows on another.
 func TestSourceNamesAreStatedOnlyOnAnotherDomain(t *testing.T) {
 	names := SourceNames{"qits.wohlben.eu"}
 	if got := names.Settings("wohlben.eu"); len(got) != 0 {
@@ -56,7 +56,6 @@ func TestSourceNamesAreStatedOnlyOnAnotherDomain(t *testing.T) {
 		"qits-release QITS_GO_MODULE_PREFIX",
 		"qits-system-go QITS_GO_MODULE_PREFIX",
 		"qits-workspaces-goservice QITS_GO_MODULE_PREFIX",
-		"qits-projects-goservice QITS_GO_MODULE_PREFIX",
 		"qits-maintenance-goservice QITS_MAINTENANCE_INTERNAL_GO_PREFIXES",
 	}
 	if got := c1Keys(names.Settings("qits-dev.eu")); strings.Join(got, ",") != strings.Join(want, ",") {
