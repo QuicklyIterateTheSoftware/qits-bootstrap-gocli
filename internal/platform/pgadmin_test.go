@@ -174,7 +174,7 @@ func TestPgAdminTheRegistrysRowsAreReadBackAndTheBeltStillHolds(t *testing.T) {
 		{"qits_ci", "feedfacefeedface"},
 		{"qits_platform_mirror", "not-hex-at-all!"},
 		{"Robert'); drop", pgTestPassword}}}
-	got := pgReadRecordedPasswords(context.Background(), registry)
+	got := PgRecordedPasswords(context.Background(), registry)
 	if want := map[string]string{"qits_ci": "feedfacefeedface"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v", got)
 	}
@@ -183,7 +183,7 @@ func TestPgAdminTheRegistrysRowsAreReadBackAndTheBeltStillHolds(t *testing.T) {
 func TestPgAdminAClusterTheDeployerNeverRanAgainstAnswersNothing(t *testing.T) {
 	// No pd_resource table — a fresh volume, or a pre-registry cluster. Then the recorded values
 	// are still the truth, and the caller hears "nothing" rather than an error.
-	if got := pgReadRecordedPasswords(context.Background(), &pgTestRegistry{}); len(got) != 0 {
+	if got := PgRecordedPasswords(context.Background(), &pgTestRegistry{}); len(got) != 0 {
 		t.Fatalf("got %v", got)
 	}
 }

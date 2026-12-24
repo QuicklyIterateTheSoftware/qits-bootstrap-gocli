@@ -25,6 +25,7 @@ type fitHost struct {
 	temp    string
 	root    string
 	wrapper string
+	volumes map[string]bool
 	said    string
 }
 
@@ -45,7 +46,9 @@ func (h *fitHost) resolvConf(text string) { write(h.t, filepath.Join(h.root, "et
 func (h *fitHost) fit(cfg config.BootstrapConfig, cpus int, free int64) bool {
 	h.t.Helper()
 	var out bytes.Buffer
-	fit, err := HostFit(context.Background(), cfg, h.wrapper, h.root, cpus, free, keytoolDocker(h.t), &out)
+	d := keytoolDocker(h.t)
+	d.volumes = h.volumes
+	fit, err := HostFit(context.Background(), cfg, h.wrapper, h.root, cpus, free, d, &out)
 	if err != nil {
 		h.t.Fatal(err)
 	}

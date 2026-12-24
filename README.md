@@ -60,6 +60,33 @@ too:
     go build -o target/qits-bootstrap ./cmd/qits-bootstrap
     ./target/qits-bootstrap unwrap --dry-run
 
+## When `.qits-bootstrap.env` is lost
+
+The bootstrap records the passwords and secrets it makes in `.qits-bootstrap.env`, at the root of the
+wrapper. Git ignores the file, so a new clone of the wrapper, or another `QITS_WRAPPER_DIR`, does not
+have it. The volumes outlive it (`unwrap` keeps both), and the databases in them accept only the old
+passwords.
+
+So `bootstrap` refuses to start (exit 2, nothing built or changed) when the volume
+`qits-oci-postgresql-private-data` exists, the file has no `PG_SUPERUSER_PASSWORD` line and
+`QITS_PG_SUPERUSER_PASSWORD` is not given. There are three ways out:
+
+1. **Bring the file back** to the path that the refusal names, or set `QITS_WRAPPER_DIR` to the
+   wrapper that has it.
+2. **Give the old values**, in the environment or in `.env`: `QITS_PG_SUPERUSER_PASSWORD` and
+   `QITS_IDP_CLIENT_<ENV>_QITS_BOOTSTRAP_SECRET` (`PROD` for an environment called `prod`).
+   `docker-compose.qits.yml` beside the state file may still hold them, as `POSTGRES_PASSWORD` and
+   `QITS_IDP_SEED_CLIENT_SECRET`; a rerun leaves deployed services out of that file, so it is not
+   certain. If this host had a target, also add the line `LOCALHOST_TARGET_ID=<its id>` to the state
+   file. Without it `target-localhost` takes the target for somebody else's and skips.
+3. **Start over**: `unwrap --with-data-volumes`, then `bootstrap`. **This deletes the platform's
+   data.**
+
+The run says the same later when it finds out only then: `seed-postgres` stops at once when postgres
+refuses the password, and `idp-bootstrap-client` stops when the idp already has the bootstrap's client
+and no secret for it is known. The release sealing key needs nothing from you: `deployment-settings`
+reads it back from the deployer's settings.
+
 ## Two coordinates, one seam
 
 A repository on this platform has **two** identifiers and only one of them is public.

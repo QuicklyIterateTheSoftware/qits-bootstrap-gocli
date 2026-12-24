@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
 	"qits.wohlben.eu/qits-integrations-golib/docker"
@@ -235,6 +236,34 @@ func KeyRefusal(ctx context.Context, cfg config.BootstrapConfig, wrapper string,
 		return config.SigningKeyRefusal(AndroidApp) + " The README's Trial section has the commands that make one.", nil
 	}
 	return "", nil
+}
+
+// LostStateRefusal is why the databases on this host would refuse this run, or "" (qits-5130): the
+// postgres volume is there, and its superuser password is neither recorded nor given. A run would
+// make a new password, record it and stop at seed-postgres, and from then on the state file would
+// look whole. The line is asked for and not the file, because seed-postgres writes the line before
+// it makes the volume: a run that stopped early is never refused.
+//
+// It only reads. unwrap does not ask it, because unwrap is one of the ways out.
+func LostStateRefusal(ctx context.Context, cfg config.BootstrapConfig, wrapper string, d Docker) (string, error) {
+	if _, given := cfg.Lookup(platform.PgSuperuserPasswordProperty); given {
+		return "", nil
+	}
+	recorded := platform.NewBootstrapState(filepath.Join(absolute(wrapper), platform.BootstrapStateFileName))
+	if err := recorded.Read(); err != nil {
+		return "", err
+	}
+	if _, kept := recorded.Value(platform.PgSuperuserPasswordKey); kept {
+		return "", nil
+	}
+	volume := model.DataVolume(model.PrivatePostgres)
+	if !d.VolumeExists(ctx, volume) {
+		return "", nil
+	}
+	return "the volume " + volume + " holds the databases of an earlier bootstrap, and " +
+		recorded.File() + " does not hold their password (" + platform.PgSuperuserPasswordKey +
+		"). The databases do not accept a new one. " +
+		platform.LostStateWaysOut(recorded.File(), cfg.EnvName, volume), nil
 }
 
 // Warnings is what a person should know before the run starts and may decide to go on with.

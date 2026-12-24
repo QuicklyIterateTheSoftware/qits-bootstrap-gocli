@@ -76,16 +76,16 @@ func TestSeedStorePgPasswordIsGivenKeptOrGenerated(t *testing.T) {
 
 	state := platform.NewBootstrapState(filepath.Join(t.TempDir(), platform.BootstrapStateFileName))
 	rec := &recorder{}
-	generated, err := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password")
-	if err != nil || !platform.PgIsPassword(generated) {
+	generated, origin, err := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password")
+	if err != nil || !platform.PgIsPassword(generated) || origin != seedPgGenerated {
 		t.Fatalf("generated %q: %v", generated, err)
 	}
 	state.Put("PG_EVENTS_PASSWORD", hex)
-	if kept, _ := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); kept != hex {
+	if kept, _, _ := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); kept != hex {
 		t.Fatalf("kept %q", kept)
 	}
 	given["QITS_PG_EVENTS_PASSWORD"] = "fedcba9876543210fedcba9876543210"
-	if value, _ := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); value != "fedcba9876543210fedcba9876543210" {
+	if value, _, _ := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); value != "fedcba9876543210fedcba9876543210" {
 		t.Fatalf("given %q", value)
 	}
 	want := []string{"  PG_EVENTS_PASSWORD       generated", "  PG_EVENTS_PASSWORD       kept",
@@ -99,7 +99,7 @@ func TestSeedStorePgPasswordIsGivenKeptOrGenerated(t *testing.T) {
 		}
 	}
 	given["QITS_PG_EVENTS_PASSWORD"] = "not-hex'; drop"
-	if _, err := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); err == nil ||
+	if _, _, err := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); err == nil ||
 		!strings.HasPrefix(err.Error(), "PG_EVENTS_PASSWORD is not 16-64 hex characters.") {
 		t.Fatalf("refusal %v", err)
 	}

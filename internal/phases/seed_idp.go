@@ -32,7 +32,9 @@ import (
 // Precedence unchanged in spirit: an explicit override, else what a previous run recorded, else a
 // fresh random. The recorded arm is what makes a rerun keep working — the idp's seed is
 // once-per-installation (an idp_seed marker row, not the variables), so a boot that generated a
-// new secret would present one the standing idp never accepted.
+// new secret would present one the standing idp never accepted. So the random is made only when the
+// idp has not seeded yet; otherwise the secret was lost, and the phase stops and says the ways out
+// (qits-5130).
 //
 // The ORIGIN reaches the screen. The value never does.
 func (s *seedPhases) idpBootstrapClient() engine.Phase {
@@ -45,11 +47,14 @@ func (s *seedPhases) idpBootstrapClient() engine.Phase {
 				return err
 			}
 			var origin, value string
-			if given, ok := b.Config.Lookup("qits.idp.client." + client + ".secret"); ok {
+			if given, ok := b.Config.Lookup(platform.BootstrapSecretProperty(b.Config.EnvName)); ok {
 				value, origin = given, "given"
 			} else if kept, ok := state.BootstrapSecret(client); ok {
 				value, origin = kept, "kept"
 			} else {
+				if err := s.refuseSeededIdp(ctx, state.File()); err != nil {
+					return err
+				}
 				generated, err := seedRandomSecret()
 				if err != nil {
 					return err
@@ -66,6 +71,28 @@ func (s *seedPhases) idpBootstrapClient() engine.Phase {
 			pc.Note(origin)
 			return nil
 		}}
+}
+
+// refuseSeededIdp is the error of a run that would make a new secret for an idp that has its client
+// already, nil when the idp never started here.
+func (s *seedPhases) refuseSeededIdp(ctx context.Context, stateFile string) error {
+	b := s.boot
+	client := model.BootstrapClientID(b.Config.EnvName)
+	seeded := false
+	if err := b.askPostgres(ctx, SeedIdpDatabase, func(idp platform.PgSession) (err error) {
+		seeded, err = platform.PgIdpSeeded(ctx, idp)
+		return err
+	}); err != nil {
+		return fmt.Errorf("no secret of %s is recorded or given, and whether the idp has that client "+
+			"already could not be read: %w. No secret was made. Rerun once postgres answers", client, err)
+	}
+	if !seeded {
+		return nil
+	}
+	return errors.New("the idp has the client " + client + " already, and its secret is neither in " +
+		stateFile + " nor given (" + platform.BootstrapSecretVariable(b.Config.EnvName) + "). The idp " +
+		"does not accept a new one, so none was made. " + platform.LostStateWaysOut(stateFile,
+		b.Config.EnvName, model.DataVolume(model.PrivatePostgres)))
 }
 
 // idpClients is THE SEED SERVICES' IDP CLIENTS, created against the idp that is already running.
@@ -186,6 +213,5 @@ func (s *seedPhases) probes(ctx context.Context, clientID, secret string) bool {
 // invents no second source for either, because two sources are two clusters the day one moves.
 // Java: deploymentsRegistryUrl.
 func (s *seedPhases) deploymentsRegistryURL() string {
-	return "jdbc:postgresql://" + model.WireAlias(model.PrivatePostgres, s.boot.Config.EnvName) +
-		":5432/qits_deployments"
+	return s.boot.postgresURL(SeedDeploymentsDatabase)
 }

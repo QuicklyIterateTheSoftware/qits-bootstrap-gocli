@@ -7,9 +7,6 @@ here, add a test, and remove the entry.
 
 The high-severity findings are tickets of their own and are not repeated here:
 
-- **qits-5130**: a run that lost `.qits-bootstrap.env` but kept the volumes: a new postgres
-  password against the old database, a new bootstrap secret the kept idp never accepts, this
-  host's target judged somebody else's, and a new release sealing key over the deployer's.
 - **qits-5131**: one failed probe of a deployer-managed idp client rotates the live client.
 
 The runs named below:

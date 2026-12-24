@@ -2,12 +2,15 @@ package phases
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
 )
@@ -72,7 +75,45 @@ func testBoot(t *testing.T, env map[string]string, runner proc.Runner, http api.
 	if http == nil {
 		http = api.NewHTTP()
 	}
-	return newBootWith(testConfig(t, env), testRunLog(t), runner, http)
+	b := newBootWith(testConfig(t, env), testRunLog(t), runner, http)
+	b.connectPostgres = testPostgres{}.connect
+	return b
+}
+
+// testPostgres is the platform's postgres as askPostgres sees it: databases by name. One it does
+// not hold does not exist, so the zero value is a cold machine's.
+type testPostgres map[string]*testDatabase
+
+// testDatabase answers every query with its rows, or fails it. refused fails the connection.
+type testDatabase struct {
+	rows    [][]string
+	err     error
+	refused error
+	queries []string
+	args    []any
+}
+
+func (p testPostgres) connect(_ context.Context, jdbcURL, _, _ string) (bootPostgres, error) {
+	name := jdbcURL[strings.LastIndex(jdbcURL, "/")+1:]
+	database, ok := p[name]
+	if !ok {
+		return nil, testPgError("3D000", `database "`+name+`" does not exist`)
+	}
+	if database.refused != nil {
+		return nil, database.refused
+	}
+	return database, nil
+}
+
+func (d *testDatabase) PgExec(context.Context, string) error { return errors.New("only read here") }
+func (d *testDatabase) Close(context.Context) error          { return nil }
+func (d *testDatabase) PgQuery(_ context.Context, sql string, args ...any) ([][]string, error) {
+	d.queries, d.args = append(d.queries, sql), args
+	return d.rows, d.err
+}
+
+func testPgError(state, message string) error {
+	return &platform.PgError{Message: message + " (SQLSTATE " + state + ")", SQLState: state}
 }
 
 // failed is a command that exited 128 saying output.

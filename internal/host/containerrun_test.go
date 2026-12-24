@@ -127,14 +127,18 @@ func TestNoTerminalMeansNoTty(t *testing.T) {
 func TestSecretsAreHandedOverByNameAndNeverAsValues(t *testing.T) {
 	environment := map[string]string{
 		"QITS_PG_SUPERUSER_PASSWORD": "0123456789abcdef",
-		"QITS_PUSH_TOKEN":            "local-dev",
-		"PATH":                       "/usr/bin",
+		// The other value a person gives after losing the state file (qits-5130).
+		"QITS_IDP_CLIENT_PROD_QITS_BOOTSTRAP_SECRET": "fedcba9876543210",
+		"QITS_PUSH_TOKEN": "local-dev",
+		"PATH":            "/usr/bin",
 	}
 	argv := command(t, plan(cfgOf(t, nil), environment, wrapperDir, wrapperDir+"/.qits-bootstrap-src", true, "bootstrap"))
-	if !has(argv, "QITS_PG_SUPERUSER_PASSWORD") || !has(argv, "QITS_PUSH_TOKEN") {
+	if !hasSequence(argv, "-e", "QITS_PG_SUPERUSER_PASSWORD") || !has(argv, "QITS_PUSH_TOKEN") ||
+		!hasSequence(argv, "-e", "QITS_IDP_CLIENT_PROD_QITS_BOOTSTRAP_SECRET") {
 		t.Error(argv)
 	}
-	if strings.Contains(strings.Join(argv, " "), "0123456789abcdef") {
+	if line := strings.Join(argv, " "); strings.Contains(line, "0123456789abcdef") ||
+		strings.Contains(line, "fedcba9876543210") {
 		t.Error("a secret is on the command line")
 	}
 	// Only QITS_* travels; the container's own PATH is the image's.

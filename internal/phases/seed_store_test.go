@@ -110,6 +110,7 @@ func seedStoreBootOn(t *testing.T, temp, domain string) *seedStoreRun {
 	})
 	r.boot = newBootWith(testConfig(t, map[string]string{"QITS_DOMAIN": domain,
 		"QITS_PUBLIC_IP": "203.0.113.7"}), testRunLog(t), runner, r.http)
+	r.boot.connectPostgres = testPostgres{}.connect
 	r.boot.State.BootstrapSecret = "boot"
 	r.boot.State.SrcDir = filepath.Join(temp, "src")
 	if err := os.MkdirAll(r.boot.State.SrcDir, 0o755); err != nil {

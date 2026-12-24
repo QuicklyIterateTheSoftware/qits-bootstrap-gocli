@@ -179,7 +179,7 @@ func DeploymentSettingsOf(in DeploymentInputs) ([]Setting, error) {
 	// deployer, so it lives in another database on another volume than the sealed key: a dump of
 	// qits-release's database alone opens nothing. Kept in .qits-bootstrap.env, because a different
 	// one leaves the stored key unreadable.
-	rows.secret(release, "QITS_RELEASE_SEALING_KEY", in.ReleaseSealingKey)
+	rows.secret(release, ReleaseSealingKeySetting, in.ReleaseSealingKey)
 	// On another domain than the sources': what they call the platform (qits-4823).
 	rows.settings = append(rows.settings, in.SourceNames.Settings(in.Domain)...)
 	if rows.err != nil {

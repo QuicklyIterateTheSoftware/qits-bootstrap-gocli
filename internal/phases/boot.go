@@ -75,6 +75,12 @@ type bootZoneServers interface {
 	Addresses(ctx context.Context, zone, name string) (map[string][]string, error)
 }
 
+// bootPostgres is one connection to a database of the platform's postgres.
+type bootPostgres interface {
+	platform.PgSession
+	Close(ctx context.Context) error
+}
+
 // Boot is everything the phases share: the tools, the addresses and the run's own state.
 // Java: phases.Boot.
 //
@@ -138,6 +144,11 @@ type Boot struct {
 	// hostMemory is this host's memory, which decides what its target offers (qits-4827). A test
 	// hands in its own.
 	hostMemory func() int64
+	// connectPostgres opens a database with the superuser's password. A test hands in its own.
+	connectPostgres func(ctx context.Context, jdbcURL, user, password string) (bootPostgres, error)
+	// awaitPostgres waits until postgres answers: platform.PgAwaitReady. A test hands in its own.
+	awaitPostgres func(ctx context.Context, jdbcURL, user, password string, timeout time.Duration,
+		pc engine.PhaseContext) error
 
 	mu sync.Mutex
 	// pinned is the pin closure, read once — see PinnedVersions.
@@ -183,6 +194,14 @@ func newBootWith(cfg config.BootstrapConfig, log *proc.RunLog, runner proc.Runne
 		zoneServers:  platform.ZoneServers{ResolvConf: platform.PrivateEdgeOwnResolvConf},
 		recordTTL:    api.HetznerTTL * time.Second,
 		hostMemory:   platform.HostMemoryBytes,
+		connectPostgres: func(ctx context.Context, jdbcURL, user, password string) (bootPostgres, error) {
+			conn, err := platform.PgConnect(ctx, jdbcURL, user, password)
+			if err != nil {
+				return nil, err
+			}
+			return conn, nil
+		},
+		awaitPostgres: platform.PgAwaitReady,
 	}
 	b.estateCheckouts = b.checkoutsAt
 	// The buildctl client is a container, so a build's scratch directories have to sit where the
@@ -234,6 +253,27 @@ func (b *Boot) bearerSupplier() api.Credential {
 // reads bare, an error stops the read.
 func (b *Boot) storeReadSupplier() api.Credential {
 	return func() (string, error) { return b.StoreReadAuthorization(context.Background()) }
+}
+
+// postgresURL is a database on the platform's one postgres server, at its alias.
+func (b *Boot) postgresURL(database string) string {
+	return "jdbc:postgresql://" + model.WireAlias(model.PrivatePostgres, b.Config.EnvName) + ":5432/" + database
+}
+
+// askPostgres puts one question to a database, as the superuser. A database that does not exist is
+// not asked, and that is no error: the service that owns it has not started on this machine yet.
+// Every other failure is an error, because these answers decide whether a credential is made anew
+// (qits-5130), and a question nobody answered must not read as "there is none".
+func (b *Boot) askPostgres(ctx context.Context, database string, ask func(platform.PgSession) error) error {
+	conn, err := b.connectPostgres(ctx, b.postgresURL(database), "postgres", b.State.PgSuperuserPassword)
+	if platform.PgNothingThere(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.WithoutCancel(ctx))
+	return ask(conn)
 }
 
 func (b *Boot) logLine(line string) {

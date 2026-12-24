@@ -718,7 +718,8 @@ it.
   the env-var infix of the idp's per-client config keys, and it went with them.
 - **IDENTITY IS CREATED AGAINST A RUNNING IDP AND NEVER WRITTEN INTO A GENERATED FILE.** Three
   phases in this order, and every gap is load-bearing: `idp-bootstrap-client` resolves the ONE pair
-  this program owns (recorded in `.qits-bootstrap.env` as `IDP_SECRET_<ENV>_QITS_BOOTSTRAP`);
+  this program owns (recorded in `.qits-bootstrap.env` as `IDP_SECRET_<ENV>_QITS_BOOTSTRAP`), and
+  makes a new secret only while the idp has no `idp_seed` row (qits-5130);
   `seed-idp` brings qits-platform-idp up alone, seeding its first database service client from that
   pair through `QITS_IDP_SEED_CLIENT_ID`/`_SECRET` — once per installation, gated by an `idp_seed`
   marker row rather than by the variables, so the pair stays spelled on every boot; and

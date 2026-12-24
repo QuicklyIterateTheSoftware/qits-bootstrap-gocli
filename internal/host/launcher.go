@@ -302,6 +302,13 @@ func HostFit(ctx context.Context, cfg config.BootstrapConfig, wrapper, root stri
 	if key != "" {
 		refusals = append(refusals, key)
 	}
+	lost, err := LostStateRefusal(ctx, cfg, wrapper, d)
+	if err != nil {
+		return false, err
+	}
+	if lost != "" {
+		refusals = append(refusals, lost)
+	}
 	for _, refusal := range refusals {
 		fmt.Fprintln(out, "refused: "+refusal)
 	}

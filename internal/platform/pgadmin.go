@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 )
 
@@ -22,7 +23,8 @@ import (
 // TWO ARMS, AND WHICH ONE A ROLE GETS IS A DECISION ABOUT WHO OWNS ITS PASSWORD. PgEnsureRole
 // converges an existing role on the recorded value; PgEnsureRoleIfMissing creates and then never
 // touches. The second is for every application role, because the deployer's resource registry
-// becomes their authority the moment they are first deployed.
+// becomes their authority the moment they are first deployed. Until then no row holds the password,
+// so a role without one gets PgEnsureRole when this run had to make its password anew (qits-5130).
 //
 // PLAIN pgx, NO POOL. A handful of idempotent statements run once per bootstrap does not need a
 // pool, and a configured datasource would make this CLI refuse to start whenever postgres is down,
@@ -61,6 +63,14 @@ const (
 	// postgres says "already exists" two ways, and both mean another run got there first.
 	pgDuplicateDatabase = "42P04"
 	pgDuplicateObject   = "42710"
+
+	// pgInvalidPassword is a server that runs and refuses the password.
+	pgInvalidPassword = "28P01"
+
+	// Two ways a server says that nobody has made the thing asked for: no such database, and no
+	// such table.
+	pgNoSuchDatabase = "3D000"
+	pgNoSuchTable    = "42P01"
 
 	// pgIdpClientType is pd_resource.resource_type for an idp client, and the registry's own
 	// spelling.
@@ -165,11 +175,18 @@ func (c *PgConn) PgQuery(ctx context.Context, sql string, args ...any) ([][]stri
 //
 // On a bootstrap from nothing the first start is an initdb, so the first several polls are
 // refused connections rather than errors — which is exactly what the display shows.
+//
+// A REFUSED PASSWORD ENDS THE WAIT (qits-5130), with an error PgPasswordRefused knows. It is never a
+// server that is still starting: during initdb postgres listens on no TCP port, and once it does,
+// the password is the one in the cluster and no poll changes it.
 func PgAwaitReady(ctx context.Context, jdbcURL, user, password string, timeout time.Duration,
 	pc engine.PhaseContext) error {
 	_, err := engine.Await(ctx, pc, "postgres at "+jdbcURL, timeout, 2*time.Second,
 		func(ctx context.Context) (engine.Poll[string], error) {
 			conn, err := PgConnect(ctx, jdbcURL, user, password)
+			if PgPasswordRefused(err) {
+				return engine.Poll[string]{}, err
+			}
 			if err != nil {
 				return engine.PollPending[string](pgRedact(pgShortMessage(err), password)), nil
 			}
@@ -184,6 +201,17 @@ func PgAwaitReady(ctx context.Context, jdbcURL, user, password string, timeout t
 			return engine.PollDone("ready", "ready"), nil
 		})
 	return err
+}
+
+// PgPasswordRefused is whether postgres answered and refused the password (SQLSTATE 28P01).
+func PgPasswordRefused(err error) bool { return pgSQLState(err) == pgInvalidPassword }
+
+// PgNothingThere is whether postgres answered that the database or the table does not exist, which
+// is a machine where the service that owns it has not started yet. Every other error is a question
+// that was not answered.
+func PgNothingThere(err error) bool {
+	state := pgSQLState(err)
+	return state == pgNoSuchDatabase || state == pgNoSuchTable
 }
 
 // PgEnsureRole is the role, with the password this run recorded.
@@ -243,6 +271,10 @@ func PgEnsureRole(ctx context.Context, admin PgSession, role, password string) (
 // credential from the environment the bootstrap handed it, so converging on the recorded value is
 // what keeps the two in step rather than what breaks them apart.
 //
+// One more case takes PgEnsureRole (qits-5130): a role without a pd_resource row whose password was
+// lost with the state file, so that this run made a new one. No registry owns that password yet, and
+// left alone the role would refuse the seed service.
+//
 // It answers what happened, for the phase log. Never contains the password.
 func PgEnsureRoleIfMissing(ctx context.Context, admin PgSession, role, password string) (string, error) {
 	exists, err := pgExists(ctx, admin, "select 1 from pg_catalog.pg_roles where rolname = $1", role)
@@ -280,16 +312,7 @@ func PgEnsureRoleIfMissing(ctx context.Context, admin PgSession, role, password 
 // Empty when there is nothing to ask: a fresh volume has no registry database yet, and a cluster
 // the deployer never ran against has no table. Both mean the recorded values are still the truth,
 // and both answer the same way.
-func PgRecordedPasswords(ctx context.Context, jdbcURL, user, password string) map[string]string {
-	registry, err := PgConnect(ctx, jdbcURL, user, password)
-	if err != nil {
-		return map[string]string{}
-	}
-	defer registry.Close(context.WithoutCancel(ctx))
-	return pgReadRecordedPasswords(ctx, registry)
-}
-
-func pgReadRecordedPasswords(ctx context.Context, registry PgSession) map[string]string {
+func PgRecordedPasswords(ctx context.Context, registry PgSession) map[string]string {
 	recorded := map[string]string{}
 	rows, err := registry.PgQuery(ctx, "select role_name, password from pd_resource")
 	if err != nil {
@@ -307,6 +330,78 @@ func pgReadRecordedPasswords(ctx context.Context, registry PgSession) map[string
 		}
 	}
 	return recorded
+}
+
+// PgRegisteredPasswords is the same question asked strictly (qits-5130): the passwords this program
+// may use, and the roles whose row holds none it may.
+//
+// A role in neither may have its password changed, so a failed read is an error: read as "no row"
+// it would take a running application's database away. A missing table has no rows.
+func PgRegisteredPasswords(ctx context.Context, registry PgSession) (usable map[string]string,
+	unusable map[string]bool, err error) {
+	rows, err := registry.PgQuery(ctx, "select role_name, password from pd_resource where role_name is not null")
+	if PgNothingThere(err) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, pgWrap(err, "")
+	}
+	usable, unusable = map[string]string{}, map[string]bool{}
+	for _, row := range rows {
+		if PgIsPassword(row[1]) {
+			usable[row[0]] = row[1]
+		} else {
+			unusable[row[0]] = true
+		}
+	}
+	// Two applications may have a row for one role. One that can be used is enough.
+	for role := range usable {
+		delete(unusable, role)
+	}
+	return usable, unusable, nil
+}
+
+// PgIdpSeeded is whether the idp has seeded its first client already: its idp_seed row. It seeds
+// once per installation and keeps a hash, so after that no new secret of the bootstrap's client is
+// ever accepted. No table is an idp that never started.
+func PgIdpSeeded(ctx context.Context, idp PgSession) (bool, error) {
+	rows, err := idp.PgQuery(ctx, "select 1 from idp_seed")
+	if PgNothingThere(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, pgWrap(err, "")
+	}
+	return len(rows) > 0, nil
+}
+
+// ReleaseSealingKeySetting is qits-release's setting that holds its sealing key; see
+// BootstrapReleaseSealingKey.
+const ReleaseSealingKeySetting = "QITS_RELEASE_SEALING_KEY"
+
+// PgReleaseSealingKey is the sealing key the deployer's settings hold for qits-release in
+// environmentName, false when they hold none. A blank one is an error and not "none": the caller
+// makes a new key when there is none, and that would overwrite a row somebody has to look at.
+//
+// Read from the table, because the deployer's own API never shows a secret setting's value.
+func PgReleaseSealingKey(ctx context.Context, deployments PgSession, environmentName string) (string, bool, error) {
+	rows, err := deployments.PgQuery(ctx, "select value from pd_setting"+
+		" where application_name = $1 and environment_name = $2 and setting_key = $3",
+		model.Application(model.Release), environmentName, ReleaseSealingKeySetting)
+	if PgNothingThere(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, pgWrap(err, "")
+	}
+	if len(rows) == 0 {
+		return "", false, nil
+	}
+	key := strings.TrimSpace(rows[0][0])
+	if key == "" {
+		return "", false, errors.New("the deployer's setting " + ReleaseSealingKeySetting + " is blank")
+	}
+	return key, true, nil
 }
 
 // --- the deployer's idp-client rows -----------------------------------------------------------

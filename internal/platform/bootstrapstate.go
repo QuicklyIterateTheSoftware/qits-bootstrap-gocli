@@ -113,8 +113,8 @@ const (
 	// random bytes, base64, written as qits-release's secret setting QITS_RELEASE_SEALING_KEY. Made
 	// once, on the first run, whether or not the estate holds an Android app, so a key made later
 	// always has a sealing key. A different one would leave the sealed key unreadable —
-	// qits-release then refuses to start — so a rerun keeps what this file holds. Losing this line
-	// loses the key.
+	// qits-release then refuses to start — so a rerun keeps what this file holds. When this line is
+	// lost, deployment-settings reads the key back from the deployer's settings (qits-5130).
 	BootstrapReleaseSealingKey = "RELEASE_SEALING_KEY"
 
 	// BootstrapAndroidSigningKey and BootstrapAndroidSigningKeyPasswordFile are the keystore and

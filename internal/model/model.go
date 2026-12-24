@@ -738,6 +738,11 @@ func Application(name string) string {
 	return "qits-" + name
 }
 
+// DataVolume is the deployer's derivation of an application's `volumes: private:data` volume,
+// <application>-data: qits-oci-postgresql-private-data for PrivatePostgres. seed-postgres makes that
+// one and the check before a run looks for it, so both ask here.
+func DataVolume(name string) string { return Application(name) + "-data" }
+
 // spelledApplications is the applications a model name does not spell, because the repository
 // releases more than one kind (qits-3494). qits-platform-access-monorepo releases the qits
 // binary, its pin jar and the MCP service image, and its deployments.yml spells the one

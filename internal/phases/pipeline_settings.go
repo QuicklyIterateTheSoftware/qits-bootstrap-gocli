@@ -53,16 +53,11 @@ func (p *pipelinePhases) deploymentSettings() engine.Phase {
 			if err := recorded.Read(); err != nil {
 				return err
 			}
-			_, sealingKeyKept := recorded.Value(platform.BootstrapReleaseSealingKey)
-			sealingKey, err := recorded.ReleaseSealingKey(rand.Reader)
+			sealingKey, origin, err := p.releaseSealingKey(ctx, recorded)
 			if err != nil {
 				return err
 			}
-			if sealingKeyKept {
-				pc.Log("  release sealing key: kept")
-			} else {
-				pc.Log("  release sealing key: made, and recorded in " + platform.BootstrapStateFileName)
-			}
+			pc.Log("  release sealing key: " + origin)
 			publicIP, err := config.PublicIP(b.Config)
 			if err != nil {
 				return err
@@ -110,6 +105,38 @@ func (p *pipelinePhases) deploymentSettings() engine.Phase {
 			pc.Note(fmt.Sprintf("%d settings", len(settings)))
 			return nil
 		}}
+}
+
+// releaseSealingKey is the key qits-release seals its signing key with, and where it came from:
+// recorded, else read back from the deployer's settings, else made. The middle one is a run that
+// lost its state file (qits-5130): a new key over the deployer's would leave the sealed one
+// unreadable. For the same reason a read that fails is an error. The key is recorded before it is
+// used, whichever way it came.
+func (p *pipelinePhases) releaseSealingKey(ctx context.Context, recorded *platform.BootstrapState) (key, origin string, err error) {
+	b := p.boot
+	origin = "kept"
+	if _, kept := recorded.Value(platform.BootstrapReleaseSealingKey); !kept {
+		origin = "made, and recorded in " + platform.BootstrapStateFileName
+		var held string
+		var found bool
+		if err := b.askPostgres(ctx, SeedDeploymentsDatabase, func(deployments platform.PgSession) (err error) {
+			held, found, err = platform.PgReleaseSealingKey(ctx, deployments, b.Config.EnvName)
+			return err
+		}); err != nil {
+			return "", "", fmt.Errorf("the release sealing key is not recorded, and reading it back from "+
+				"the deployer's settings failed: %w. No new key was made, because it would replace the one "+
+				"qits-release may already use. Rerun once this read works", err)
+		}
+		if found {
+			origin = "read back from the deployer's settings, and recorded in " + platform.BootstrapStateFileName
+			recorded.Put(platform.BootstrapReleaseSealingKey, held)
+			if err := recorded.Write(); err != nil {
+				return "", "", err
+			}
+		}
+	}
+	key, err = recorded.ReleaseSealingKey(rand.Reader)
+	return key, origin, err
 }
 
 // PipelineBumpQuietHours is qits-maintenance's setting for the hours in which it opens no bump

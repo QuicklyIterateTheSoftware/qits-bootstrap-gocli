@@ -19,6 +19,8 @@ type Docker interface {
 	RootDir(ctx context.Context) string
 	// ImageExists is whether an image reference is already on this daemon.
 	ImageExists(ctx context.Context, reference string) bool
+	// VolumeExists is whether a volume of that name exists.
+	VolumeExists(ctx context.Context, name string) bool
 	// BuildOnHostDaemon is docker build on the host daemon's own builder; buildArgs are NAME=value
 	// pairs passed as --build-arg.
 	BuildOnHostDaemon(ctx context.Context, tag, dockerfile, buildContext string, buildArgs []string,

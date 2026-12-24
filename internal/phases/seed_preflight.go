@@ -625,7 +625,16 @@ func (s *seedPhases) recordedState() engine.Phase {
 				}
 			}
 			if !state.Exists() {
-				pc.Log("  no " + platform.BootstrapStateFileName + " — this is a first boot")
+				// A given postgres password is how a person carries on after losing the file (qits-5130),
+				// so the run cannot know that this is a first boot.
+				note := "first boot"
+				if _, given := b.Config.Lookup(platform.PgSuperuserPasswordProperty); given {
+					note = "no state file"
+					pc.Log("  no " + platform.BootstrapStateFileName + ", and the postgres password is given (" +
+						platform.PgSuperuserPasswordVariable + ")")
+				} else {
+					pc.Log("  no " + platform.BootstrapStateFileName + " — this is a first boot")
+				}
 				// Said now rather than hours later, where target-localhost would find it (qits-4827).
 				if tooSmall := platform.ReleaseRefusal(b.hostMemory()); tooSmall != "" {
 					return errors.New(tooSmall)
@@ -635,7 +644,7 @@ func (s *seedPhases) recordedState() engine.Phase {
 					return err
 				}
 				pc.Log("  this host's target will be named " + name)
-				pc.Note("first boot")
+				pc.Note(note)
 				return nil
 			}
 			pc.Log("  " + state.File())

@@ -679,6 +679,13 @@ func (p *pipelinePhases) localhostTarget() engine.Phase {
 			decision := pipelineTargetDecision(api.TargetsIn(listing), recordedID,
 				func() string { return pipelineWantedTargetName(ctx, b) })
 			if decision.Claim == pipelineRunnerClaimNotOurs {
+				if recordedID == "" {
+					// The targets may really be somebody's. But a run that lost its state file reads the
+					// same (qits-5130), and only a person can tell the two apart.
+					decision.Reason += ". If one of them is this host's, add the line " +
+						platform.BootstrapLocalhostTargetIDKey + "=<its id> to " + recorded.File() +
+						" and rerun"
+				}
 				return engine.Skip(decision.Reason)
 			}
 			if !b.Config.MachineAuth {

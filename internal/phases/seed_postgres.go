@@ -119,7 +119,7 @@ func (s *seedPhases) seedPgCredentials() []seedPgCredential {
 		return func(platform.GithostDeclaration) string { return name }
 	}
 	return []seedPgCredential{
-		{"PG_SUPERUSER_PASSWORD", "qits.pg.superuser-password", &st.PgSuperuserPassword, nil},
+		{platform.PgSuperuserPasswordKey, platform.PgSuperuserPasswordProperty, &st.PgSuperuserPassword, nil},
 		{"PG_DEPLOYMENTS_PASSWORD", "qits.pg.deployments-password", &st.PgDeploymentsPassword, nil},
 		{"PG_DEPLOYMENTS_EVENTSTREAM_PASSWORD", "qits.pg.deployments-eventstream-password",
 			&st.PgDeploymentsEventstreamPassword, nil},
@@ -189,34 +189,49 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 			}
 			credentials := s.seedPgCredentials()
 			values := make([]string, len(credentials))
+			origins := make([]string, len(credentials))
 			for i, credential := range credentials {
-				value, err := seedPgPassword(pc, b.Config, state, credential.key, credential.configKey)
+				value, origin, err := seedPgPassword(pc, b.Config, state, credential.key, credential.configKey)
 				if err != nil {
 					return err
 				}
-				values[i] = value
+				values[i], origins[i] = value, origin
 			}
 			for i, credential := range credentials {
 				*credential.field = values[i]
 			}
 			superuser := values[0]
 
-			// RECORDED BEFORE THE SERVER IS STARTED, and the order is the whole point.
-			// POSTGRES_PASSWORD applies at initdb only: once the data volume holds a cluster, the
-			// value in the container's env is ignored and the password inside the cluster is the
-			// only one that works. A run that started the server and then died before writing this
-			// file would leave a database nothing on this machine can open.
+			// THE SUPERUSER'S PASSWORD IS RECORDED BEFORE THE SERVER IS STARTED, and the order is the
+			// whole point. POSTGRES_PASSWORD applies at initdb only: once the data volume holds a
+			// cluster, the value in the container's env is ignored and the password inside the
+			// cluster is the only one that works. A run that started the server and then died before
+			// writing this file would leave a database nothing on this machine can open.
 			//
-			// The application passwords are written here for a second reason: their roles are
-			// created once and never altered, so a value that reached postgres and not this file
-			// would be lost with the run that generated it.
+			// One exception: a given password that differs from the recorded one waits until postgres
+			// has accepted it. The recorded one may be the only good copy, and the given one a typo.
+			//
+			// A role's password that this run made is the other way round: it is recorded once its
+			// role has it (qits-5130). Recorded now, it would read as "kept" on the next run, and a
+			// role that never got it would be left refusing it. A run that dies in between loses
+			// nothing: the next one makes a new password and sets that.
+			recordedSuperuser, superuserKept := state.Value(platform.PgSuperuserPasswordKey)
+			superuserWaits := superuserKept && recordedSuperuser != superuser
 			for i, credential := range credentials {
+				if (i == 0 && superuserWaits) || (i > 0 && origins[i] == seedPgGenerated) {
+					continue
+				}
 				state.Put(credential.key, values[i])
 			}
 			if err := state.Write(); err != nil {
 				return err
 			}
-			pc.Log("  recorded in " + state.File() + " before the server starts")
+			if superuserWaits {
+				pc.Log("  " + state.File() + " holds another superuser password, and keeps it until " +
+					"postgres accepts the given one")
+			} else {
+				pc.Log("  superuser password recorded in " + state.File() + " before the server starts")
+			}
 
 			// The `network` phase already created both networks and put this run on them; the
 			// calls stay so the phase says what it needs, and each is a no-op on an existing
@@ -242,10 +257,17 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 			// server, because the alias is what the successor answers to. It resolves on
 			// qits-private, which this run joined in `network`.
 			url := "jdbc:postgresql://" + pg + ":5432/postgres"
-			if err := platform.PgAwaitReady(ctx, url, "postgres", superuser, b.Config.HealthTimeout, pc); err != nil {
+			if err := s.awaitPostgres(ctx, pc, url, superuser, origins[0], state.File()); err != nil {
 				return err
 			}
 			pc.Log("  postgres answering on " + pg + ":5432")
+			if superuserWaits {
+				state.Put(platform.PgSuperuserPasswordKey, superuser)
+				if err := state.Write(); err != nil {
+					return err
+				}
+				pc.Log("  given superuser password accepted, and recorded in " + state.File())
+			}
 
 			// The Go git host's two databases are named by its own deployments.yml (qits-3155).
 			githostStorage, err := s.githostDeclaration()
@@ -262,25 +284,50 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 			// along. So the seed containers are started with what the rows say, exactly the way
 			// the deployer starts every successor. The deployer's own two roles stay on the
 			// recorded values: its role is CONVERGED on them below, and its boot registration
-			// rewrites their rows from the environment this phase hands it.
-			registry := platform.PgRecordedPasswords(ctx, "jdbc:postgresql://"+pg+":5432/qits_deployments",
-				"postgres", superuser)
+			// rewrites their rows from the environment this phase hands it. Only when this run had
+			// to make one of the two anew (qits-5130) does its row count: a deployer that runs
+			// already keeps the password it holds.
+			roles := make([]string, len(credentials))
+			// generated is which roles' passwords this run made.
+			generated := map[string]bool{}
 			for i, credential := range credentials {
-				if credential.registry == nil {
+				if credential.registry != nil {
+					roles[i] = credential.registry(githostStorage)
+				} else if i > 0 {
+					roles[i] = seedDeployerRoles[credential.key]
+				}
+				if i > 0 && origins[i] == seedPgGenerated {
+					generated[credential.key] = true
+				}
+			}
+			registry, unusable, err := s.registryPasswords(ctx, len(generated) > 0)
+			if err != nil {
+				return err
+			}
+			// unset is which of them no role has yet, because no row stands in their place.
+			unset := map[string]bool{}
+			for i, credential := range credentials {
+				if i == 0 {
 					continue
 				}
-				if recorded, ok := registry[credential.registry(githostStorage)]; ok {
+				if recorded, ok := registry[roles[i]]; ok && (credential.registry != nil || generated[credential.key]) {
 					values[i] = recorded
+					continue
 				}
+				if !generated[credential.key] {
+					continue
+				}
+				if credential.registry == nil && unusable[roles[i]] {
+					return errors.New("the deployer's registry has a row for its own role " + roles[i] +
+						", and the password in it is not 16-64 hex characters. A running deployer may use " +
+						"it, so it was not changed. Give the password as " + credential.configKey)
+				}
+				unset[credential.key] = true
 			}
 			if len(registry) > 0 {
 				for i, credential := range credentials {
-					if credential.registry != nil {
-						*credential.field = values[i]
-					}
-				}
-				for i, credential := range credentials {
-					if credential.registry != nil {
+					*credential.field = values[i]
+					if i > 0 && !unset[credential.key] {
 						state.Put(credential.key, values[i])
 					}
 				}
@@ -301,7 +348,7 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 
 			// Role, database and username are one name throughout, and every database is owned by
 			// its own role and closed to public. All on the one server.
-			admin, err := platform.PgConnect(ctx, url, "postgres", superuser)
+			admin, err := b.connectPostgres(ctx, url, "postgres", superuser)
 			if err != nil {
 				return err
 			}
@@ -310,10 +357,9 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 				name, key string
 				converge  bool
 			}{
-				// The deployer's own identity, and the ONE role whose password converges on every
-				// rerun: the deployer records the credential this CLI hands it, so a cluster that
-				// survived while this file did not is repaired rather than left refusing
-				// connections.
+				// The deployer's own identity, and the ONE role whose given or kept password
+				// converges on every rerun: the deployer records the credential this CLI hands it,
+				// so a role that drifted is repaired rather than left refusing connections.
 				{SeedDeploymentsDatabase, "PG_DEPLOYMENTS_PASSWORD", true},
 				// The deployer's OUTBOX, a second database with its own Flyway lineage. The Go
 				// deployer (qits-4273, qits-4281) declares
@@ -323,9 +369,11 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 				// converged, like every other role below: the deployer's registry owns the password
 				// from that first pipeline deployment on.
 				{SeedDeploymentsEventstreamDatabase, "PG_DEPLOYMENTS_EVENTSTREAM_PASSWORD", false},
-				// The core seed services. Created once and never altered again — from their first
+				// The core seed services. Created once and then left alone — from their first
 				// pipeline deployment the deployer's resource registry owns these passwords, and it
-				// rotates them when it has to. See platform.PgEnsureRoleIfMissing.
+				// rotates them when it has to. See platform.PgEnsureRoleIfMissing. The exception,
+				// here and for the outbox above, is a password this run had to make anew for a role
+				// the registry has no row for: seedConverges.
 				{SeedIdpDatabase, "PG_PLATFORM_IDP_PASSWORD", false},
 				// THE IDP'S OWN OUTBOX, since qits-1977: the idp joined the event bus and its
 				// deployments.yml declares `resources: postgresql:db,
@@ -347,7 +395,7 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 				// container is stopped by the same cutover, so nothing is left holding the old
 				// value. Every redeploy after that finds a row and touches nothing. This is exactly
 				// what the idp already goes through; the CLI only opens the door and never alters
-				// the role again.
+				// the role once that row is there.
 				{SeedEventsDatabase, "PG_EVENTS_PASSWORD", false},
 				// THE BYTE PLANE'S THREE SERVICES, FOUR DATABASES, on the same terms as everything
 				// above: every one of these containers boots before any deployer exists, and each
@@ -358,14 +406,14 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 				// eventstream library keeps its outbox in a lineage of its own and a push that
 				// publishes no event is a push no consumer ever learns about.
 				//
-				// CREATE-IF-MISSING, NEVER ALTER. That is the `false` arm every line below is on,
-				// and the registry's is the newest to need it said: from the first pipeline deploy
-				// of the registry on, its `resources:` line runs and the deployer's pd_resource row
-				// is the AUTHORITY on this password. A rerun of this CLI that ALTERed the role would
-				// rotate a credential the registry owns and lock out the running deployment.
+				// CREATE-IF-MISSING, NEVER ALTER A ROLE THE REGISTRY OWNS. That is the `false` arm
+				// every line below is on, and the registry's is the newest to need it said: from the
+				// first pipeline deploy of the registry on, its `resources:` line runs and the
+				// deployer's pd_resource row is the AUTHORITY on this password. A rerun of this CLI
+				// that ALTERed the role would rotate a credential the registry owns and lock out the running deployment.
 				// Nothing is repaired here either: a mismatch self-heals on the next registry
 				// deploy, where the deployer's reconcile arm rotates the role and records what it
-				// set. The CLI opens the door once and never touches it again.
+				// set. The CLI opens the door once and does not touch it after that.
 				//
 				// The Go registry's two since qits-3560: its metadata and its eventstream library's
 				// own lineage. Nothing of the Java registry's database is reused.
@@ -399,10 +447,22 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 				{SeedWorkspacesEventstreamDatabase, "PG_WORKSPACES_EVENTSTREAM_PASSWORD", false},
 			}
 			for _, p := range provisions {
-				if err := seedProvision(ctx, pc, admin, p.name, password(p.key), p.converge); err != nil {
+				if err := seedProvision(ctx, pc, admin, p.name, password(p.key),
+					seedConverges(p.converge, generated[p.key], registry[p.name] != "" || unusable[p.name])); err != nil {
 					return err
 				}
 			}
+			// Every role has its password now, so every one is recorded. Not the one of a role that was
+			// left alone because its row cannot be read: nobody logs in with that.
+			for i, credential := range credentials {
+				if !(unset[credential.key] && unusable[roles[i]]) {
+					state.Put(credential.key, values[i])
+				}
+			}
+			if err := state.Write(); err != nil {
+				return err
+			}
+			pc.Log("  passwords recorded in " + state.File() + ", now that the roles have them")
 			pc.Note(strconv.Itoa(len(SeedSeedDatabases)) + " databases ready on " + pg)
 			return nil
 		}}
@@ -426,7 +486,7 @@ func (s *seedPhases) startSeedPostgres(ctx context.Context, pc engine.PhaseConte
 	superuser string) (string, error) {
 	b := s.boot
 	env := b.Config.EnvName
-	volume := model.Application(server) + "-data"
+	volume := model.DataVolume(server)
 	b.Docker.EnsureVolume(ctx, volume, pc.Log)
 	alias := model.WireAlias(server, env)
 	// A container is asked by PdContainerOf rather than by prefix alone (qits-3210).
@@ -463,6 +523,69 @@ func (s *seedPhases) startSeedPostgres(ctx context.Context, pc engine.PhaseConte
 	return alias, nil
 }
 
+// awaitPostgres waits for the server, and says the ways out when it refuses the superuser's
+// password (qits-5130). That is a cluster from before this state file: a wrong given value, or a
+// file an earlier run wrote a new password into.
+func (s *seedPhases) awaitPostgres(ctx context.Context, pc engine.PhaseContext, url, superuser, origin,
+	stateFile string) error {
+	c := s.boot.Config
+	err := s.boot.awaitPostgres(ctx, url, "postgres", superuser, c.HealthTimeout, pc)
+	if !platform.PgPasswordRefused(err) {
+		return err
+	}
+	volume := model.DataVolume(model.PrivatePostgres)
+	return fmt.Errorf("postgres refused the superuser password of this run (%s): %w\n"+
+		"The volume %s holds databases that were made with another password. A password given as %s "+
+		"counts before the one in the state file. %s", origin, err, volume,
+		platform.PgSuperuserPasswordVariable, platform.LostStateWaysOut(stateFile, c.EnvName, volume))
+}
+
+// registryPasswords is what the deployer's registry says the roles log in with, and the roles whose
+// row holds a password this program may not use.
+//
+// strict is a run that made passwords anew, and would set one on every role the registry does not
+// name (qits-5130). A failed read is an error then: taken for "no row" it would lock a running
+// application out of its database. An ordinary rerun sets none, so it reads what it can.
+func (s *seedPhases) registryPasswords(ctx context.Context, strict bool) (usable map[string]string,
+	unusable map[string]bool, err error) {
+	b := s.boot
+	if !strict {
+		registry, err := b.connectPostgres(ctx, b.postgresURL(SeedDeploymentsDatabase), "postgres",
+			b.State.PgSuperuserPassword)
+		if err != nil {
+			return nil, nil, nil
+		}
+		defer registry.Close(context.WithoutCancel(ctx))
+		return platform.PgRecordedPasswords(ctx, registry), nil, nil
+	}
+	if err := b.askPostgres(ctx, SeedDeploymentsDatabase, func(registry platform.PgSession) (err error) {
+		usable, unusable, err = platform.PgRegisteredPasswords(ctx, registry)
+		return err
+	}); err != nil {
+		return nil, nil, fmt.Errorf("which roles the deployer's registry owns could not be read: %w. No "+
+			"role was changed", err)
+	}
+	return usable, unusable, nil
+}
+
+// seedDeployerRoles is the deployer's own two roles, by the key of their password. The deployer
+// records both in its registry when it starts, under these names (BootRegister).
+var seedDeployerRoles = map[string]string{
+	"PG_DEPLOYMENTS_PASSWORD":             SeedDeploymentsDatabase,
+	"PG_DEPLOYMENTS_EVENTSTREAM_PASSWORD": SeedDeploymentsEventstreamDatabase,
+}
+
+// seedConverges is whether a role that exists already is given this run's password. always is the
+// deployer's own main role. generated is a password this run had to make (qits-5130): nobody knows
+// the one the role has, so the new one is set, unless the registry has a row for the role. A row
+// means a deployed application logs in with it, and a new password would take its database away.
+func seedConverges(always, generated, inRegistry bool) bool {
+	if generated {
+		return !inRegistry
+	}
+	return always
+}
+
 // seedProvision is one role and its database, logged by name. Which arm the role gets is the
 // caller's call.
 func seedProvision(ctx context.Context, pc engine.PhaseContext, admin platform.PgSession, name, password string,
@@ -493,8 +616,10 @@ func seedProvision(ctx context.Context, pc engine.PhaseContext, admin platform.P
 // A given one has to be hex too. It is assembled into DDL, which cannot be parametrized, so the
 // charset is checked here — where the failure can name the key that was set — rather than three
 // statements later.
-func seedPgPassword(pc engine.PhaseContext, c config.BootstrapConfig, state *platform.BootstrapState, key, configKey string) (string, error) {
-	var value, origin string
+//
+// It answers the origin too: seedPgGenerated is a password no role that already exists can have.
+func seedPgPassword(pc engine.PhaseContext, c config.BootstrapConfig, state *platform.BootstrapState,
+	key, configKey string) (value, origin string, err error) {
 	if given, ok := c.Lookup(configKey); ok {
 		value, origin = given, "given ("+configKey+")"
 	} else if kept, ok := state.Value(key); ok {
@@ -502,15 +627,18 @@ func seedPgPassword(pc engine.PhaseContext, c config.BootstrapConfig, state *pla
 	} else {
 		generated, err := seedRandomSecret()
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
-		value, origin = generated, "generated"
+		value, origin = generated, seedPgGenerated
 	}
 	if !platform.PgIsPassword(value) {
-		return "", errors.New(key + " is not 16-64 hex characters. It is assembled into SQL that cannot be " +
+		return "", "", errors.New(key + " is not 16-64 hex characters. It is assembled into SQL that cannot be " +
 			"parametrized, so nothing else is accepted — change " + configKey + " or the recorded value in " +
 			platform.BootstrapStateFileName)
 	}
 	pc.Log(fmt.Sprintf("  %-24s %s", key, origin))
-	return value, nil
+	return value, origin, nil
 }
+
+// seedPgGenerated is the origin of a password made in this run.
+const seedPgGenerated = "generated"

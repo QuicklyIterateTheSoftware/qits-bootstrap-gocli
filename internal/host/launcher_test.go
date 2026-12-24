@@ -225,6 +225,7 @@ func TestAComponentLayoutsSubmodulePointersAreResolvedThreeLevelsDown(t *testing
 type fakeDocker struct {
 	reachable bool
 	images    map[string]bool
+	volumes   map[string]bool
 	names     []string
 	runs      [][]string
 	built     []string
@@ -238,6 +239,7 @@ func (f *fakeDocker) RootDir(context.Context) string       { return "" }
 func (f *fakeDocker) ImageExists(_ context.Context, ref string) bool {
 	return f.images[ref]
 }
+func (f *fakeDocker) VolumeExists(_ context.Context, name string) bool { return f.volumes[name] }
 func (f *fakeDocker) BuildOnHostDaemon(_ context.Context, tag, _, _ string, buildArgs []string,
 	_ func(string)) proc.ProcessResult {
 	f.built = append(f.built, tag)
