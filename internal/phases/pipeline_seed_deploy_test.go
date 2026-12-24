@@ -1,0 +1,449 @@
+//go:build port_pipeline || pipeline_s3
+
+package phases
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api/apitest"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
+)
+
+// --- step two: the seed images, put live by the deployer ------------------------------------
+//
+// Driven like the runner phases: git and docker over a scripted runner, the deployer and the idp
+// over a canned http. The deployment listing is a function, so a test can have it change the moment
+// the door is posted — which is what the deployer does.
+
+func pipelineTestEnvAnyLine(lines []string, test func(string) bool) bool {
+	for _, line := range lines {
+		if test(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// A COLD PLATFORM: THE SEED IMAGE GOES LIVE THROUGH THE MANUAL DOOR, AT ITS REAL VERSION. Main and
+// the tag are pushed quietly first — the deployer reads the spec at that tag, name-addressed — and
+// the application is RECORDED as seed-deployed before the door is posted, because from that moment
+// its release run's own SoftwareRelease deploys nothing.
+func TestPipelineAColdPlatformGetsTheSeedImageDeployedAtItsReleaseTagThroughTheManualDoor(t *testing.T) {
+	runner := pipelineTestEnvDeployDocker(nil)
+	var recordedAtTheDoor []string
+	var mu sync.Mutex
+	posted := false
+	http := apitest.New()
+	http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
+		if posted {
+			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
+				pipelineTestEnvRelease, "ACTIVE", "prod-qits-system-go.1"))
+		}
+		return pipelineTestEnvDeploymentsOf()
+	})
+	var temp string
+	http.AnswerWith(pipelineTestEnvDoor, func() api.Response {
+		mu.Lock()
+		defer mu.Unlock()
+		posted = true
+		recordedAtTheDoor = append(recordedAtTheDoor, pipelineTestEnvRecordedState(t, temp))
+		return api.Response{Status: 202}
+	})
+	b, dir := pipelineTestEnvDeployBoot(t, runner, http, nil)
+	temp = dir
+	pc := &recorder{}
+
+	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), pc); err != nil {
+		t.Fatal(err)
+	}
+
+	lines := runner.Lines()
+	if !pipelineTestEnvAnyLine(lines, func(l string) bool {
+		return strings.Contains(l, " push -o qits.token=") && strings.HasSuffix(l, "main:refs/heads/main")
+	}) {
+		t.Errorf("main not pushed: %v", lines)
+	}
+	if !pipelineTestEnvAnyLine(lines, func(l string) bool {
+		return strings.Contains(l, " push -o qits.token=") && strings.HasSuffix(l, "refs/tags/"+pipelineTestEnvRelease)
+	}) {
+		t.Errorf("tag not pushed: %v", lines)
+	}
+	if n := pipelineTestEnvCount(http, pipelineTestEnvDoor); n != 1 {
+		t.Errorf("door posted %d times", n)
+	}
+	want := `{"repoId":"` + pipelineTestEnvStorageID + `","projectId":"p-qits","repoName":"qits-system-goservice",` +
+		`"application":"qits-system-go","version":"` + pipelineTestEnvRelease + `"}`
+	if got := http.Bodies[pipelineTestEnvDoor]; got != want {
+		t.Errorf("door body %s", got)
+	}
+	// qits:system: the bootstrap's own client, on the platform audience.
+	if got := http.Headers[pipelineTestEnvDoor]["Authorization"]; got != "Bearer bootstrap-bearer" {
+		t.Errorf("authorization %q", got)
+	}
+	if len(recordedAtTheDoor) != 1 || !strings.Contains(recordedAtTheDoor[0],
+		"SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestEnvRelease) {
+		t.Errorf("recorded at the door: %v", recordedAtTheDoor)
+	}
+	if pipelineTestEnvWarned(pc) {
+		t.Errorf("warned: %v", pc.logs)
+	}
+	// Nothing is built: step two asks qits-ci for nothing at all.
+	for _, call := range http.Calls {
+		if strings.Contains(call, "-qits-ci:") {
+			t.Errorf("asked qits-ci: %s", call)
+		}
+	}
+}
+
+// An application already live at this version was not put there by a seed deploy — it runs a
+// release. Nothing is handed over, and nothing is recorded: the train must not redeploy it.
+func TestPipelineAnApplicationAlreadyLiveAtItsReleaseIsNeitherDeployedNorRecorded(t *testing.T) {
+	runner := pipelineTestEnvDeployDocker([]string{"prod-qits-system-go.1.abc|Up 3 hours (healthy)"})
+	http := apitest.New().Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf(
+		pipelineTestEnvRow("d-0", "qits-system-go", pipelineTestEnvRelease, "ACTIVE", "prod-qits-system-go.1.abc")).Body)
+	b, temp := pipelineTestEnvDeployBoot(t, runner, http, nil)
+
+	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
+		t.Error("handed over")
+	}
+	if strings.Contains(pipelineTestEnvRecordedState(t, temp), "SEED_DEPLOYED_") {
+		t.Error("recorded")
+	}
+}
+
+// The swarm driver's row names the service, and docker lists its task (qits-4839).
+func TestPipelineAServiceAlreadyLiveAtItsReleaseIsNotDeployedAgain(t *testing.T) {
+	for _, task := range []string{"prod-qits-system-go.1.abc|Up 3 hours (healthy)",
+		"prod-qits-system-go-other.1.abc|Up 3 hours (healthy)"} {
+		http := apitest.New().Answer(pipelineTestEnvDoor, 202, "")
+		http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
+			id := "d-0"
+			if pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
+				id = "d-1"
+			}
+			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow(id, "qits-system-go", pipelineTestEnvRelease,
+				"ACTIVE", "prod-qits-system-go"))
+		})
+		b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker([]string{task}), http, nil)
+
+		if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{}); err != nil {
+			t.Fatal(err)
+		}
+
+		// Another service's task whose name only starts the same is no proof.
+		if got := pipelineTestEnvCalled(http, pipelineTestEnvDoor); got != strings.Contains(task, "-other") {
+			t.Errorf("%s: handed over %v", task, got)
+		}
+	}
+}
+
+// A door that refuses stops the boot: nothing after step two can run on half a platform.
+func TestPipelineADoorThatRefusesStopsTheBoot(t *testing.T) {
+	http := apitest.New().Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf().Body).
+		Answer(pipelineTestEnvDoor, 403, "qits:system required")
+	b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
+
+	err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{})
+	if err == nil || !strings.Contains(err.Error(), "qits-system-go "+pipelineTestEnvRelease) ||
+		!strings.Contains(err.Error(), "403") {
+		t.Errorf("error %v", err)
+	}
+}
+
+// A SEED THAT DOES NOT GO LIVE STOPS THE BOOT THERE (qits-4849), with the deployer's reason and the
+// way on. It used to warn, and a later phase then stopped for a reason of its own.
+func TestPipelineASeedDeploymentThatDoesNotLandStopsTheBoot(t *testing.T) {
+	for _, status := range []string{"FAILED", "DEPLOYING"} {
+		http := apitest.New().Answer(pipelineTestEnvDoor, 202, "")
+		http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
+			if pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
+				return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
+					pipelineTestEnvRelease, status, "c.1"))
+			}
+			return pipelineTestEnvDeploymentsOf()
+		})
+		b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http,
+			map[string]string{"QITS_DEPLOY_TIMEOUT": "PT0.05S"})
+
+		err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{})
+		if err == nil {
+			t.Fatalf("%s: no error", status)
+		}
+		want := "QITS_DEPLOY_TIMEOUT"
+		if status == "FAILED" {
+			want = "DEPLOY FAILED"
+		}
+		if !strings.HasPrefix(err.Error(), "the seed deployment of qits-system-go "+pipelineTestEnvRelease) ||
+			!strings.Contains(err.Error(), want) ||
+			!strings.Contains(err.Error(), "Start the bootstrap again to resume") {
+			t.Errorf("%s: %v", status, err)
+		}
+	}
+}
+
+// A rerun after the train: a newer release is live, and the seed does not replace it.
+func TestPipelineASeedIsNotHandedOverWhenANewerReleaseIsLive(t *testing.T) {
+	http := apitest.New().Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf(
+		pipelineTestEnvRow("d-9", "qits-system-go", "2099.101.1", "ACTIVE", "prod-qits-system-go.1.abc")).Body)
+	b, temp := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
+
+	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
+		t.Error("handed over")
+	}
+	if strings.Contains(pipelineTestEnvRecordedState(t, temp), "SEED_DEPLOYED_") {
+		t.Error("recorded")
+	}
+}
+
+// --- the private names before qits-dns (qits-3261) ------------------------------------------
+
+// pipelineTestEnvSeedRecordBoot is seedRecordBoot: a boot whose daemon holds qits-idp with the
+// idp's VIP on qits-private.
+func pipelineTestEnvSeedRecordBoot(t *testing.T, http *apitest.Canned) *Boot {
+	env := pipelineTestEnvDomain()
+	env["QITS_DNS_HETZNER_TOKEN"] = pipelineTestEnvHetznerToken
+	b, _ := pipelineTestEnvRunnerBoot(t, proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		line := strings.Join(argv, " ")
+		switch {
+		case strings.HasPrefix(line, "docker network inspect --format {{.Id}} qits-private"):
+			return proctest.OK("ovl0123456789")
+		case strings.HasPrefix(line, "docker service ls -q --filter label="+
+			"qits.platform.deployments.app-name=qits-idp"):
+			return proctest.OK("svcidp01")
+		case strings.HasPrefix(line, "docker service inspect") && strings.HasSuffix(line, "svcidp01"):
+			return proctest.OK("ingressid 10.0.0.4/24", "ovl0123456789 "+pipelineTestEnvIdpVIP+"/20")
+		}
+		return proctest.Failed("unscripted: " + line)
+	}), http, env)
+	return b
+}
+
+// AFTER THE IDP'S SEED DEPLOY, idp.qits IS IN THE ZONE IN qits-dns'S OWN SHAPE: A with the VIP on
+// qits-private, qits-exposure=private, TTL 60. qits-dns's full pass wants exactly that and changes
+// nothing.
+func TestPipelineTheIdpsPrivateNameIsWrittenInQitsDnsShape(t *testing.T) {
+	http := apitest.New().
+		Answer(pipelineTestEnvZonePage("private"), 200, pipelineTestEnvRrsets()).
+		Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets(
+			pipelineTestEnvRrset("node", "A", "203.0.113.7"),
+			pipelineTestEnvRrset("registry.qits", "CNAME", "node.qits-dev.eu."))).
+		Answer("POST "+pipelineTestEnvZone, 201, "{}")
+	pc := &recorder{}
+
+	if err := newPipelinePhases(pipelineTestEnvSeedRecordBoot(t, http)).seedRecord(context.Background(), pc,
+		"idp", "qits-idp-goservice"); err != nil {
+		t.Fatal(err)
+	}
+
+	body := pipelineJSON(http.Bodies["POST "+pipelineTestEnvZone])
+	if api.Text(body, "name") != "idp.qits" || api.Text(body, "type") != "A" ||
+		body.Path("ttl").AsInt(0) != 60 ||
+		api.Text(body.Path("labels"), "qits-exposure") != "private" ||
+		api.Text(body.Path("records").At(0), "value") != pipelineTestEnvIdpVIP {
+		t.Errorf("body %s", http.Bodies["POST "+pipelineTestEnvZone])
+	}
+	if got := http.Headers["POST "+pipelineTestEnvZone]["Authorization"]; got != "Bearer "+pipelineTestEnvHetznerToken {
+		t.Errorf("authorization %q", got)
+	}
+	if pipelineTestEnvAnyLine(pc.logs, func(l string) bool { return strings.Contains(l, pipelineTestEnvHetznerToken) }) {
+		t.Error("the token was printed")
+	}
+}
+
+func pipelineTestEnvCallsAre(t *testing.T, http *apitest.Canned, want ...string) {
+	t.Helper()
+	if strings.Join(http.Calls, "\n") != strings.Join(want, "\n") {
+		t.Errorf("calls\n%s\nwant\n%s", strings.Join(http.Calls, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// The record already right: nothing is written, as qits-dns would write nothing.
+func TestPipelineARightRecordIsNotWritten(t *testing.T) {
+	http := apitest.New().
+		Answer(pipelineTestEnvZonePage("private"), 200, pipelineTestEnvRrsets(
+			pipelineTestEnvOwned("idp.qits", "A", pipelineTestEnvIdpVIP, "private", 60))).
+		Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets())
+
+	if err := newPipelinePhases(pipelineTestEnvSeedRecordBoot(t, http)).seedRecord(context.Background(),
+		&recorder{}, "idp", "qits-idp-goservice"); err != nil {
+		t.Fatal(err)
+	}
+
+	pipelineTestEnvCallsAre(t, http, pipelineTestEnvZonePage("private"), pipelineTestEnvZonePage("public"))
+}
+
+// A rebootstrap's record with the old VIP is set in place, as qits-dns sets it.
+func TestPipelineAStaleVipIsSetInPlace(t *testing.T) {
+	set := "POST " + pipelineTestEnvZone + "/idp.qits/A/actions/set_records"
+	http := apitest.New().
+		Answer(pipelineTestEnvZonePage("private"), 200, pipelineTestEnvRrsets(
+			pipelineTestEnvOwned("idp.qits", "A", "10.231.1.1", "private", 60))).
+		Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets()).
+		Answer(set, 201, "{}")
+
+	if err := newPipelinePhases(pipelineTestEnvSeedRecordBoot(t, http)).seedRecord(context.Background(),
+		&recorder{}, "idp", "qits-idp-goservice"); err != nil {
+		t.Fatal(err)
+	}
+
+	pipelineTestEnvCallsAre(t, http, pipelineTestEnvZonePage("private"), pipelineTestEnvZonePage("public"), set)
+	if got := api.Text(pipelineJSON(http.Bodies[set]).Path("records").At(0), "value"); got != pipelineTestEnvIdpVIP {
+		t.Errorf("set %q", got)
+	}
+}
+
+// An owned CNAME at the name is deleted and the A created back to back, as qits-dns does.
+func TestPipelineAnOwnedCnameIsSwitchedToTheAddress(t *testing.T) {
+	del := "DELETE " + pipelineTestEnvZone + "/idp.qits/CNAME"
+	http := apitest.New().
+		Answer(pipelineTestEnvZonePage("private"), 200, pipelineTestEnvRrsets()).
+		Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets(
+			pipelineTestEnvOwned("idp.qits", "CNAME", "node.qits-dev.eu.", "public", 60))).
+		Answer(del, 204, "").
+		Answer("POST "+pipelineTestEnvZone, 201, "{}")
+
+	if err := newPipelinePhases(pipelineTestEnvSeedRecordBoot(t, http)).seedRecord(context.Background(),
+		&recorder{}, "idp", "qits-idp-goservice"); err != nil {
+		t.Fatal(err)
+	}
+
+	pipelineTestEnvCallsAre(t, http, pipelineTestEnvZonePage("private"), pipelineTestEnvZonePage("public"),
+		del, "POST "+pipelineTestEnvZone)
+}
+
+// An unlabelled record at the name is a person's: a warning, and nothing changed.
+func TestPipelineAnUnlabelledRecordIsLeftAlone(t *testing.T) {
+	http := apitest.New().
+		Answer(pipelineTestEnvZonePage("private"), 200, pipelineTestEnvRrsets()).
+		Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets()).
+		Answer("POST "+pipelineTestEnvZone, 409, `{"error":{"code":"uniqueness_error"}}`)
+	pc := &recorder{}
+
+	if err := newPipelinePhases(pipelineTestEnvSeedRecordBoot(t, http)).seedRecord(context.Background(), pc,
+		"idp", "qits-idp-goservice"); err != nil {
+		t.Fatal(err)
+	}
+
+	if !pipelineTestEnvLogged(pc, "!! ", "unlabelled record at idp.qits") {
+		t.Errorf("logs %v", pc.logs)
+	}
+}
+
+// THE NEXT DEPLOYMENT WAITS FOR THE NEW ADDRESS (qits-4838): until the zone's servers answer it,
+// and then for as long as a resolver may keep the old one.
+func TestPipelineAMovedNameIsWaitedForUntilTheOldAddressIsGone(t *testing.T) {
+	http := apitest.New().
+		Answer(pipelineTestEnvZonePage("private"), 200, pipelineTestEnvRrsets(
+			pipelineTestEnvOwned("idp.qits", "A", "10.231.1.1", "private", 60))).
+		Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets()).
+		Answer("POST "+pipelineTestEnvZone+"/idp.qits/A/actions/set_records", 201, "{}")
+	b := pipelineTestEnvSeedRecordBoot(t, http)
+	// The Java test waited on the config's default poll; a short one keeps this test fast.
+	b.Config.PollInterval = 20 * time.Millisecond
+	asked := 0
+	var served time.Time
+	b.zoneServers = pipelineTestEnvZoneFunc(func(_, name string) map[string][]string {
+		if name != "idp.qits.qits-dev.eu" {
+			t.Errorf("asked %s", name)
+		}
+		asked++
+		if asked < 3 {
+			return map[string][]string{"ns1.": {pipelineTestEnvIdpVIP}, "ns2.": {"10.231.1.1"}}
+		}
+		served = time.Now()
+		return map[string][]string{"ns1.": {pipelineTestEnvIdpVIP}, "ns2.": {pipelineTestEnvIdpVIP}}
+	})
+	b.recordTTL = 200 * time.Millisecond
+	pc := &recorder{}
+
+	if err := newPipelinePhases(b).seedRecord(context.Background(), pc, "idp", "qits-idp-goservice"); err != nil {
+		t.Fatal(err)
+	}
+
+	if asked != 3 {
+		t.Errorf("asked %d times", asked)
+	}
+	if since := time.Since(served); since < 200*time.Millisecond {
+		t.Errorf("passed %s after it was served", since)
+	}
+	if pipelineTestEnvWarned(pc) {
+		t.Errorf("warned: %v", pc.logs)
+	}
+}
+
+// EVERY NAME IS THERE BEFORE THE FIRST DEPLOYMENT ASKS (qits-4838), with the address of the seed
+// service that answers now. qits-release has no seed service, so it is left out.
+func TestPipelineTheNamesAreWrittenForTheSeedServicesBeforeTheFirstDeployment(t *testing.T) {
+	http := apitest.New().
+		Answer(pipelineTestEnvZonePage("private"), 200, pipelineTestEnvRrsets()).
+		Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets()).
+		Answer("POST "+pipelineTestEnvZone, 201, "{}")
+	env := pipelineTestEnvDomain()
+	env["QITS_DNS_HETZNER_TOKEN"] = pipelineTestEnvHetznerToken
+	env["QITS_POLL_INTERVAL"] = "PT0.001S"
+	b, _ := pipelineTestEnvRunnerBoot(t, proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		line := strings.Join(argv, " ")
+		switch {
+		case strings.HasPrefix(line, "docker network inspect --format {{.Id}} qits-private"):
+			return proctest.OK("ovl0123456789")
+		case strings.HasPrefix(line, "docker service inspect"):
+			if strings.HasSuffix(line, "qits-release") {
+				return proctest.Failed("no such service")
+			}
+			return proctest.OK("ovl0123456789 " + pipelineTestEnvIdpVIP + "/20")
+		}
+		// No service carries the deployer's label yet.
+		return proctest.OK()
+	}), http, env)
+	var asked []string
+	b.zoneServers = pipelineTestEnvZoneFunc(func(_, name string) map[string][]string {
+		asked = append(asked, name)
+		return map[string][]string{"ns1.": {pipelineTestEnvIdpVIP}}
+	})
+	pc := &recorder{}
+
+	if err := newPipelinePhases(b).seedNames().Action(context.Background(), pc); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"idp.qits.qits-dev.eu", "certificates.qits.qits-dev.eu",
+		"projects.qits.qits-dev.eu", "workspaces.qits.qits-dev.eu",
+		"events.qits.qits-dev.eu", "githost.qits.qits-dev.eu", "system.qits.qits-dev.eu"}
+	if strings.Join(asked, ",") != strings.Join(want, ",") {
+		t.Errorf("asked %v", asked)
+	}
+	if n := pipelineTestEnvCount(http, "POST "+pipelineTestEnvZone); n != 7 {
+		t.Errorf("%d writes", n)
+	}
+	if !pipelineTestEnvLogged(pc, "", "release.qits waits for its deployment") {
+		t.Errorf("logs %v", pc.logs)
+	}
+}
+
+// An application deployed after qits-dns writes nothing: qits-dns writes its name.
+func TestPipelineAnApplicationAfterQitsDnsWritesNothing(t *testing.T) {
+	http := apitest.New()
+
+	if err := newPipelinePhases(pipelineTestEnvSeedRecordBoot(t, http)).seedRecord(context.Background(),
+		&recorder{}, "mirror", "qits-mirror"); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(http.Calls) != 0 {
+		t.Errorf("calls %v", http.Calls)
+	}
+}
