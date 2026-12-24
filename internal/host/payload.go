@@ -40,7 +40,7 @@ const Dockerfile = "docker/Dockerfile.bootstrap"
 // The Go payload's inputs: the module files and the two source trees. The builder is a pinned
 // golang image, so no host toolchain is part of this recovery path. Unlike the Java CLI's
 // src/main, internal/ holds the tests beside the code, so a test-only edit is a new image.
-var Content = []string{Dockerfile, "go.mod", "go.sum", "cmd", "internal"}
+var Content = []string{Dockerfile, "docker/cold-build.sh", "go.mod", "go.sum", "cmd", "internal"}
 
 // PayloadReference is the image reference to build and to run: qits-bootstrap:<content digest>.
 // Java: PayloadImage.reference.
