@@ -8,6 +8,17 @@ the same order, with the same texts, argv and file formats. Only the language ch
 operational knowledge — what each phase does and why, the incidents behind the ordering, how to
 debug a bootstrap that stops — is in [CLAUDE.md](CLAUDE.md).
 
+## No real bootstrap has run with it
+
+**This CLI has never brought a platform up.** It replaced the Java CLI without a trial run: the
+owner ruled on 2026-12-24 (qits-5099) that there is no trial server, and that tests and reading must
+do. What stands behind it instead: the Go plan lists the Java plan's phases in the same order (the
+goldens were made by the Java classes), every REST call is a contract case against the providers'
+recordings, the stack file is the Java one byte for byte, and two line-by-line reviews and a
+phase-by-phase walk-through of unwrap, bootstrap and a cold start are on qits-4295. What only a
+real run proves (images that build, services that accept each other's tokens, DNS, Let's Encrypt)
+has not been proved. Expect the first real bootstrap to stop somewhere, and fix it here.
+
 ## Running it
 
 On any machine with Docker and git, and with nothing of the platform:
