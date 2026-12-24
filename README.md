@@ -3,21 +3,24 @@
 Brings the qits platform up on your workstation's docker daemon, **through the platform's own
 pipeline**, and tells you what it is doing while it does it, and takes it off the machine again.
 
-It is the Go port of [qits-bootstrap-cli](../qits-bootstrap-cli) (qits-4295): the same phases, in
-the same order, with the same texts, argv and file formats. Only the language changed. The
-operational knowledge — what each phase does and why, the incidents behind the ordering, how to
-debug a bootstrap that stops — is in [CLAUDE.md](CLAUDE.md).
+It is the Go port of qits-bootstrap-cli (qits-4295), the Java CLI it replaced: the same phases, in
+the same order, with the same texts, argv and file formats. Only the language changed. The Java CLI
+is retired and archived, and this is the only implementation. The operational knowledge — what each
+phase does and why, the incidents behind the ordering, how to debug a bootstrap that stops — is in
+[CLAUDE.md](CLAUDE.md).
 
 ## No real bootstrap has run with it
 
 **This CLI has never brought a platform up.** It replaced the Java CLI without a trial run: the
 owner ruled on 2026-12-24 (qits-5099) that there is no trial server, and that tests and reading must
 do. What stands behind it instead: the Go plan lists the Java plan's phases in the same order (the
-goldens were made by the Java classes), every REST call is a contract case against the providers'
+goldens were made by the Java classes, less the two pushes of the repositories retired with it),
+every REST call is a contract case against the providers'
 recordings, the stack file is the Java one byte for byte, and two line-by-line reviews and a
 phase-by-phase walk-through of unwrap, bootstrap and a cold start are on qits-4295. What only a
 real run proves (images that build, services that accept each other's tokens, DNS, Let's Encrypt)
 has not been proved. Expect the first real bootstrap to stop somewhere, and fix it here.
+[KNOWN-GAPS.md](KNOWN-GAPS.md) lists what the reviews and the walk-through found and left open.
 
 ## Running it
 
@@ -46,13 +49,125 @@ registry is private, or gone when the platform is. So `docker/cold-build.sh` clo
 GitHub at the release tag go.mod pins (Go `v0.20261224.40016` is the tag `2026.1224.40016`), builds a
 temporary copy of this module with a `replace` onto that clone, and takes every third-party module
 from `proxy.golang.org`. No other platform module is needed: the golden masters go.mod requires are
-test-only. The output is `target/qits-bootstrap`, static (`CGO_ENABLED=0`).
+test-only, and the build never fetches them. The output is `target/qits-bootstrap`, static
+(`CGO_ENABLED=0`). With `QITS_ORG_URL` set to another org, in the environment or in `.env`, both
+`bootstrap.sh` and the launcher's payload build pass it as a build argument, and the library is
+cloned from that org instead.
 
 With the platform's Go registry at hand (a workspace, an agent container), the plain toolchain works
 too:
 
     go build -o target/qits-bootstrap ./cmd/qits-bootstrap
     ./target/qits-bootstrap unwrap --dry-run
+
+## Two coordinates, one seam
+
+A repository on this platform has **two** identifiers and only one of them is public.
+
+- The **storage id** is qits-githost's key, and it is a minted **UUID** — opaque, with nothing in it
+  that anyone above the seam says. `/git/<storage id>` is the address of the store, and the deployed
+  git host serves that scheme to qits-projects' own service client and to nobody else —
+  `qits.githost.storage-client` names the client and the guard demands its self-role
+  (`clients/<id>`, which qits-idp stamps into that client's bearers and no other's). A caller
+  holding a storage url is a defect, not a shortcut.
+- The **public identity** is `(projectId, repoName)`. `/git/<projectId>/<repo>.git` is the one clone
+  and push url there is — for CI, the daemons, a deploy push and a person alike — and the git
+  host's own repository registry is its only authority (epic qits-3368; it used to be qits-projects'
+  alias table, copied to the git host). A clone url serves once the repository is adopted into that
+  registry. The first segment may be the project's **slug**, which is the public spelling the
+  closing report prints (`/git/qits/qits-release-service.git`); the bootstrap uses the slug too.
+
+**This program creates the bares, so it mints the ids — and it registers each pair before it pushes
+to it.** The git host's registry answers from the seed on, and qits-projects is a seed service, so
+the `qits` project exists minutes before the first push rather than fourteen deploy phases later.
+Three consequences, and each is a phase boundary:
+
+1. **`qits-project` comes before the first bare.** It finds the `qits` project in qits-projects, or
+   creates it there when there is none (qits-3398: the Go service has no startup self-seed).
+2. **`git-repos` does three acts per repository and does them in one order.** Mint the UUID, `PUT
+   /git/<uuid>`, then register the pair through
+   `POST /githost/api/projects/{projectSlug}/repositories/adopt` with `{repositoryId, name}` — which
+   is idempotent on the storage id, so a rerun costs one request per repository. It sends no backup
+   url: the git host refuses an absolute one while it holds no wrapper row with a backup url
+   (`400 backup-url-refused`), which is a fresh seed, and its wrapper reconcile derives the target
+   from `../<name>.git` later. Before creating, a name is resolved by the project's slug at
+   `GET /githost/api/projects/{projectSlug}/repositories/{name}`; one that resolves is not created
+   again. Only a 404 `no-such-repository` means it is not there; any other answer stops the phase.
+   The pairing is written to `.qits-bootstrap.env` *before* the bare is made and read back by
+   `recorded-state`: a UUID has nothing to re-derive it from, so a run that lost it would address
+   bares it never created.
+3. **Every push of the run is name-addressed.** The lifecycle PUT is the only thing this program
+   ever addresses by id. Name-addressed pushes are what put `projectId` and `repoName` on the push's
+   event, which is what gives every later build its project and a sibling submodule url that
+   resolves.
+
+**The guard is staged, and the staging is the placement of one key.** The seed git host does not
+carry `qits.githost.storage-client` at all — it cannot, because this program creates every
+repository on it over the storage scheme, and the credential those PUTs present is the BOOTSTRAP's
+while the guard demands one other client's self-role. Seeding qits-projects did not change that and
+could not. The key is the deployed git host's own default, so the platform this run leaves behind
+is guarded and the run itself is not locked out of its own first phase. A rerun meets the guard at
+`git-repos` and asks the git host what each name resolves to before it asks the store for anything.
+
+**The seed qits-projects is the Go service** (qits-3398). It has no startup self-seed and no
+wrapper reconcile, so the switches that held the Java service's back for the seed window
+(`QITS_STARTUP_SEED_ENABLED`, `QITS_STARTUP_SEED_RECONCILE_REPOSITORIES`) are gone with it. It owns
+the desks and the dispatch, and its events carry no name prefix: the seed stack and the deployment
+settings both say so (`QITS_PROJECTS_DESKS_OWNED`, `QITS_PROJECTS_DISPATCH_OWNED`,
+`QITS_EVENTSTREAM_NAME_PREFIX`).
+
+## How it differs from the shell port
+
+`qits-local-up.sh` was a POSIX shell script run as a throwaway `docker:cli` container with the
+docker socket and the wrapper mounted. It is in the wrapper repository's git history. The Java CLI
+replaced it, and this Go CLI replaced the Java one with the same list of differences.
+
+Same phases, same order, same idempotence, and the same network position: this CLI is a container
+on `qits-net` too, so it reaches the platform at the same wire aliases the script did. One
+deliberate difference is left, and it is the one the socket coming back did not undo:
+
+- **No `/out` mount and no worktree gitdir contortions.** The wrapper's checkouts are read where
+  they are, and the stack file and `.qits-bootstrap.env` are written back beside them. That holds
+  because nearly every path this program puts on a docker command line is read by the CLIENT —
+  `docker cp` reads the source here, and `docker stack deploy -c` is parsed here. The image builds
+  are the one exception, and they pay for it: they go through a buildctl CONTAINER, whose `-v`
+  paths the host daemon resolves, so their scratch directories sit under `QITS_SRC` — a path the
+  launcher mounts at its own name.
+
+The two addressing differences the Java CLI listed here — ci and the deployer dialled at the edge,
+and an idp reached only through a throwaway container — are gone: the edges are retired
+(qits-3261) and every service serves its own name.
+
+Five additions:
+
+- **The container is the program's own doing.** The script was started as a `docker:cli` container
+  by the shim around it; this binary is started on the host and puts itself inside an image it
+  builds. Nothing outside has to know the mounts, the socket group or the marker, so there is one
+  place where the run's shape is decided and it is under test.
+- A platform service is only counted live when its container is not `unhealthy`. The shell port's
+  docker-based check once counted a `running/unhealthy` idp as live, and the rollback that followed
+  looked like a success.
+- **A source that cannot be trusted stops the boot.** The script, and the Java CLI until
+  2026-08-08, answered a wrapper path that was not a checkout by cloning from GitHub instead, and a
+  refresh that would not fast-forward by building what was already on disk. Both produced a
+  working-looking run of the wrong commit. Now: an ABSENT directory still falls back to the org URL
+  — not every repository in the model has to be a submodule of this wrapper — and so does an EMPTY
+  one, which is what git leaves at a gitlink whose submodule was never checked out. A directory that
+  holds something and is not a checkout, or a refresh that fails, ends the run and names the fix.
+- **The platform host joins its own private network** (qits-2830). The script never had to: the
+  byte plane was public then. Since the registry moved behind the private network, every host pull
+  after the registry's seed deploy needs a `qits0` node tunnel, and a target this program declares
+  never runs the install line that would join it. So qits-network-access and qits-gateway are
+  seed-deployed, and `host-join` — right after `target-localhost` — does what that install line's
+  `join_network` does on every other node, through a temporary forward.
+  `seed-deploy-artifacts-goservice` follows, and `registry-tunnel` waits until the registry answers
+  through the tunnel.
+- **A machine with nothing on it is enough.** The script had to be run from a wrapper checkout, and
+  so did the Java CLI at first: no checkout was "no wrapper directory at …" and a stopped boot. A
+  cold machine cannot have one — the git host that would serve it is what the bootstrap creates —
+  so the `wrapper` phase clones qits-qits from the org into the working directory and the run
+  carries on with it. Without its submodules, on purpose: `sources` clones each repository from the
+  org anyway. A cold start ends with a platform and with a checkout to rerun from.
 
 ## How it is tested
 

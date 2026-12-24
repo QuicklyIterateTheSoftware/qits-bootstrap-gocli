@@ -14,14 +14,19 @@ compose, `docker.HostRunBuilder` over a `docker.HostRunSpec` for a run) and ever
 included, runs through its `docker.Stream` — the same library the platform's own Go docker callers
 use, so a docker behaviour fix lands once.
 
-## During the overlap: the Java CLI is still the one in use
+## The only implementation, and not yet run for real
 
-Until this CLI has passed a real bootstrap (qits-4295 step 8), **qits-bootstrap-cli is the bootstrap
-people run**, and this one is its port. Until then a bootstrap change is made in BOTH repositories:
-a change that lands only here is not in the bootstrap anybody runs, and one that lands only in the
-Java CLI is lost the day this one takes over. The rules below describe the bootstrap, not one of
-its two implementations. Where this file says "the only implementation", read it as the state after
-step 8.
+**The Java CLI is retired.** qits-bootstrap-cli is archived, and so are the two Java libraries
+only it linked, qits-bootstrap-javalib and qits-containers-javalib. This repository is the
+bootstrap: a bootstrap change is made here and nowhere else. The bootstrap skips all three
+repositories whether a wrapper still declares them or not (`model.RetiredRepos`), and reads this
+one only for its pacts, as it read the Java CLI (`model.ReadOnlyRepos`).
+
+**No real bootstrap has run with this CLI.** It replaced the Java one without a trial: the owner
+ruled on 2026-12-24 (qits-5099) that there is no trial server, and that tests and reading must do.
+So the first real run is expected to stop somewhere. When it does, fix it here, add a test for it,
+and take its entry out of [KNOWN-GAPS.md](KNOWN-GAPS.md), which lists what the reviews and the
+phase-by-phase walk-through of qits-4295 found and left open.
 
 ## What the Go port changed
 
@@ -80,10 +85,10 @@ through the platform's mirror.
 
 ## Read this first
 
-**This CLI is the bootstrap. There is no second implementation to fall back to.** (During the
-overlap the Java CLI is still the one in use — see above.) The bootstrap has
-bootstrapped the real platform, from nothing and over a running one, and `bootstrap.sh`
-is the way in on a machine that has only Docker and git. The 1298-line shell port it replaced is in
+**This CLI is the bootstrap. There is no second implementation to fall back to.** The Java CLI it
+was ported from bootstrapped the real platform, from nothing and over a running one; this one has
+not run for real yet (see above). `bootstrap.sh` is the way in on a machine that has only Docker
+and git. The 1298-line shell port it replaced is in
 the wrapper repository's (qits-qits) git history (`git log -- qits-local-up.sh`).
 
 That changes what care means here:
@@ -98,8 +103,7 @@ That changes what care means here:
   bootstrap, not with reasoning about what the script used to do.
 
 The README's "How it differs from the shell port" lists the deviations that running on the host
-forced. Add to that list rather than deviating quietly. (Go: not found — check: this repository's
-README has no such section; the list is in qits-bootstrap-cli's README.)
+forced. Add to that list rather than deviating quietly.
 
 ## Layout
 
@@ -229,15 +233,13 @@ it.
   `insecure-registries` (preflight asks the daemon and WARNS), and the host needs
   `ip6tables … --dport <edge port> -j REJECT --reject-with tcp-reset` on `lo`, because a
   `*.localhost` name resolves to `::1` first and the ingress mesh is IPv4-only — the listener
-  accepts and never answers, so clients hang instead of failing over. **The launcher installs the
-  second one itself**: it probes `[::1]:<edge port>`, runs `ip6tables` when the connect succeeds,
-  and re-probes to prove the rule took. On EVERY run, because the rule does not survive a reboot
-  and a past run's is no evidence — one that was gone let a release run's SBOM upload hang forty
-  minutes on 2026-09-02. Installing needs root, so a plain user gets the old warning instead; the
-  closing report prints both steps. (Go: not found — check: in Go the rule is installed by the
-  `ipv6-loopback` phase, `(*seedPhases).ipv6Loopback` in `internal/phases/seed_host.go`, through the
-  privileged helper, and a helper that cannot run stops the boot; `host.ReportIPv6Loopback`
-  (`internal/host/launcher.go`) says the launcher no longer owns it.)
+  accepts and never answers, so clients hang instead of failing over. **The bootstrap installs the
+  second one itself**, in the `ipv6-loopback` phase (`(*seedPhases).ipv6Loopback` in
+  `internal/phases/seed_host.go`), through the privileged helper: it checks for the rule, writes it
+  when it is missing, and a helper that cannot run stops the boot. On EVERY run, because the rule
+  does not survive a reboot and a past run's is no evidence — one that was gone let a release run's
+  SBOM upload hang forty minutes on 2026-09-02. The launcher no longer owns it, and
+  `host.ReportIPv6Loopback` (`internal/host/launcher.go`) says so.
 - **Memory pressure must cost a workload and never the host, and the bootstrap owns that setting
   too.** The `host-oom` phase (`(*seedPhases).hostOom` in `internal/phases/seed_host.go`, its script in `host_oomd.go`) installs `systemd-oomd`, writes `ManagedOOMMemoryPressure=kill` at 50%
   on `system.slice` and `ManagedOOMSwap=kill` on the root slice, puts `ManagedOOMPreference=omit` on
@@ -504,9 +506,7 @@ it.
   qits-deployments enters a deployment request and pulls that image into the one designated
   platform environment. So this program seeds NO `environment/*` ref, derives none, and
   spells none in a generated file — the deployer's environments have no branch column to hold one.
-  What a bring-up does instead is open one ordinary release request per repository. `environment-branch-retirement.md`
-  is the hand procedure for a platform that still carries the old refs. (Go: not found — check:
-  the file is in qits-bootstrap-cli and was not copied here.)
+  What a bring-up does instead is open one ordinary release request per repository.
 - **One binary, two halves, ONE configuration contract.** Outside a container the binary launches
   itself inside one; inside it, it runs the phases. The host half reads the same `config.BootstrapConfig`
   and re-interprets no `QITS_*` value: the container's working directory is the launcher's, so
@@ -545,24 +545,17 @@ it.
   closes the storage scheme behind it; and the guard is therefore the deployed git host's own
   default and never on the seed stack — seeding qits-projects did not change that and could not, because
   the credential the PUTs present is the BOOTSTRAP's and the guard demands one other client's
-  self-role. `README.md`'s "Two coordinates, one seam" is the
-  long form, including the two switches the seed qits-projects is started with. (Go: not found — check:
-  this repository's README has no such section; it is in qits-bootstrap-cli's README.)
-- **The seed qits-projects starts with its self-seed HELD and its wrapper reconcile OFF, and both
-  are load-bearing.** `QITS_STARTUP_SEED_ENABLED=false` on the stack, turned on by the
-  `qits-project` phase (`internal/phases/pipeline_project.go`): creating the `qits` project also creates the wrapper's origin on the git
-  host, which needs a bearer the idp mints — and a self-seed that fired while the idp was still
-  coming up would fail, roll its own transaction back (project row included) and not try again
-  until the container restarted. `QITS_STARTUP_SEED_RECONCILE_REPOSITORIES=false` stays off for the
-  whole seed window: under the UUID ruling no storage id is a name, so a wrapper reconcile against a
-  platform whose repositories do not exist yet matches no entry and takes its remaining arm, which
-  is to mirror every repository in from the org — minutes before this program has created a single
-  bare, and from the forge rather than from the checkouts the run was told to build. The DEPLOYED
-  container spells neither key, so its reconcile is the platform's first and every entry matches a
-  row by alias. **That second key is a qits-projects config this repository depends on**; without it
-  honoured there, a seed boot mirrors the estate in from GitHub. (Go: not found — check: neither key
-  is spelled in the Go stack template, and `internal/platform/compose_template_test.go` asserts the
-  projects block carries no `QITS_STARTUP_SEED`; the Java main code spells neither either.)
+  self-role. `README.md`'s "Two coordinates, one seam" is the long form.
+- **The seed qits-projects is the Go service, and it holds back nothing.** The Java service had a
+  startup self-seed and a wrapper reconcile, and the seed stack started it with both held
+  (`QITS_STARTUP_SEED_ENABLED=false`, `QITS_STARTUP_SEED_RECONCILE_REPOSITORIES=false`): a self-seed
+  that fired while the idp was still coming up rolled its own project row back, and a reconcile in
+  the seed window mirrored every repository in from the org minutes before this program had created
+  a single bare. The Go service (qits-3398) has neither, so the stack spells neither key, and
+  `internal/platform/compose_template_test.go` asserts the projects block carries no
+  `QITS_STARTUP_SEED`. The `qits-project` phase (`internal/phases/pipeline_project.go`) finds the
+  `qits` project or creates it. If a later qits-projects grows a startup seed or a reconcile again,
+  it has to be held for the seed window the same way.
 - **Phases are rerun-safe**, the same way the script's were: 409s tolerated, existing networks
   adopted, an already-attached container accepted, up-to-date pushes no-ops, publishes probed
   before they are made. Ask what runs now, never what this process did: from the registry's seed
@@ -694,20 +687,20 @@ it.
   to qits-network-access: the helper is fetched by a host-side container, so there is no pact row.
   There is no `registry-mirrors` advice either — dockerd sends no credential to a mirror, so the
   entry gave no cache; preflight only says so when a daemon still names `mirror.qits.<domain>`.
-- **THE ADDRESS AND THE IDENTITY ARE TWO THINGS NOW, and confusing them is a silent 401.**
-  `PlatformModel.dialAlias` is what a peer DIALS and it carries the environment for every
-  application, both planes: `<env>-qits-platform-idp`. `model.WireAlias` is the seed stack's
-  SERVICE KEY and the idp CLIENT ID, and it still goes bare on the platform plane. (Go: not found — check:
-  Go has no dialAlias; `internal/model/model_test.go`
-  (`TestEveryApplicationIsReachedAndIdentifiedByTheSameQualifiedName`) says the plane is deleted,
-  dialAlias is gone and `model.WireAlias` answers both questions, qualified for every application.)
-  Every URL in a
-  generated file, in `config.BootstrapConfig` and in a health wait takes the first; the `QITS_RESOURCE_IDP_CLIENT_ID`
-  lines, the stack's service keys and `(*seedPhases).idpClients` (`internal/phases/seed_idp.go`) take the second. Qualifying a client id
-  does not rename a client — it mints a second one beside the live `pd_resource` row and leaves every
-  deployed peer holding a credential for the first. The templates (`internal/platform/compose_template_text.go`) carry `${DIAL_<APP>}` and
-  `${ALIAS_<APP>}` for the two, and `${SEED_NETWORKS_<APP>}` is what makes a seed platform service
-  answer to both names before any deployer exists to grant the second.
+- **THE ADDRESS AND THE IDENTITY ARE ONE NAME NOW, and a copy of it is a silent 401.** They were
+  two while the platform plane existed: the Java `PlatformModel.dialAlias` was what a peer dialled,
+  `<env>-qits-platform-idp`, and the wire alias, the seed stack's service key and the idp client id,
+  went bare on that plane. The plane is deleted, so `model.WireAlias` answers both questions,
+  `<env>-qits-<app>` for every application
+  (`TestEveryApplicationIsReachedAndIdentifiedByTheSameQualifiedName` in
+  `internal/model/model_test.go`). Every URL in a generated file, in `config.BootstrapConfig` and in
+  a health wait, the `QITS_RESOURCE_IDP_CLIENT_ID` lines, the stack's service keys and
+  `(*seedPhases).idpClients` (`internal/phases/seed_idp.go`) all take it. Qualifying a client id
+  that a live platform holds bare does not rename the client — it mints a second one beside the
+  live `pd_resource` row and leaves every deployed peer holding a credential for the first. The
+  templates (`internal/platform/compose_template_text.go`) still carry the Java stack's two
+  placeholders, `${DIAL_<APP>}` and `${ALIAS_<APP>}`, which now hold the same value, and
+  `${SEED_NETWORKS_<APP>}` puts a seed service on the networks its peers dial it on.
   **The idp's old issuer variable is gone (qits-730).** The idp derives its own issuer —
   `https://idp.qits.<domain>` — from `QITS_DOMAIN` in code and reads no environment variable for
   it any more, so this program writes nothing for it: no bare placeholder, no seed stack entry,
@@ -862,8 +855,8 @@ it.
   `docker/cold-build.sh` (see "Build forms").
 - **New ids are UUIDv7**: mint them with `ids.New()` of `qits.wohlben.eu/qits-integrations-golib/ids`;
   a SQL backfill that mints ids uses `uuidv7()`. Random values only for secrets, nonces or kept
-  prefixes, from `crypto/rand`, where Java marked them `@RandomUuid` (qits-2910). (Go: not found — check:
-  Go has no `@RandomUuid` marker and no guard that enforces the rule.)
+  prefixes, from `crypto/rand` (qits-2910). Java marked those `@RandomUuid` and a rule checked the
+  marker; Go has neither, so the rule is held by review alone.
 
 ## Build forms
 
@@ -872,7 +865,7 @@ it.
     docker/Dockerfile.bootstrap                       three stages: `build` (cold-build.sh),
                                                       `launcher` (scratch, the binary alone, for
                                                       bootstrap.sh), `payload` (alpine:3.22 with
-                                                      docker-cli, buildx, compose and git)
+                                                      docker-cli, buildx, compose, git and tzdata)
     docker/cold-build.sh                              the static binary, target/qits-bootstrap,
                                                       without the platform's registry
     go build -o target/qits-bootstrap ./cmd/qits-bootstrap
@@ -916,7 +909,8 @@ the binary never imports them.
 the engine (ordering, failure, warnings, skips, timing), the process runner (streaming, bounded
 memory, exit codes, timeouts, masking), the configuration mapping from `.env` names, the plan's
 shape and order (`internal/phases/bootstrap_plan_test.go` against the goldens in
-`internal/phases/testdata/plan-*.golden`, which are the Java plan's), the stack-file generation and the deployer settings, the stack and service argv, the
+`internal/phases/testdata/plan-*.golden`, which are the Java plan's less the two pushes of the
+repositories retired with it), the stack-file generation and the deployer settings, the stack and service argv, the
 seed-Dockerfile rewrite, the recorded
 state file, the plain renderer's output, and **the launcher's `docker run` argv** (`TestTheWholeCommand`,
 `internal/host/containerrun_test.go`) — asserted whole,
