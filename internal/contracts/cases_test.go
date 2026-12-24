@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 
@@ -26,6 +27,7 @@ import (
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/phases"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/ui"
 )
 
 // Every REST call the bootstrap makes to a qits service, and what it reads from each answer
@@ -42,10 +44,10 @@ import (
 // what the bootstrap puts on the wire is then exactly what the state answers. A literal is the
 // bootstrap's own fixed value — the auth-plane probes' junk bearer — and is sent as itself.
 //
-// The Java rows asserted, besides the clients' own reads, what the PHASES make of an answer
-// (PhaseReads, EventFeedReads). The phases are not ported yet, so each such assertion is spelled
-// here on the answer's fields, marked TODO(qits-4295) to call the phase's own reader once it
-// exists.
+// The rows assert, besides the clients' own reads, what the PHASES make of an answer, through the
+// phases' and the event feed's own readers (phases.RequestVerdict and the rest in
+// internal/phases/phase_reads.go, ui.EventLine and ui.LastEventCursor; Java: PhaseReads,
+// EventFeedReads).
 
 // consumerName is the repository: the platform names a consumer by the repository that publishes
 // its pacts (eu.wohlben.qits:<repository>-pacts-<provider>), whatever the files say.
@@ -58,9 +60,8 @@ const (
 	viaTokenClient = "internal/api.TokenClient.post"
 )
 
-// probeBearer is what the auth-plane probes in seed-health present: a bearer no idp issued
-// (PipelinePhases.PROBE_BEARER). TODO(qits-4295): the phases' own constant once ported.
-const probeBearer = "Bearer qits-bootstrap-auth-plane-probe"
+// probeBearer is what the auth-plane probes in seed-health present: a bearer no idp issued.
+var probeBearer = phases.ProbeBearer()["Authorization"]
 
 // signingKeySHA256 is the fingerprint qits-release's signing-key states record (qits-2397).
 const signingKeySHA256 = "02:FE:EF:64:91:37:29:1D:6A:12:4C:FD:8D:1A:0E:D9:FC:00" +
@@ -261,8 +262,7 @@ func rows() []row {
 		[]string{"$.events[*].id", "$.events[*].occurredAt"}, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, recorded api.Node) error {
 			page, ok := eventsAPI(base).Page(ctx, "", false, 1)
-			// TODO(qits-4295): EventFeed.lastCursor(page) contains ",".
-			return want(ok && lastCursor(page) != "", "no cursor in %s", page)
+			return want(ok && strings.Contains(ui.LastEventCursor(page, ""), ","), "no cursor in %s", page)
 		})
 	add(events, phase("event feed"), "events to catch up on, fifty at a time", "listEvents",
 		[]string{"$.events[*].id", "$.events[*].occurredAt", "$.events[*].name", "$.events[*].payload", "$.events[*].description"}, nil, viaHTTP,
@@ -271,13 +271,12 @@ func rows() []row {
 			if !ok || page.Path("events").Len() == 0 {
 				return fmt.Errorf("no events in %s", page)
 			}
-			// TODO(qits-4295): EventFeed.line(event) contains the event's name.
 			for _, e := range page.Path("events").Elements() {
-				if e.Path("name").AsText() == "" {
-					return fmt.Errorf("an event without a name: %s", e)
+				if line := ui.EventLine(e, time.UTC); !strings.Contains(line, e.Path("name").AsText()) {
+					return fmt.Errorf("the line %q does not name the event %s", line, e)
 				}
 			}
-			return want(lastCursor(page) != "", "no cursor in %s", page)
+			return want(strings.Contains(ui.LastEventCursor(page, ""), ","), "no cursor in %s", page)
 		})
 
 	// qits-release (qits-4061) ----------------------------------------------------------------------
@@ -310,13 +309,8 @@ func rows() []row {
 			}
 			requests := api.Parse(answer.Body).Path("requests").Elements()
 			// The mock answers one request merged from the recorded ones.
-			// TODO(qits-4295): PipelinePhases.carries(request, "main").
 			for _, r := range requests {
-				carries := false
-				for _, s := range r.Path("sources").Elements() {
-					carries = carries || s.Path("name").AsText() == "main"
-				}
-				if r.Path("state").AsText() == "" || !carries {
+				if r.Path("state").AsText() == "" || !phases.Carries(r, "main") {
 					return fmt.Errorf("a request without a state or main: %s", r)
 				}
 			}
@@ -329,10 +323,8 @@ func rows() []row {
 			if err != nil {
 				return err
 			}
-			// TODO(qits-4295): PipelinePhases.requestVerdict: no version, a stop "deploy is held by".
-			r := api.Parse(answer.Body).Path("request")
-			return want(r.Path("state").AsText() == "RELEASED" && r.Path("deployHold").AsBool(false) && r.Path("deployHoldBy").AsText() != "",
-				"not a held deploy: %s", answer.Body)
+			version, stop, _ := phases.RequestVerdict(answer)
+			return want(version == "" && strings.Contains(stop, "deploy is held by"), "not a held deploy: %s", answer.Body)
 		})
 	add(release, phase("release-<repository>, deploy-<application> (the wait, a stop)"), "a mirrored release request whose build failed", "getReleaseRequest",
 		[]string{"$.request.state", "$.request.qualifiedId", "$.request.detail"}, nil, viaHTTP,
@@ -341,9 +333,8 @@ func rows() []row {
 			if err != nil {
 				return err
 			}
-			// TODO(qits-4295): PipelinePhases.requestVerdict: a stop " is REJECTED: ".
-			r := api.Parse(answer.Body).Path("request")
-			return want(r.Path("state").AsText() == "REJECTED" && r.Path("qualifiedId").AsText() != "", "not a rejection: %s", answer.Body)
+			_, stop, _ := phases.RequestVerdict(answer)
+			return want(strings.Contains(stop, " is REJECTED: "), "not a rejection: %s", answer.Body)
 		})
 	// Rerun once when an earlier run left the request failed (qits-4849).
 	add(release, phase("release-<repository>, deploy-<application> (a failed request found)"), "a mirrored release request whose build failed", "rerunReleasePipelinePhase",
@@ -354,8 +345,7 @@ func rows() []row {
 				return err
 			}
 			// The old rejection still stands in the answer: the phase waits it out.
-			// TODO(qits-4295): PipelinePhases.rerunPhase(answer) == QA.
-			return want(api.Parse(answer.Body).Path("request").Path("state").AsText() == "REJECTED", "rerun answered %s", answer.Body)
+			return want(phases.RerunPhase(answer) == api.RerunQA, "rerun answered %s", answer.Body)
 		})
 	add(release, phase("release-<repository>, deploy-<application> (a rerun refused)"), "a folded release request with two branches", "rerunReleasePipelinePhase",
 		nil, nil, viaHTTP,
@@ -425,10 +415,14 @@ func rows() []row {
 			if err != nil {
 				return err
 			}
-			// TODO(qits-4295): PipelinePhases.latestOf for the pin's coordinate, and null for
-			// eu.wohlben.qits:not-pinned.
 			pin := api.Parse(answer.Body).Path("pins").At(0)
-			return want(pin.Path("ecosystem").AsText() != "" && pin.Path("name").AsText() != "", "pin %s", pin)
+			latest := strings.TrimSpace(api.Text(pin, "latest"))
+			got, found := phases.MaintenanceLatest(answer, api.Text(pin, "ecosystem"), api.Text(pin, "name"))
+			if got != latest || found != (latest != "") {
+				return fmt.Errorf("latest of %s read as %q (%v)", pin, got, found)
+			}
+			_, found = phases.MaintenanceLatest(answer, "maven", "eu.wohlben.qits:not-pinned")
+			return want(!found, "a latest for a coordinate nothing pins")
 		})
 	add(maintenance, phase("release-<repository>, deploy-<application> (the maintenance wait, not scanned yet)"), "no such repository", "getRepository",
 		nil, nil, viaHTTP,
@@ -443,15 +437,16 @@ func rows() []row {
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
 			token := strings.TrimPrefix(op.Params["authorization"], "Bearer ")
 			answer := certificatesAPI(base, api.Fixed(token)).PublicCertificateStatus(ctx)
-			held := api.Parse(answer.Body)
-			// TODO(qits-4295): PipelinePhases.certificateLacks: nothing for names[0], x.other.test
-			// for x.other.test.
-			var names []string
-			for _, n := range held.Path("names").Elements() {
-				names = append(names, n.AsText())
+			if !answer.OK() {
+				return fmt.Errorf("held %s", answer.Describe())
 			}
-			return want(answer.OK() && len(names) > 0 && !slices.Contains(names, "x.other.test") && api.Text(held, "notAfter") != "",
-				"held %s", answer.Body)
+			held := api.Parse(answer.Body)
+			lacks, err := phases.CertificateLacks(held, []string{held.Path("names").At(0).AsText()})
+			if err != nil || lacks != "" {
+				return fmt.Errorf("the certificate held lacks %q (%v): %s", lacks, err, answer.Body)
+			}
+			lacks, err = phases.CertificateLacks(held, []string{"x.other.test"})
+			return want(err == nil && strings.Contains(lacks, "x.other.test"), "x.other.test lacked as %q (%v)", lacks, err)
 		})
 
 	// qits-deployments ----------------------------------------------------------------------------
@@ -754,8 +749,10 @@ func rows() []row {
 			for _, t := range recorded.Elements() {
 				expected = append(expected, api.Text(t, "id"))
 			}
-			// TODO(qits-4295): PipelinePhases.targetDecision(...).claim() is not blank.
-			return want(slices.Equal(ids, expected), "ids %v, recorded %v", ids, expected)
+			if !slices.Equal(ids, expected) {
+				return fmt.Errorf("ids %v, recorded %v", ids, expected)
+			}
+			return want(strings.TrimSpace(phases.TargetClaim(listing)) != "", "no claim")
 		})
 	add(system, phase("target-localhost"), "an unregistered runner", "rotateTargetRegistrationToken",
 		[]string{"$.registrationToken", "$.installLine"}, nil, viaHTTP,
@@ -791,9 +788,7 @@ func rows() []row {
 			if err != nil {
 				return err
 			}
-			// TODO(qits-4295): PipelinePhases.nodeMirror(health).observed() is not blank.
-			checks := api.Parse(a.Body).Path("checks").Elements()
-			return want(len(checks) > 0 && api.Text(checks[0], "name") != "", "checks %s", a.Body)
+			return want(strings.TrimSpace(phases.NodeMirror(a)) != "", "nothing observed of %s", a.Body)
 		})
 	// The recorded listing of a connected target; its leases do not matter to this read.
 	add(system, phase("target-connected"), "a connected target with leases", "listTargets",
@@ -805,9 +800,8 @@ func rows() []row {
 			if err != nil {
 				return err
 			}
-			t, ok := api.TargetWithID(listing, op.Params["targetId"])
-			return want(ok && t.Path("registered").AsBool(false) && t.Path("connected").AsBool(false) && t.Has("quarantined"),
-				"target %s", t)
+			t, ok := phases.TargetConnected(listing, op.Params["targetId"])
+			return want(ok && t.Path("registered").AsBool(false) && t.Has("quarantined"), "target %s", t)
 		})
 	add(system, phase("target-connected"), "a declared target", "greenlightTarget", nil, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
@@ -822,19 +816,6 @@ func errorOr(err, otherwise error) error {
 		return err
 	}
 	return otherwise
-}
-
-// lastCursor is the cursor the event feed keeps after a page: the last row's occurredAt,id.
-func lastCursor(page api.Node) string {
-	all := page.Path("events").Elements()
-	if len(all) == 0 {
-		return ""
-	}
-	last := all[len(all)-1]
-	if api.Text(last, "occurredAt") == "" || api.Text(last, "id") == "" {
-		return ""
-	}
-	return api.Text(last, "occurredAt") + "," + api.Text(last, "id")
 }
 
 func jsonString(raw []byte, into *string) error {
