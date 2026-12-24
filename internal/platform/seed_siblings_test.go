@@ -29,11 +29,12 @@ import (
 // and the file. No docker: what a build does with a good Dockerfile stays a real bootstrap's to
 // prove.
 //
-// THE PORT IS PARTIAL, and says so case by case. Most cases hand the files to methods of
-// SeedPhases, PipelinePhases and Boot (phases/), which are not ported yet; each such case is here
-// under its Java name and skips, naming the phase method it waits for, so the agent that ports the
-// phases fills it in rather than inventing the list again. The cases that need only the model,
-// the estate and this package run. The Java file keeps no known-gap list; neither does this one.
+// THE CASES ARE SPLIT BY PACKAGE. The ones that hand the files to methods of SeedPhases (the
+// sources of every build it names, maven-seed, every seed image, the stack file, the step and train
+// images, the toolchain, the runner, the workspace side and the store seed) are in internal/phases,
+// TestSeedSiblings in seed_siblings_test.go (build tag port_seed), and the one that needs
+// PipelinePhases too in seed_siblings_joined_test.go. The cases that need only the model, the
+// estate and this package run here. The Java file keeps no known-gap list; neither does this one.
 func TestSeedSiblings(t *testing.T) {
 	siblings := os.Getenv(seedSiblingsVariable)
 	if strings.TrimSpace(siblings) == "" {
@@ -51,53 +52,10 @@ func TestSeedSiblings(t *testing.T) {
 	derived, deriveErr := estate.DeriveEstate(estate.WorkingTree(s.wrapper))
 	s.estate = derived
 
-	// SeedPhases.namedBuilds is not ported: every source repository of the estate stands in for
-	// the builds it names, which are a subset of them.
-	if s.estate != nil {
-		for _, name := range s.estate.SourceRepos() {
-			name := name
-			s.check(t, "sources", name, estate.GitModulesFile, func() error { return s.declared(name) })
-		}
-	}
 	s.check(t, "sources", "", "nothing of the retired repositories", s.retired)
 	s.check(t, "sources", "", "the declarations of every repository", func() error { return deriveErr })
 	s.check(t, "applications", "", "the deployments.yml of every deployable", s.applications)
-	s.pending(t, "maven-seed", "", "pom.xml", "SeedPhases.SEED_LIBRARIES and Boot.pinnedVersions")
-	for _, image := range model.Core {
-		s.pending(t, "seed-image-"+image, image, model.DockerfilePath(image), "SeedPhases.seedImageDockerfile")
-		if model.GoSeedImage(image) {
-			s.pending(t, "seed-image-"+image, image, "go.mod", "SeedPhases.goSeedModules and goSource")
-		}
-		// The database has a deployments.yml and is no application of the stack, and the
-		// deploy-only ones get every setting from the deployer.
-		if image != "oci-postgresql" && !model.SeedDeployOnly[image] {
-			s.pending(t, "compose-file", image, ".config/qits/deployments.yml", "SeedPhases.tokens")
-		}
-	}
 	s.check(t, "seed-githost-storage", model.Githost, GithostDeclarationPath, s.githostStorage)
-	s.pending(t, "step-image-*", "oci", "<image>/Dockerfile", "SeedPhases.STEP_IMAGES and stepImageDockerfile")
-	s.pending(t, "step-image-release-tools", "oci", "the release tools' Dockerfile", "SeedPhases.releaseToolsDockerfile")
-	s.pending(t, "seed-image-release-pinned", model.Release, "the older releases the train pins", "SeedPhases.pinnedReleases")
-	s.pending(t, "images-publish", "", "the platform images the train's Dockerfiles pin", "SeedPhases.trainImagePins and PipelinePhases.storeImages")
-	s.pending(t, "seed-toolchain", "mirror-node-daemon", "docker/Dockerfile", "SeedPhases.toolchainScript")
-	s.pending(t, "system-runner-image", "system", "the runner pin", "SeedPhases.systemRunnerVersion and systemRunnerDockerfile")
-	s.pending(t, "system-runner-image", "system-runner-godaemon", "its newest release", "SeedPhases.systemRunnerDockerfile")
-	s.pending(t, "seed-image-mirror-node", "mirror-node-daemon", "docker/Dockerfile", "SeedPhases.mirrorNodeVersions and qitsCliDockerfile")
-	s.pending(t, "workspace image pin", model.Workspaces, "the workspace image file", "SeedPhases.workspaceImagePin")
-	s.pending(t, "workspace image pin", model.Projects, "the workspace image file", "SeedPhases.projectsWorkspaceImagePin")
-	s.pending(t, "seed-qits-cli", "platform-access-monorepo", "docker/Dockerfile", "SeedPhases.workspaceImages and qitsGoCliDockerfile")
-	s.pending(t, "seed-qits-cli", "platform-access-monorepo", "go.mod", "SeedPhases.workspaceImages and goSource")
-	s.pending(t, "seed-node-browser-base", "oci", "the browser base's Dockerfile", "SeedPhases.browserBaseDockerfile")
-	s.pending(t, "seed-workspace-base", "oci-workspace", "Dockerfile", "SeedPhases.workspaceBaseDockerfile and cliPin")
-	s.pending(t, "seed-workspace", model.WorkspaceDaemon, "the workspace Dockerfile", "SeedPhases.workspaceDockerfile")
-	s.pending(t, "seed-workspace", model.WorkspaceDaemon, "go.mod", "SeedPhases.workspaceImages and goSource")
-	s.pending(t, "store-seed", "", "the golden masters and pacts of every pom.xml", "SeedPhases.contractPoms and seedReactors")
-	s.pending(t, "deployment-settings", "", "the prefix of the platform's Go modules", "SeedPhases.readSourceNames (goMods)")
-	s.pending(t, "deployment-settings", "", "the application of every row", "SeedPhases.readSourceNames (goMods)")
-	s.pending(t, "store-seed", "", "the Go modules of every go.mod", "SeedPhases.goPins and goModule")
-	s.pending(t, "store-seed", "", "the public release tags of those modules", "SeedPhases.goSource and PublicTags")
-	s.pending(t, "store-seed", "", "the @qits packages of every package-lock.json", "SeedPhases.npmPins and npmSources")
-	s.pending(t, "store-seed", "", "the tarballs of those packages", "SeedPhases.npmSources and npmDocument")
 }
 
 // seedSiblingsVariable has no QITS_ prefix in the Java property's spirit (seed.siblings): it names
@@ -126,13 +84,6 @@ func (s *seedSiblings) check(t *testing.T, seed, name, file string, check func()
 	})
 }
 
-// pending is a case of the Java test whose code is a phase not ported yet.
-func (s *seedSiblings) pending(t *testing.T, seed, name, file, waitsFor string) {
-	t.Run(seedSiblingsWhat(seed, name, file), func(t *testing.T) {
-		t.Skip("not ported yet: it reads the files through " + waitsFor + ", which is phases code")
-	})
-}
-
 func seedSiblingsWhat(seed, name, file string) string {
 	what := seed + ": "
 	if name != "" {
@@ -148,18 +99,6 @@ func (s *seedSiblings) checkout(name string) (string, bool) {
 		return "", false
 	}
 	return filepath.Join(s.wrapper, path), true
-}
-
-func (s *seedSiblings) declared(name string) error {
-	repository := model.Repo(name)
-	dir, ok := s.checkout(name)
-	if !ok {
-		return fmt.Errorf("the wrapper declares no submodule %s, and a bootstrap builds from it", repository)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-		return fmt.Errorf("%s is declared and %s holds no checkout", repository, dir)
-	}
-	return nil
 }
 
 // retired: a repository that is being archived is in the wrapper today and gone tomorrow, and
