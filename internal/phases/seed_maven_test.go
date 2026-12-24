@@ -531,3 +531,13 @@ func TestSeedGoldenMastersOfADeletedReleaseComeFromTheOldestLaterOne(t *testing.
 		}
 	}
 }
+
+// Only the seed images that are Maven builds are checked: the database image is a FROM line, and
+// the git host, the workspaces service, the registry, the gateway, qits-dns and the projects
+// service Go builds (qits-3155, qits-3354, qits-3560, qits-3284, qits-3256, qits-3398). The last
+// two, qits-idp and qits-system, are Go builds since qits-4784 and qits-4785.
+func TestSeedNoSeedServiceIsAMavenBuildAnyMore(t *testing.T) {
+	if images := seedMavenSeedImages(); len(images) != 0 {
+		t.Errorf("Maven seed images %v", images)
+	}
+}

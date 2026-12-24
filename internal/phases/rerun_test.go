@@ -1,0 +1,289 @@
+package phases
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api/apitest"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/ingress"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
+)
+
+// A NEW RUN OVER A PLATFORM WHOSE REGISTRY THE DEPLOYER RUNS ALREADY (qits-4839), at the points a
+// run stops at. The plan's own phases are run in the plan's order, over a docker that lists the
+// services that stand there then. The seed registry's 443 and the records in the zone are gone, so
+// the canned http answers neither and a phase that asks for one fails the test. Java: RerunTest.
+
+const (
+	rerunEnv         = "prod"
+	rerunTarget      = "7c1d2f0e-0000-4000-8000-000000000001"
+	rerunSeedVersion = "2026.812.153438"
+)
+
+var rerunDeployer = "qits_" + model.WireAlias(model.Deployments, rerunEnv)
+
+// rerunTouching are the phases that start a seed service, take a host port or ask for the
+// registry.
+var rerunTouching = []string{"bootstrap-ingress-prepare", "bootstrap-ingress", "seed-idp",
+	"compose-file", "registry-tls-handoff", "seed-stack", "dns-records", "registry-ready"}
+
+// rerunRun is what one rerun did: its docker commands, its http calls and each stack file it
+// deployed.
+type rerunRun struct {
+	boot   *Boot
+	runner *proctest.Scripted
+	http   *apitest.Canned
+	stacks []string
+}
+
+func rerun(t *testing.T, services []string, deployerReleased, joined bool, deployments []string,
+	phases []string) rerunRun {
+	t.Helper()
+	temp := t.TempDir()
+	var stacks []string
+	var mu sync.Mutex
+	up := joined
+	runner := proctest.NewScripted(func(command []string) proc.ProcessResult {
+		mu.Lock()
+		defer mu.Unlock()
+		line := strings.Join(command, " ")
+		if strings.HasPrefix(line, "docker service ls") {
+			if strings.Contains(line, "label=qits.platform.deployments.deployment") {
+				if deployerReleased {
+					return proctest.OK(rerunDeployer)
+				}
+				return proctest.OK()
+			}
+			return proctest.OK(services...)
+		}
+		if strings.HasPrefix(line, "docker stack deploy") {
+			for _, argument := range command {
+				if strings.HasSuffix(argument, ".yml") {
+					raw, err := os.ReadFile(argument)
+					if err != nil {
+						t.Error(err)
+						continue
+					}
+					stacks = append(stacks, string(raw))
+				}
+			}
+		}
+		if strings.Contains(line, "bootstrap-target 2>/dev/null") {
+			if up {
+				return proctest.OK()
+			}
+			return proctest.Failed()
+		}
+		if strings.Contains(line, " join --url ") {
+			up = true
+		}
+		if strings.Contains(line, "nc -z -w 3 100.96.0.1 53") && !up {
+			return proctest.Failed("qits-node-tunnel is not active")
+		}
+		if strings.Contains(line, "curlimages/curl") {
+			if up {
+				return proctest.OK("401")
+			}
+			return proctest.OK("000")
+		}
+		if strings.HasPrefix(line, "docker info") {
+			return proctest.OK("host")
+		}
+		if strings.HasPrefix(line, "git -C") && strings.Contains(line, " tag --list") {
+			return proctest.OK(rerunSeedVersion)
+		}
+		return proctest.OK()
+	})
+	http := apitest.New()
+	b := testBoot(t, map[string]string{"QITS_DOMAIN": "qits-dev.eu",
+		"QITS_PUBLIC_IP": "203.0.113.7", "QITS_ENV_NAME": rerunEnv,
+		"QITS_ACME_MODE":         "production",
+		"QITS_DNS_HETZNER_TOKEN": "never-sent", "QITS_SRC": filepath.Join(temp, "src"),
+		"QITS_POLL_INTERVAL": "PT0.001S", "QITS_EDGE_READY_TIMEOUT": "PT0.2S",
+		"QITS_HEALTH_TIMEOUT": "PT0.2S", "QITS_DEPLOY_TIMEOUT": "PT0.2S"}, runner, http)
+	b.deriveEstateFrom(pipelineFixture())
+	names, err := platform.NewSourceNames("qits.qits-dev.eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.nameSources(names)
+	b.State.WrapperDir = temp
+	b.State.ComposeFile = filepath.Join(temp, "docker-compose.qits.yml")
+	b.State.SrcDir = filepath.Join(temp, "src")
+	b.State.BootstrapClientID = "prod-qits-bootstrap"
+	b.State.BootstrapSecret = "boot"
+	b.State.ProjectSlug = "qits"
+	githost := filepath.Join(b.State.RepoDir(model.Githost), platform.GithostDeclarationPath)
+	if err := os.MkdirAll(filepath.Dir(githost), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(githost, []byte("volumes: private:data:/data\n"+
+		"resources: postgresql:db, postgresql:eventstream:qits_githost_goservice_eventstream, idp:client\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(temp, platform.BootstrapStateFileName),
+		[]byte(platform.BootstrapLocalhostTargetIDKey+"="+rerunTarget+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	http.Answer("GET "+b.Config.IdpDialURL()+"/q/health/ready", 200, "{}")
+	http.Answer("FORM "+b.Config.IdpDialURL()+"/token", 200,
+		`{"access_token":"bearer","expires_in":3600}`)
+	http.Answer("GET http://prod-qits-deployments-goservice:8080/deployments/api/deployments"+
+		"?environmentId="+rerunEnv, 200, `{"deployments":[`+strings.Join(deployments, ",")+`]}`)
+
+	plan, err := BootstrapPlan(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ran []string
+	for _, phase := range plan {
+		if !slices.Contains(phases, phase.ID) {
+			continue
+		}
+		ran = append(ran, phase.ID)
+		if err := phase.Action(context.Background(), &recorder{}); err != nil {
+			// A phase that has nothing to do is what a rerun is made of.
+			if _, skipped := engine.IsSkip(err); !skipped {
+				t.Fatalf("%s: %v", phase.ID, err)
+			}
+		}
+	}
+	sortedRan, sortedWanted := slices.Clone(ran), slices.Clone(phases)
+	slices.Sort(sortedRan)
+	slices.Sort(sortedWanted)
+	if !slices.Equal(sortedRan, sortedWanted) {
+		t.Fatalf("ran %v, wanted %v", ran, phases)
+	}
+	return rerunRun{boot: b, runner: runner, http: http, stacks: stacks}
+}
+
+func rerunDeployed(names []string) []string {
+	var services []string
+	for _, name := range names {
+		services = append(services, model.WireAlias(name, rerunEnv))
+	}
+	return append(services, rerunDeployer, "qits_"+model.WireAlias(model.PrivatePostgres, rerunEnv))
+}
+
+// rerunStandsAside is the common verdict: nothing gone is waited for, nothing deployed is started
+// again, and pushes may go.
+func rerunStandsAside(t *testing.T, r rerunRun, services []string) {
+	t.Helper()
+	for _, call := range r.http.Calls {
+		if strings.Contains(call, "://registry.qits.") || strings.Contains(call, "hetzner") {
+			t.Errorf("asked %s", call)
+		}
+	}
+	if !r.boot.RegistryCertificateProven() {
+		t.Error("the registry's certificate is not proven")
+	}
+	if !slices.ContainsFunc(r.runner.Lines(), func(line string) bool {
+		return strings.Contains(line, "curlimages/curl") && strings.Contains(line, "--dns 100.96.0.1")
+	}) {
+		t.Error("no tunnel probe through 100.96.0.1")
+	}
+	for _, stack := range r.stacks {
+		lines := strings.Split(stack, "\n")
+		for _, service := range services {
+			if !strings.HasPrefix(service, "qits_") && slices.Contains(lines, "  "+service+":") {
+				t.Errorf("the stack starts %s again", service)
+			}
+		}
+	}
+	for _, command := range r.runner.Argv {
+		if slices.Contains(command, ingress.Container) && slices.Contains(command, "run") {
+			t.Errorf("the bootstrap ingress is started: %v", command)
+		}
+	}
+}
+
+func rerunSeedDeployedWithout(excluded ...string) []string {
+	var names []string
+	for _, name := range model.SeedDeployed {
+		if !slices.Contains(excluded, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// A: the registry just deployed, and a host whose tunnel is down, as after a failed reboot.
+func TestRerunAfterTheRegistrysSeedDeployTheTunnelProvesIt(t *testing.T) {
+	services := rerunDeployed(rerunSeedDeployedWithout("maintenance", "release"))
+
+	r := rerun(t, services, false, false, nil, rerunTouching)
+
+	rerunStandsAside(t, r, services)
+	if !slices.ContainsFunc(r.runner.Lines(), func(line string) bool {
+		return strings.Contains(line, " join --url ") && strings.Contains(line, "--target "+rerunTarget)
+	}) {
+		t.Error("the host is not joined to its target")
+	}
+	// The deployer is still the seed's, so the stack keeps it.
+	if len(r.stacks) != 1 || !strings.Contains(r.stacks[0], "\n  "+strings.TrimPrefix(rerunDeployer, "qits_")+":\n") {
+		t.Errorf("stacks %d, the deployer kept: %v", len(r.stacks), len(r.stacks) == 1)
+	}
+}
+
+// B: the stop QITS_ANDROID_SIGNING_KEY=new makes on purpose.
+func TestRerunAfterTheStopForTheSigningKeyNoSeedServiceIsStarted(t *testing.T) {
+	services := rerunDeployed(model.SeedDeployed)
+
+	r := rerun(t, services, false, true, nil, rerunTouching)
+
+	rerunStandsAside(t, r, services)
+	if slices.ContainsFunc(r.runner.Lines(), func(line string) bool { return strings.Contains(line, " join --url ") }) {
+		t.Error("joined again")
+	}
+}
+
+// C: in the train. Every seed was replaced by a release, and an earlier rerun's attempt to put the
+// seed back failed, so the live release is not the newest row. No seed version goes over it.
+func TestRerunInTheTrainNoSeedVersionGoesOverARelease(t *testing.T) {
+	services := append(rerunDeployed(model.SeedDeployed), "prod-qits-egress-goservice")
+	var rows []string
+	for _, name := range model.SeedDeployed {
+		rows = append(rows, rerunRow(name, rerunSeedVersion, "FAILED"), rerunRow(name, "2099.101.1", "ACTIVE"))
+	}
+	phases := slices.Clone(rerunTouching)
+	for _, name := range model.SeedDeployed {
+		phases = append(phases, "seed-deploy-"+name)
+	}
+
+	r := rerun(t, services, false, true, rows, phases)
+
+	rerunStandsAside(t, r, services)
+	for _, call := range r.http.Calls {
+		if strings.HasSuffix(call, "/events/software-released") {
+			t.Errorf("handed over: %s", call)
+		}
+	}
+}
+
+// D: after the train the deployer's own release runs under the seed's service name.
+func TestRerunAfterTheTrainTheReleasedDeployerIsLeftAlone(t *testing.T) {
+	services := rerunDeployed(model.SeedDeployed)
+
+	r := rerun(t, services, true, true, nil, rerunTouching)
+
+	rerunStandsAside(t, r, services)
+	if len(r.stacks) != 1 || strings.Contains(r.stacks[0], "\n  "+strings.TrimPrefix(rerunDeployer, "qits_")+":\n") {
+		t.Errorf("stacks %d, or the released deployer is in the stack", len(r.stacks))
+	}
+}
+
+func rerunRow(name, version, status string) string {
+	return `{"id":"` + name + version + `","applicationName":"` + model.Application(name) +
+		`","version":"` + version + `","status":"` + status +
+		`","containerName":"` + model.WireAlias(name, rerunEnv) + `","detail":""}`
+}
+
