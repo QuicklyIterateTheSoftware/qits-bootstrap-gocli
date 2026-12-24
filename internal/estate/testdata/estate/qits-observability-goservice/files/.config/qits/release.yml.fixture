@@ -1,0 +1,21 @@
+# How this repository releases: the packaged go-service recipe.
+#
+# Publishes @apidocs/qits-observability and @contracts/qits-observability.
+archetype: go-service
+
+artifacts:
+  - { type: docker, name: qits/qits-observability-goservice, sbom: .sbom/sbom.json }
+  - { type: docs, name: "@apidocs/qits-observability", path: docs/openapi.yml }
+
+contracts:
+  application: qits-observability
+  provider: qits-observability-goservice
+  golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
+  entities: docs/entities.json
+  database: docs/database/
+  pacts:
+    qits-certificates-service: { packages: [maven] }
+    qits-events-service: { packages: [maven] }
+    qits-githost-goservice: { packages: [maven] }
+    qits-idp-service: { packages: [maven] }
+    qits-projects-goservice: { packages: [maven] }

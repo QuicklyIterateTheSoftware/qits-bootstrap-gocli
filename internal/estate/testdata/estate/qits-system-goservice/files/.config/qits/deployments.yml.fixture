@@ -1,0 +1,28 @@
+# How qits-deployments deploys qits-system-go (qits-4040).
+#
+# Owns the `qits_system` and `qits_system_eventstream` databases, serves `system.qits.<domain>`,
+# and keeps the `${QITS_ENVIRONMENT}-qits-system` Swarm alias so internal peers continue reaching
+# it seamlessly. Uses stop-first ordering so replicas never contend on runner sockets.
+
+application: qits-system-go
+host: system
+aliases: ${QITS_ENVIRONMENT}-qits-system
+routes: /system
+exposure: private
+
+health_path: /system/q/health/ready
+api-docs: /system/q/openapi
+
+tls: wildcard
+ingress: direct
+certificate_reload: memory
+
+update_order: stop-first
+
+memory: 256m
+
+# The host's cgroup tree, read-only, so the container memory sampler can read every
+# service container's cgroup (qits-3830, internal/containermem).
+binds: /var/run/docker.sock:/var/run/docker.sock, /sys/fs/cgroup:/qits/host-cgroup:ro
+
+resources: postgresql:db:qits_system, postgresql:eventstream:qits_system_eventstream, idp:client

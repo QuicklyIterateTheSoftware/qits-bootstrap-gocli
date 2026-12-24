@@ -1,0 +1,5 @@
+# The release cycle of this Go library: qits-ci's packaged go-library recipe.
+# A release publishes the module to qits-artifacts when it changed.
+archetype: go-library
+artifacts:
+  - { type: go, name: qits-system-golib, sbom: .sbom/sbom.json }

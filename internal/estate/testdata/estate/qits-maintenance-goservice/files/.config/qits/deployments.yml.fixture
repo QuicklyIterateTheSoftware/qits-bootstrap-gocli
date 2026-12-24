@@ -1,0 +1,23 @@
+# How qits-deployments deploys qits-maintenance-goservice (qits-4039).
+#
+# Owns host: maintenance (maintenance.qits.<domain>) alone with direct TLS ingress on
+# qits-private, backed by its own Postgres databases (qits_maintenance_goservice and
+# qits_maintenance_goservice_eventstream) and idp:client.
+
+application: qits-maintenance-goservice
+host: maintenance
+routes: /maintenance
+exposure: private
+
+health_path: /maintenance/q/health/ready
+api-docs: /maintenance/q/openapi
+
+tls: wildcard
+ingress: direct
+certificate_reload: memory
+
+update_order: start-first
+
+memory: 256m
+
+resources: postgresql:db, postgresql:eventstream:qits_maintenance_goservice_eventstream, idp:client

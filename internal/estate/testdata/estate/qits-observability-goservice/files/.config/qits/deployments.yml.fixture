@@ -1,0 +1,23 @@
+# How qits-deployments deploys qits-observability-goservice (qits-4041).
+#
+# Owns observability.qits.<domain> and /observability standalone with its own
+# Postgres databases (`qits_observability_goservice` and
+# `qits_observability_goservice_eventstream`) and `idp:client`.
+
+application: qits-observability-goservice
+host: observability
+routes: /observability
+exposure: private
+
+health_path: /observability/q/health/ready
+api-docs: /observability/q/openapi
+
+tls: wildcard
+ingress: direct
+certificate_reload: memory
+
+update_order: start-first
+
+memory: 256m
+
+resources: postgresql:db, postgresql:eventstream:qits_observability_goservice_eventstream, idp:client

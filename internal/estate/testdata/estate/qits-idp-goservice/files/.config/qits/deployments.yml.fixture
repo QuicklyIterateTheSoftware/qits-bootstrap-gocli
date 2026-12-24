@@ -1,0 +1,21 @@
+# How qits-deployments deploys qits-idp-goservice (qits-3710).
+#
+# Owns host: idp (idp.qits.<domain>) with direct TLS ingress on qits-private, backed by its own
+# Postgres databases (qits_idp_goservice and qits_idp_goservice_eventstream) and idp:client.
+
+application: qits-idp-goservice
+host: idp
+routes: /idp
+exposure: private
+
+health_path: /idp/q/health/ready
+
+tls: wildcard
+ingress: direct
+certificate_reload: memory
+
+update_order: start-first
+
+memory: 256m
+
+resources: postgresql:db, postgresql:eventstream:qits_idp_goservice_eventstream, idp:client

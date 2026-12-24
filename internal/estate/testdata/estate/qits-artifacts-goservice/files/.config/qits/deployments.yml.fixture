@@ -1,0 +1,58 @@
+# How qits-deployments deploys this repository (release 1 of the cutover, qits-3560). The deployer
+# reads this file from the git host at the built sha.
+#
+# The application name comes from the repository: qits-artifacts-goservice. So the image is
+# qits/qits-artifacts-goservice, the databases are qits_artifacts_goservice and
+# qits_artifacts_goservice_eventstream, and the idp client is <env>-qits-artifacts-goservice.
+# Nothing of the Java service's database is used.
+
+# The name docker resolves every image reference against. The Java service (qits-artifacts) claims
+# it too until its release to `registry-java`. `takes_host_from` is what lets both claim it: the
+# deployer refuses two claims of one host, and any claim of the platform name `registry` but its
+# owner's, unless the claims are linked so. Both are `ingress: direct`, so qits-dns and the private
+# route table give the name to the first by application name, qits-artifacts, and to this service
+# once the Java service lets go (qits-3560). Until then this service answers only on its own
+# address. Remove `takes_host_from` at the Java service's retirement.
+host: registry
+takes_host_from: qits-artifacts
+
+# The Java service's paths: /artifacts (registries, API, health) and /v2 (docker and podman take
+# no prefix before /v2/). The gate also answers /token, docker's token realm.
+routes: /artifacts,/v2
+
+# Served by the private edges only, as the Java service.
+exposure: private
+
+# Where this application hangs in the sidebar, as the Java service's file declares it. Both entries
+# show until the Java release removes its own.
+navigation-entries: services.details.Artifacts:6, daemons.details.Artifacts:6, libs.details.Artifacts:6, apps.details.Artifacts:6, images.details.Artifacts:6
+
+# swagger-ui, which the shell's Api Docs viewer frames for this repository.
+api-docs: /artifacts/q/swagger-ui
+
+# Read inside the container on plain 8080, with no credential.
+health_path: /artifacts/q/health/ready
+
+# TLS on 443 with the platform certificate; qits-dns answers the name with this service's address.
+# The service reads the certificate files again when they change, but a swarm secret does not
+# change in a running task and the service does not fetch certificates itself: so `restart`, the
+# deployer redeploys it for a new certificate (as qits-githost-goservice).
+tls: wildcard
+ingress: direct
+certificate_reload: restart
+
+# A deploy causes no outage. Two tasks write the one volume during a deploy; the service is written
+# for that (uploads staged in /data/.tmp and renamed into place, advisory locks for migrations and
+# the GC sweep). Both tasks must run on the node that holds the volume.
+update_order: start-first
+
+# The artifact files. The volume is named qits-artifacts-goservice-data.
+volumes: private:data:/data
+
+# Measured: 8 concurrent 1 GiB layer pushes and pulls with maven, npm and go publishes pass at 96m;
+# at 64m the process is killed. Process memory (anon) peaks at about 55 MiB; the rest is page cache
+# and socket buffers, which the kernel reclaims at the cap. 256m keeps full speed and leaves room.
+memory: 256m
+
+# Own database, the eventstream library's database, and its own idp client.
+resources: postgresql:db, postgresql:eventstream:qits_artifacts_goservice_eventstream, idp:client

@@ -1,0 +1,49 @@
+# How qits-deployments deploys this repository. It reads this file from the git host at the built
+# sha, so the answer travels with the commit.
+#
+# The application name is derived from the repository: qits-githost-goservice (image
+# qits/qits-githost-goservice, databases qits_githost_goservice and
+# qits_githost_goservice_eventstream, idp client <env>-qits-githost-goservice).
+
+# THE GITHOST NAME (qits-3156): githost.qits.<domain>, which the Java githost served until the
+# cutover (qits-3154).
+host: githost
+
+# `/git` is the smart-HTTP address and the content reads, the same public repository url as the
+# Java githost; `/githost` is the REST API (/githost/api) and health (/githost/q).
+routes: /githost,/git
+
+# PRIVATE, as the Java githost: served by the private edges only. Every caller (CI, agents,
+# workspaces, the private services) resolves through the private edge's DNS.
+exposure: private
+
+health_path: /githost/q/health/ready
+
+# START-FIRST: a deploy causes no outage. Two processes on the one volume are safe: git itself
+# locks every ref update and writes packs and objects under temporary names, so two http-backends on
+# one bare repository are as safe as two pushes to it. What this service adds is safe too: the
+# migrations take a postgres advisory lock; a repack takes another (one at a time across both
+# processes); the hook scripts are replaced by rename; a running push holds a flock on its state
+# directory, which the start-up recovery leaves alone; and the recovery removes create/delete
+# scratch directories only when they are an hour old. Both tasks must run on the node that holds
+# the volume, as with stop-first.
+update_order: start-first
+
+# THE REPOSITORIES, on disk: <volume>/repositories/<repoId>.git, one bare repository each. Nothing
+# of a repository is in a database. A private volume is named `<application>-<name>`, so this is
+# `qits-githost-goservice-data`.
+volumes: private:data:/data
+
+# THE MEMORY CEILING. The service is one Go process and the git processes it starts (http-backend,
+# upload-pack, pack-objects, receive-pack, index-pack, repack), all in this container's cgroup.
+# What can not be reclaimed is anonymous memory; pack files in the page cache are reclaimed at the
+# cap. Measured on 2026-12-04/05: anon 3-12 MB in steady state; the worst case (a full-history push
+# of the 1.5 GB qits-landing-app, three clones of it before its repack, and the repack) is about
+# 190-200 MB anon with the Go process. 256m (lowered from 512m on 2026-12-05) keeps 50-60 MB above
+# that. Watch container.memory.anon and container.memory.events (oom) through the toggle stages
+# (qits-3142); raise it again if anon comes near the cap.
+memory: 256m
+
+# The service's own metadata database (the name index, protection overrides, line counts), the
+# eventstream outbox's database for the four push events, and its own idp service client.
+resources: postgresql:db, postgresql:eventstream:qits_githost_goservice_eventstream, idp:client

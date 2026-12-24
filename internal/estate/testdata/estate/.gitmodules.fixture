@@ -1,0 +1,258 @@
+[submodule "qits-observability-goservice"]
+	path = components/qits-observability/qits-observability-goservice
+	url = ../qits-observability-goservice.git
+	ignore = all
+	branch = main
+	update = merge
+[submodule "qits-workspace-godaemon"]
+	path = components/qits-workspaces/qits-workspace-godaemon
+	url = ../qits-workspace-godaemon.git
+	ignore = all
+	branch = main
+	update = merge
+[submodule "qits-userflows-javalib"]
+	path = components/qits-userflows/qits-userflows-javalib
+	url = ../qits-userflows-javalib.git
+	ignore = all
+	branch = main
+	update = merge
+[submodule "qits-integrations-angular-jslib"]
+	path = components/qits-integrations/qits-integrations-angular-jslib
+	url = ../qits-integrations-angular-jslib.git
+	ignore = all
+	branch = main
+	update = merge
+[submodule "qits-integrations-quarkus-javalib"]
+	path = components/qits-integrations/qits-integrations-quarkus-javalib
+	url = ../qits-integrations-quarkus-javalib.git
+	ignore = all
+	branch = main
+	update = merge
+[submodule "qits-stt-goservice"]
+	path = components/qits-stt/qits-stt-goservice
+	url = ../qits-stt-goservice.git
+	ignore = all
+	branch = main
+	update = merge
+[submodule "qits-certificates-goservice"]
+	path = components/qits-certificates/qits-certificates-goservice
+	url = ../qits-certificates-goservice.git
+	ignore = all
+	branch = main
+	update = merge
+[submodule "qits-network-access-goservice"]
+	path = components/qits-network-access/qits-network-access-goservice
+	url = ../qits-network-access-goservice.git
+	ignore = all
+	branch = main
+	update = merge
+[submodule "qits-projects-goservice"]
+	path = components/qits-projects/qits-projects-goservice
+	url = ../qits-projects-goservice.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-events-goservice"]
+	path = components/qits-events/qits-events-goservice
+	url = ../qits-events-goservice.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-eventstream-javalib"]
+	path = components/qits-eventstream/qits-eventstream-javalib
+	url = ../qits-eventstream-javalib.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-idp-goservice"]
+	path = components/qits-idp/qits-idp-goservice
+	url = ../qits-idp-goservice.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-build-images-oci"]
+	path = components/qits-build-images/qits-build-images-oci
+	url = ../qits-build-images-oci.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-bootstrap-cli"]
+	path = components/qits-bootstrap/qits-bootstrap-cli
+	url = ../qits-bootstrap-cli.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-deployments-goservice"]
+	path = components/qits-deployments/qits-deployments-goservice
+	url = ../qits-deployments-goservice.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-workspace-oci"]
+	path = components/qits-workspaces/qits-workspace-oci
+	url = ../qits-workspace-oci.git
+	ignore = all
+	branch = main
+	update = merge
+[submodule "qits-database-oci"]
+	path = components/qits-database/qits-database-oci
+	url = ../qits-database-oci.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-githost-goservice"]
+	path = components/qits-githost/qits-githost-goservice
+	url = ../qits-githost-goservice.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-containers-service"]
+	path = components/qits-containers/qits-containers-service
+	url = ../qits-containers-service.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-idp-frontend"]
+	path = components/qits-idp/qits-idp-frontend
+	url = ../qits-idp-frontend.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-orchestrator-goservice"]
+	path = components/qits-orchestrator/qits-orchestrator-goservice
+	url = ../qits-orchestrator-goservice.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-maintenance-goservice"]
+	path = components/qits-maintenance/qits-maintenance-goservice
+	url = ../qits-maintenance-goservice.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-system-goservice"]
+	path = components/qits-system/qits-system-goservice
+	url = ../qits-system-goservice.git
+	ignore = all
+	update = merge
+	branch = main
+[submodule "qits-workspace-editor-oci"]
+	path = components/qits-workspaces/qits-workspace-editor-oci
+	url = ../qits-workspace-editor-oci.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-platform-access-monorepo"]
+	path = components/qits-platform-access/qits-platform-access-monorepo
+	url = ../qits-platform-access-monorepo.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-landing-app"]
+	path = components/qits-landing/qits-landing-app
+	url = ../qits-landing-app.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-containers-javalib"]
+	path = components/qits-containers/qits-containers-javalib
+	url = ../qits-containers-javalib.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-runner-javalib"]
+	path = components/qits-runner/qits-runner-javalib
+	url = ../qits-runner-javalib.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-system-runner-daemon"]
+	path = components/qits-system/qits-system-runner-daemon
+	url = ../qits-system-runner-daemon.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-system-runner-godaemon"]
+	path = components/qits-system/qits-system-runner-godaemon
+	url = ../qits-system-runner-godaemon.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-bootstrap-javalib"]
+	path = components/qits-bootstrap/qits-bootstrap-javalib
+	url = ../qits-bootstrap-javalib.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-integrations-golib"]
+	path = components/qits-integrations/qits-integrations-golib
+	url = ../qits-integrations-golib.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-eventstream-golib"]
+	path = components/qits-eventstream/qits-eventstream-golib
+	url = ../qits-eventstream-golib.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-dns-service"]
+	path = components/qits-dns/qits-dns-service
+	url = ../qits-dns-service.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-gateway-service"]
+	path = components/qits-gateway/qits-gateway-service
+	url = ../qits-gateway-service.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-public-service"]
+	path = components/qits-public/qits-public-service
+	url = ../qits-public-service.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-egress-goservice"]
+	path = components/qits-egress/qits-egress-goservice
+	url = ../qits-egress-goservice.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-toggles-goservice"]
+	path = components/qits-toggles/qits-toggles-goservice
+	url = ../qits-toggles-goservice.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-system-golib"]
+	path = components/qits-system/qits-system-golib
+	url = ../qits-system-golib.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-workspaces-goservice"]
+	path = components/qits-workspaces/qits-workspaces-goservice
+	url = ../qits-workspaces-goservice.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-artifacts-goservice"]
+	path = components/qits-artifacts/qits-artifacts-goservice
+	url = ../qits-artifacts-goservice.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-release-service"]
+	path = components/qits-release/qits-release-service
+	url = ../qits-release-service.git
+	branch = main
+	ignore = all
+	update = merge
+[submodule "qits-onboarding-goservice"]
+	path = components/qits-onboarding/qits-onboarding-goservice
+	url = ../qits-onboarding-goservice.git
+	branch = main
+	ignore = all
+	update = merge

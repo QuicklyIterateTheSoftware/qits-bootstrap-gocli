@@ -1,0 +1,34 @@
+archetype: go-service
+
+artifacts:
+  # THE RUNNER IS AN IMAGE, and only an image (qits-4294): the Go port of qits-system-runner-daemon.
+  # It publishes under its OWN repository, qits/qits-system-runner-go, not the Java runner's
+  # qits/qits-system-runner: qits-maintenance bumps a pin to the newest version of an image name, so
+  # sharing the name would move qits-system's service pin (Dockerfile.pins SYSTEM_RUNNER) to the Go
+  # runner and roll every target over at once. During the rollout a target is moved by its own
+  # runner pin (`qits targets runner-image set`), which accepts either repository; a Java runner
+  # rolls over onto the Go image like onto any other, and back. At the retire step the service pin
+  # moves to this repository. docker/Dockerfile's last stage is the image.
+  - type: docker
+    name: qits/qits-system-runner-go
+    sbom: .sbom/sbom.json
+    build:
+      args:
+        QITS_VERSION: "${VERSION}"
+
+# THE CONSUMER PACTS (qits-4803): every HTTP call the runner makes to another qits service, through its
+# real client code against the providers' golden masters (internal/contracts), flat in pacts/ as
+# qits-system-runner-godaemon_<provider>.json. The platform packs each as
+# eu.wohlben.qits:qits-system-runner-godaemon-pacts-<provider> and publishes it only when it changed.
+# The frames of the websocket to qits-system are no pact: README.md, "Contracts".
+contracts:
+  application: qits-system-runner
+  provider: qits-system-runner-godaemon
+  # No former-providers: no pact names the Java runner (qits-system-runner-daemon) as its provider,
+  # so there is nothing this repository would serve on its behalf.
+  pacts:
+    qits-egress-service: { packages: [maven] }
+    qits-idp-service: { packages: [maven] }
+    qits-network-access-service: { packages: [maven] }
+    qits-observability-goservice: { packages: [maven] }
+    qits-system-goservice: { packages: [maven] }

@@ -1,0 +1,24 @@
+# How this repository releases: the packaged go-service recipe (qits-4039).
+#
+# The Go service now owns host: maintenance, @apidocs/qits-maintenance, and qits-maintenance
+# contracts; `provider` remains qits-maintenance-service so every deployed consumer pact
+# continues to be verified without renaming.
+archetype: go-service
+
+artifacts:
+  - { type: docker, name: qits/qits-maintenance-goservice, sbom: .sbom/sbom.json }
+  - { type: docs, name: "@apidocs/qits-maintenance", path: docs/openapi.yml }
+
+contracts:
+  application: qits-maintenance
+  provider: qits-maintenance-service
+  golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
+  entities: docs/entities.json
+  database: docs/database/
+  pacts:
+    qits-certificates-service: { packages: [maven] }
+    qits-deployments-service: { packages: [maven] }
+    qits-events-service: { packages: [maven] }
+    qits-idp-service: { packages: [maven] }
+    qits-projects-service: { packages: [maven] }
+    qits-system-service: { packages: [maven] }

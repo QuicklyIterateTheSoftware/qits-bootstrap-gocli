@@ -1,0 +1,31 @@
+# How this repository releases: the packaged go-service recipe.
+#
+# Owns the qits-system API docs (@apidocs/qits-system) and contract bundle (@contracts/qits-system).
+# The Java qits-system-service is retired (qits-4058).
+archetype: go-service
+
+artifacts:
+  - { type: docker, name: qits/qits-system-go, sbom: .sbom/sbom.json }
+  - { type: docs, name: "@apidocs/qits-system", path: docs/openapi.yml }
+
+# THE CONTRACTS.
+# - application: qits-system, so the golden masters and @apidocs/qits-system keep their names.
+# - provider: the consumers publish their pacts for this repository (pacts are named by
+#   repository), and TestConsumerPacts verifies those, as published (deployed and rollback
+#   versions).
+contracts:
+  application: qits-system
+  provider: qits-system-goservice
+  golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
+  entities: docs/entities.json
+  database: docs/database/
+  pacts:
+    qits-certificates-service: { packages: [maven] }
+    qits-events-service: { packages: [maven] }
+    qits-idp-service: { packages: [maven] }
+    qits-projects-goservice: { packages: [maven] }
+    qits-egress-service: { packages: [maven] }
+    # qits-4232: every install line mints a TARGET token, and rotation revokes the previous one.
+    qits-onboarding-goservice: { packages: [maven] }
+    # qits-4786: a target's runner image is pinned only to a tag qits-artifacts holds.
+    qits-artifacts-goservice: { packages: [maven] }
