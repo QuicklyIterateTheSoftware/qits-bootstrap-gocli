@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"sort"
 	"strings"
 	"sync"
@@ -153,7 +154,7 @@ func TestBootOrderEstateThePushesAreEveryHostedRepositoryThatIsNoDeploy(t *testi
 	// (qits-1245) are no part of the wrapper.
 	assertNone(t, "pushes", order.Pushes, "workspaces-runner-daemon", "spa-workspaces")
 	// The read-only repositories are read, never hosted.
-	assertNone(t, "pushes", order.Pushes, ReadOnlyRepos...)
+	assertNone(t, "pushes", order.Pushes, model.ReadOnlyRepos...)
 	if len(order.Unnamed) != 0 {
 		t.Errorf("repositories NameOf cannot name: %v", order.Unnamed)
 	}
@@ -252,7 +253,7 @@ func TestBootOrderEstateTheDroppedDeployPairsAreReallyNotKept(t *testing.T) {
 func TestBootOrderEstateTheGoLibrariesReplayBeforeTheGoServices(t *testing.T) {
 	_, _, order := fixtureEstate(t)
 	assertAll(t, "replays", order.Replays, "integrations-golib", "eventstream-golib", "system-golib")
-	assertAll(t, "deploys", order.Deploys, Githost, Workspaces)
+	assertAll(t, "deploys", order.Deploys, model.Githost, model.Workspaces)
 	assertNone(t, "deploys", order.Deploys, "integrations-golib", "eventstream-golib", "workspaces",
 		"workspaces-service")
 	assertNone(t, "pushes", order.Pushes, "workspaces", "workspaces-service")
@@ -336,10 +337,10 @@ func TestCutoverRulesOverTheEstate(t *testing.T) {
 		pairs := ExpandRules(Rules, deploys)
 		anyAfterDeployer := false
 		for _, rule := range pairs {
-			if rule.Before == Deployments {
+			if rule.Before == model.Deployments {
 				t.Errorf("%+v puts the deployer before something", rule)
 			}
-			if rule.After == Deployments {
+			if rule.After == model.Deployments {
 				anyAfterDeployer = true
 			}
 			if rule.Before == rule.After {

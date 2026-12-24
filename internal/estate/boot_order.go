@@ -3,6 +3,7 @@ package estate
 import (
 	"container/heap"
 	"errors"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"regexp"
 	"sort"
 	"strings"
@@ -55,7 +56,7 @@ import (
 //     cutover resolved; both went with their submodules, and the derivation follows the wrapper.
 //     qits-system-runner-daemon (2026-10-23, qits-1535) was the Java runner and
 //     qits-runner-javalib (qits-1547) the library it compiled against, both until qits-4858: they
-//     are in RetiredRepos while a wrapper still declares them.
+//     are in model.RetiredRepos while a wrapper still declares them.
 //
 // The replays are the pushes another repository pins at a release version, replayed on a fresh
 // platform because a pin is only as good as the registry behind it (decided in qits-3: being
@@ -166,7 +167,7 @@ func DeriveBootOrderWith(g *graph.ProjectGraph, source graph.ProjectSource, rule
 
 	var unnamed []string
 	for _, node := range g.Nodes() {
-		if _, ok := NameOf(node); !ok {
+		if _, ok := model.NameOf(node); !ok {
 			unnamed = append(unnamed, node)
 		}
 	}
@@ -311,7 +312,7 @@ func names(repositories []string) []string {
 
 // Name is the model name, or the repository name for one the model does not know.
 func Name(repository string) string {
-	if name, ok := NameOf(repository); ok {
+	if name, ok := model.NameOf(repository); ok {
 		return name
 	}
 	return repository

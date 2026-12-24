@@ -1,6 +1,7 @@
 package estate
 
 import (
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"reflect"
 	"sort"
 	"testing"
@@ -145,7 +146,7 @@ func TestEstateOverTheFixture(t *testing.T) {
 	if got := estate.Application("no-such-name"); got != "qits-no-such-name" {
 		t.Errorf("an unknown name keeps the model's application, not %s", got)
 	}
-	if !estate.CarriesVersionIdentity("oci") || !estate.CarriesVersionIdentity(Githost) {
+	if !estate.CarriesVersionIdentity("oci") || !estate.CarriesVersionIdentity(model.Githost) {
 		t.Error("a replay and a deploy carry version identity")
 	}
 	if estate.CarriesVersionIdentity("spa-idp") {

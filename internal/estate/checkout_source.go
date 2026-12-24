@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"sort"
 	"strings"
 	"time"
@@ -17,7 +18,7 @@ import (
 // graph.ProjectSource a ProjectGraph of this estate is built from (qits-3).
 //
 // The nodes are the wrapper's submodules, keyed by repository name (the url's last segment, see
-// graph.ParseGitmodules) and sorted by it, less ReadOnlyRepos: those are read by the boot and
+// graph.ParseGitmodules) and sorted by it, less model.ReadOnlyRepos: those are read by the boot and
 // never hosted, deployed or replayed, so they are no part of the order.
 //
 // Every fact is read once, when the source is made. A declaration that will not parse is the
@@ -126,7 +127,7 @@ type atRef struct {
 func (a atRef) Gitmodules() (string, error) { return a.gitmodules, nil }
 
 func (a atRef) Files(submodule graph.Submodule) (graph.RepositoryFiles, error) {
-	name, ok := SourceNameOf(submodule.Name)
+	name, ok := model.SourceNameOf(submodule.Name)
 	if !ok {
 		return nil, fmt.Errorf("%s is a submodule of the wrapper and no repository of the model", submodule.Name)
 	}
@@ -143,8 +144,8 @@ func ReadCheckouts(checkouts Checkouts) (*CheckoutProjectSource, error) {
 	files := map[string]graph.RepositoryFiles{}
 	var names []string
 	for _, submodule := range graph.ParseGitmodules(gitmodules) {
-		if IsExcludedFromBuild(submodule.Name) ||
-			IsArchivedSubmodule(submodule.Entry, submodule.Path, submodule.Name) {
+		if model.IsExcludedFromBuild(submodule.Name) ||
+			model.IsArchivedSubmodule(submodule.Entry, submodule.Path, submodule.Name) {
 			continue
 		}
 		if _, known := files[submodule.Name]; known {
@@ -337,7 +338,7 @@ func Internal(ecosystem graph.Ecosystem, name string) bool {
 	case graph.Go:
 		// A platform module, qits.<domain>/<repository>[/<dir>] (qits-3155). The shape, never
 		// this run's domain: the module path spells the domain the platform was booted with.
-		return PlatformModule(name)
+		return model.PlatformModule(name)
 	}
 	return false
 }
@@ -356,8 +357,8 @@ func checkoutPins(files graph.RepositoryFiles) ([]graph.Pin, error) {
 			// As release.yml names the module, and at the release its Go version names, so the
 			// pin meets its producer (qits-3155).
 			resolved = append(resolved, graph.Pin{
-				Coordinate:   graph.Coordinate{Ecosystem: graph.Go, Name: DeclaredModuleName(pin.Name)},
-				Version:      ReleaseOrSelf(pin.Version),
+				Coordinate:   graph.Coordinate{Ecosystem: graph.Go, Name: model.DeclaredModuleName(pin.Name)},
+				Version:      model.ReleaseOrSelf(pin.Version),
 				ManifestPath: pin.ManifestPath, Location: pin.Location})
 			continue
 		}

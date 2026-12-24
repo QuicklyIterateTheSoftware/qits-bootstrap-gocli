@@ -3,6 +3,7 @@ package estate
 import (
 	"os"
 	"path/filepath"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"regexp"
 	"strings"
 )
@@ -113,7 +114,7 @@ func ParseGitModules(text string) GitModules {
 		if hasURL {
 			repo = gitModulesRepository(url)
 		}
-		if !IsArchivedSubmodule(name, paths[name], repo) {
+		if !model.IsArchivedSubmodule(name, paths[name], repo) {
 			entries = append(entries, GitModulesEntry{Name: name, Path: paths[name], URL: url})
 		}
 	}

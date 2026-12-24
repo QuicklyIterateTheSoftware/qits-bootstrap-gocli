@@ -1,5 +1,7 @@
 package estate
 
+import "qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
+
 // CutoverRules are the deploy-order constraints no declaration carries (qits-3): the cutover
 // reasons the hand-kept deploy list used to give in prose, as pairs in MODEL names. BootOrder
 // sorts the deploys over these plus the RUNTIME edges the declarations derive, and nothing else.
@@ -75,21 +77,21 @@ const EveryOther = "*"
 
 // Rules is the rules, wildcards first in the order their targets go LAST to first.
 var Rules = []Rule{
-	{EveryOther, Deployments,
+	{EveryOther, model.Deployments,
 		"qits-deployments at the very end — its deployment is the self-update handoff."},
-	{Artifacts, Githost,
+	{model.Artifacts, model.Githost,
 		"The byte plane's three sit together, and their order inside it is forced." +
 			" qits-githost comes after qits-artifacts"},
-	orchestratorRule(Artifacts),
-	maintenanceRule(Projects),
-	maintenanceRule(Artifacts),
-	maintenanceRule(Githost),
-	systemRule(Orchestrator),
-	systemRule(Maintenance),
+	orchestratorRule(model.Artifacts),
+	maintenanceRule(model.Projects),
+	maintenanceRule(model.Artifacts),
+	maintenanceRule(model.Githost),
+	systemRule(model.Orchestrator),
+	systemRule(model.Maintenance),
 }
 
 func orchestratorRule(before string) Rule {
-	return Rule{before, Orchestrator,
+	return Rule{before, model.Orchestrator,
 		"Its first process is the platform's unified deletion run, which drives" +
 			" qits-artifacts and the deployer, and each of" +
 			" those is above it here. [...] it holds a scheduler, so a cutover" +
@@ -98,7 +100,7 @@ func orchestratorRule(before string) Rule {
 }
 
 func maintenanceRule(before string) Rule {
-	return Rule{before, Maintenance,
+	return Rule{before, model.Maintenance,
 		"It reads the catalog from qits-projects, the manifests from qits-githost, the" +
 			" versions from qits-artifacts and qits-platform-mirror — four callees," +
 			" every one of them above it here."}

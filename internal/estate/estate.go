@@ -3,12 +3,13 @@
 // it, the CutoverRules no declaration carries, the wrapper's own .gitmodules index, and the root
 // order command that prints all of it. It is the Go port of qits-bootstrap-cli's
 // platform/Estate, BootOrder, CutoverRules, GitModules, CheckoutProjectSource,
-// DirectoryRepositoryFiles, RefRepositoryFiles and OrderCommand, with the slices of PlatformModel
-// and GoSeed they read.
+// DirectoryRepositoryFiles, RefRepositoryFiles and OrderCommand. PlatformModel and GoSeed are
+// internal/model, which this package imports.
 package estate
 
 import (
 	"fmt"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/graph"
 )
@@ -48,10 +49,10 @@ func DeriveEstate(checkouts Checkouts) (*Estate, error) {
 	estate := &Estate{Order: order, Source: source, Graph: g}
 	// Only the seed: its stack, its idp clients and its hand-overs are written with the model's
 	// name before any deployer runs. Every other application is asked of its declaration.
-	for _, name := range Core {
-		if declared := estate.Application(name); declared != Application(name) {
+	for _, name := range model.Core {
+		if declared := estate.Application(name); declared != model.Application(name) {
 			return nil, fmt.Errorf("%s declares the application %s, and this program seeds it as %s. "+
-				"Correct PlatformModel", Repo(name), declared, Application(name))
+				"Correct PlatformModel", model.Repo(name), declared, model.Application(name))
 		}
 	}
 	return estate, nil
@@ -63,11 +64,11 @@ func DeriveEstate(checkouts Checkouts) (*Estate, error) {
 func (e *Estate) Application(name string) string {
 	repository, ok := e.repository(name)
 	if !ok {
-		return Application(name)
+		return model.Application(name)
 	}
 	deployment, ok := e.Source.Deployment(repository)
 	if !ok {
-		return Application(name)
+		return model.Application(name)
 	}
 	if deployment.Application == "" {
 		return repository
@@ -172,7 +173,7 @@ func (e *Estate) AndroidApps() []string {
 func (e *Estate) SourceRepos() []string {
 	var all []string
 	seen := map[string]bool{}
-	for _, name := range append(e.Repos(), ReadOnlyRepos...) {
+	for _, name := range append(e.Repos(), model.ReadOnlyRepos...) {
 		if !seen[name] {
 			seen[name] = true
 			all = append(all, name)
