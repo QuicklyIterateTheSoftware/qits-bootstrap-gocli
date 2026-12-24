@@ -1,5 +1,3 @@
-//go:build port_rest
-
 package main
 
 import (

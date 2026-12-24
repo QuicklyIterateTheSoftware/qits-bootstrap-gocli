@@ -1,5 +1,3 @@
-//go:build port_rest && port_seed && port_pipeline
-
 package phases
 
 import (

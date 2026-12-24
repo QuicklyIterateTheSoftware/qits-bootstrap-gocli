@@ -1,5 +1,3 @@
-//go:build port_seed && port_pipeline
-
 package phases
 
 // THE StoreSeedTest CASES THAT NEED ANOTHER PART OF THE PORT: the npm half needs npmClosure and

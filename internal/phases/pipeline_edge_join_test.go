@@ -1,5 +1,3 @@
-//go:build port_pipeline
-
 package phases
 
 // Slice 4's tests that need another slice's real code: run at the join, with -tags port_pipeline.

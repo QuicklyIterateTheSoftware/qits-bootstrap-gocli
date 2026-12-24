@@ -1,5 +1,3 @@
-//go:build port_pipeline
-
 package phases
 
 // --- the train: what a release owes its consumers, and main's push ---------------------------

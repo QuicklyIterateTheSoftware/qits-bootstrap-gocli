@@ -1,5 +1,3 @@
-//go:build port_pipeline
-
 package phases
 
 // --- the train: one qits-release request per repository (qits-4061) --------------------------
