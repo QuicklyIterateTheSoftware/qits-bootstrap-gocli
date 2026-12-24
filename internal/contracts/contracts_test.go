@@ -101,7 +101,12 @@ func TestEveryCallHasAPact(t *testing.T) {
 		// TODO(qits-4295): the orchestrator writes .config/qits/release.yml; drop this skip then.
 		t.Skipf("%s is not written yet: the guard reads the pacts it declares", contracts.ReleaseConfig)
 	}
-	contracts.Guard(t, contracts.GuardOptions{Pacts: consumerPacts(ownPacts(t))})
+	contracts.Guard(t, contracts.GuardOptions{Pacts: consumerPacts(ownPacts(t)), Excluded: map[string]string{
+		"internal/ingress.Server.handle": "a reverse proxy, not an API call: the bootstrap ingress relays a" +
+			" progress-page request its policy permits to this run's own UI upstream and streams back" +
+			" whatever that answered, holding no credential; it reads no qits service's API, so no" +
+			" row is owed for what it passes through",
+	}})
 }
 
 // The recorded request of each row, for the method guard.

@@ -52,19 +52,30 @@ var uncalledMethods = map[string]string{
 }
 
 // directSites are the direct call sites outside the API types: a fragment of the call's own text,
-// and the row it is ("row: <provider> <operationId> <status>") or the reason it is none.
+// and the row it is ("row: <provider> <operationId> <status>") or the reason it is none. Each is
+// named as the Java's DIRECT_SITES named its counterpart; the Go window is the call's line, so a
+// fragment is the receiver and the call rather than the path, which sits on the next line.
 //
-// TODO(qits-4295): the fragments are the Java phases' spelling. The agents porting the phases
-// make each one the Go call's text; until then a site no code has is logged rather than failed.
+// The Java's pattern matched only http.<verb>( and HttpRequest.newBuilder(, so two of its
+// counterparts are no direct site there: Boot.releasePublishCredential's publishCredential.delete()
+// and the zone's zone.delete(…). The Go pattern matches any .<Verb>(ctx, so those two — and the
+// one git call it also catches — are named here with what they are.
 var directSites = map[string]string{
-	"/q/health/ready":               "excluded: a readiness probe",
-	"/api/events/software-released": "row: qits-deployments-goservice softwareReleased 401",
-	"http.get(probe.what()": "excluded: names-ready asks whether a public name answers over TLS at all —" +
+	"return func(ctx context.Context) api.Response { return b.HTTP.Get(ctx, url, map[string]string{}) }": "excluded: a readiness probe" +
+		" (seed-health's get, every url it is handed ends in /q/health/ready)",
+	"pipelineWarmWhenGuardRefused(b.HTTP.PostJSON(ctx,": "row: qits-deployments-goservice softwareReleased 401",
+	"b.HTTP.Get(ctx, probe.What": "excluded: names-ready asks whether a public name answers over TLS at all —" +
 		" any status is an answer, so no service's API is read. Its private" +
 		" hosts are asked the same way by api/HttpProbe, in a helper",
-	"http.get(anchorsUrl": "excluded: docker-anchor reads qits-certificates' public CA bundle" +
+	"b.HTTP.Get(ctx, anchorsURL": "excluded: docker-anchor reads qits-certificates' public CA bundle" +
 		" (GET /api/anchors, open to all, PEM text): no credential and no" +
 		" JSON body to hold a contract row against (qits-3273)",
+	"return credential.Delete(ctx)": "excluded: BootstrapPublishCredential.Delete, an API type's own method" +
+		" (the Java's publishCredential.delete()): its request is made inside internal/api," +
+		" and the first half of this guard holds it to a row",
+	"answer = zone.Delete(ctx, relative, step.Type)": "excluded: the Hetzner DNS zone (the Java's" +
+		" zone.delete): a third party's API, which publishes no golden masters to hold a row against",
+	"sha := b.Git.Head(ctx, webui)": "excluded: git rev-parse HEAD in a checkout, not an HTTP call",
 }
 
 // directCall is a Requester method called outside internal/api, or the package's Post.
@@ -257,8 +268,7 @@ func TestEveryDirectCallSiteIsNamed(t *testing.T) {
 	}
 	for _, s := range sortedNames(directSites) {
 		if !seen[s] {
-			// TODO(qits-4295): t.Errorf once the phases are ported.
-			t.Logf("directSites names '%s', which no call has (yet: the phases are not ported)", s)
+			t.Errorf("directSites names '%s', which no call has", s)
 		}
 	}
 	// The row a site names exists even while no code has the site.
