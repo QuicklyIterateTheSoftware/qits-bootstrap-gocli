@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
@@ -191,7 +190,7 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 			credentials := s.seedPgCredentials()
 			values := make([]string, len(credentials))
 			for i, credential := range credentials {
-				value, err := seedPgPassword(pc, state, credential.key, credential.configKey)
+				value, err := seedPgPassword(pc, b.Config, state, credential.key, credential.configKey)
 				if err != nil {
 					return err
 				}
@@ -487,32 +486,16 @@ func seedProvision(ctx context.Context, pc engine.PhaseContext, admin platform.P
 	return nil
 }
 
-// seedConfigValue is ConfigProvider.getConfig().getOptionalValue(property): a property that is
-// given, blank being none. SmallRye's environment source, which is what a run of this program
-// gives such a property through: the exact name (qits.pg.superuser-password), then with every
-// other character an underscore, then upper case (QITS_PG_SUPERUSER_PASSWORD). A test hands in its
-// own.
-var seedConfigValue = func(property string) (string, bool) {
-	underscored := seedNonAlnum.ReplaceAllString(property, "_")
-	for _, name := range []string{property, underscored, strings.ToUpper(underscored)} {
-		if value, ok := os.LookupEnv(name); ok && strings.TrimSpace(value) != "" {
-			return value, true
-		}
-	}
-	return "", false
-}
-
-var seedNonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
-
 // seedPgPassword is a postgres password, given > kept > generated, like every other credential
-// this bootstrap resolves. The ORIGIN reaches the screen; the value never does.
+// this bootstrap resolves. Given is ConfigProvider.getConfig().getOptionalValue(configKey): the
+// .env file or the environment (config.BootstrapConfig.Lookup). The ORIGIN reaches the screen; the value never does.
 //
 // A given one has to be hex too. It is assembled into DDL, which cannot be parametrized, so the
 // charset is checked here — where the failure can name the key that was set — rather than three
 // statements later.
-func seedPgPassword(pc engine.PhaseContext, state *platform.BootstrapState, key, configKey string) (string, error) {
+func seedPgPassword(pc engine.PhaseContext, c config.BootstrapConfig, state *platform.BootstrapState, key, configKey string) (string, error) {
 	var value, origin string
-	if given, ok := seedConfigValue(configKey); ok {
+	if given, ok := c.Lookup(configKey); ok {
 		value, origin = given, "given ("+configKey+")"
 	} else if kept, ok := state.Value(key); ok {
 		value, origin = kept, "kept"

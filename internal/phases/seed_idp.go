@@ -45,7 +45,7 @@ func (s *seedPhases) idpBootstrapClient() engine.Phase {
 				return err
 			}
 			var origin, value string
-			if given, ok := seedConfigValue("qits.idp.client." + client + ".secret"); ok {
+			if given, ok := b.Config.Lookup("qits.idp.client." + client + ".secret"); ok {
 				value, origin = given, "given"
 			} else if kept, ok := state.BootstrapSecret(client); ok {
 				value, origin = kept, "kept"

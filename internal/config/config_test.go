@@ -377,3 +377,40 @@ func TestConversions(t *testing.T) {
 		t.Errorf("a port that is not a number: %v", err)
 	}
 }
+
+// The password overrides are read as the Java's ConfigProvider read them: from the .env file as
+// well as the environment, under any of SmallRye's three spellings, the environment winning and a
+// blank value being none.
+func TestLookupReadsTheDotEnvFileAsWellAsTheEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(
+		"QITS_PG_SUPERUSER_PASSWORD=0123456789abcdef\n"+
+			"qits_pg_events_password=1111111111111111\n"+
+			"qits.idp.client.prod-qits-bootstrap.secret=s3cr3t\n"+
+			"QITS_PG_GITHOST_PASSWORD=from-the-file\n"+
+			"QITS_PG_ARTIFACTS_PASSWORD=   \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(dir, []string{"QITS_PG_GITHOST_PASSWORD=from-the-shell",
+		"QITS_IDP_CLIENT_PROD_QITS_BOOTSTRAP_SECRET="})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		property, want string
+		given          bool
+	}{
+		{"qits.pg.superuser-password", "0123456789abcdef", true},
+		{"qits.pg.events-password", "1111111111111111", true},
+		{"qits.idp.client.prod-qits-bootstrap.secret", "s3cr3t", true},
+		{"qits.pg.githost-password", "from-the-shell", true},
+		{"qits.pg.artifacts-password", "", false},
+		{"qits.pg.deployments-password", "", false},
+	}
+	for _, c2 := range cases {
+		got, given := c.Lookup(c2.property)
+		if got != c2.want || given != c2.given {
+			t.Errorf("%s = %q %v, want %q %v", c2.property, got, given, c2.want, c2.given)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 )
@@ -60,26 +61,31 @@ func TestSeedStoreTheGoServicesSeedStorageIsWhatTheyDeclare(t *testing.T) {
 }
 
 // A postgres password is given > kept > generated, and only hex is accepted, naming the key. Not a
-// case of the Java tests: the Go seam (seedConfigValue) for what ConfigProvider answered.
+// case of the Java tests: given is what ConfigProvider answered, here the configuration's own
+// Lookup over the names the run was configured with.
 func TestSeedStorePgPasswordIsGivenKeptOrGenerated(t *testing.T) {
 	const hex = "0123456789abcdef0123456789abcdef"
 	given := map[string]string{}
-	saved := seedConfigValue
-	seedConfigValue = func(property string) (string, bool) { v, ok := given[property]; return v, ok }
-	t.Cleanup(func() { seedConfigValue = saved })
+	configured := func() config.BootstrapConfig {
+		c, err := config.FromEnv(given)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
 
 	state := platform.NewBootstrapState(filepath.Join(t.TempDir(), platform.BootstrapStateFileName))
 	rec := &recorder{}
-	generated, err := seedPgPassword(rec, state, "PG_EVENTS_PASSWORD", "qits.pg.events-password")
+	generated, err := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password")
 	if err != nil || !platform.PgIsPassword(generated) {
 		t.Fatalf("generated %q: %v", generated, err)
 	}
 	state.Put("PG_EVENTS_PASSWORD", hex)
-	if kept, _ := seedPgPassword(rec, state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); kept != hex {
+	if kept, _ := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); kept != hex {
 		t.Fatalf("kept %q", kept)
 	}
-	given["qits.pg.events-password"] = "fedcba9876543210fedcba9876543210"
-	if value, _ := seedPgPassword(rec, state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); value != "fedcba9876543210fedcba9876543210" {
+	given["QITS_PG_EVENTS_PASSWORD"] = "fedcba9876543210fedcba9876543210"
+	if value, _ := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); value != "fedcba9876543210fedcba9876543210" {
 		t.Fatalf("given %q", value)
 	}
 	want := []string{"  PG_EVENTS_PASSWORD       generated", "  PG_EVENTS_PASSWORD       kept",
@@ -92,8 +98,8 @@ func TestSeedStorePgPasswordIsGivenKeptOrGenerated(t *testing.T) {
 			t.Fatal("a value reached the screen")
 		}
 	}
-	given["qits.pg.events-password"] = "not-hex'; drop"
-	if _, err := seedPgPassword(rec, state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); err == nil ||
+	given["QITS_PG_EVENTS_PASSWORD"] = "not-hex'; drop"
+	if _, err := seedPgPassword(rec, configured(), state, "PG_EVENTS_PASSWORD", "qits.pg.events-password"); err == nil ||
 		!strings.HasPrefix(err.Error(), "PG_EVENTS_PASSWORD is not 16-64 hex characters.") {
 		t.Fatalf("refusal %v", err)
 	}
@@ -102,9 +108,6 @@ func TestSeedStorePgPasswordIsGivenKeptOrGenerated(t *testing.T) {
 // idp-bootstrap-client keeps what a previous run recorded and records what it resolved. Not a case
 // of the Java tests.
 func TestSeedStoreTheBootstrapClientIsKeptAcrossRuns(t *testing.T) {
-	saved := seedConfigValue
-	seedConfigValue = func(string) (string, bool) { return "", false }
-	t.Cleanup(func() { seedConfigValue = saved })
 	b := testBoot(t, map[string]string{}, nil, nil)
 	b.State.WrapperDir = t.TempDir()
 

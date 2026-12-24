@@ -7,7 +7,10 @@
 // a plain loader with the same keys, the same defaults and the same conversions (see load.go).
 package config
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // ORGURL is the org that holds the platform's own estate.
 const ORGURL = "https://github.com/QuicklyIterateTheSoftware"
@@ -371,4 +374,24 @@ type BootstrapConfig struct {
 	// is a branch nothing listens to, and seeding one would leave a dead ref on every repository
 	// of every platform this program touches. main is the trunk, a tag is the release, and there
 	// is no third ref.
+
+	// given is every name the run was configured with — the .env file's and the environment's,
+	// merged as Load merges them — for the properties no knob above maps (Lookup).
+	given map[string]string
+}
+
+// Lookup is ConfigProvider.getConfig().getOptionalValue(property) for a property no knob maps —
+// qits.pg.<role>-password, qits.idp.client.<id>.secret: given, blank being none. It reads the
+// same merged sources as the knobs, the .env file included, which is where the Java's
+// ConfigProvider found such a property too (the DotEnvConfigSourceProvider is an environment
+// source). SmallRye's environment-source rules: the exact name (qits.pg.superuser-password), then
+// with every other character an underscore, then upper case (QITS_PG_SUPERUSER_PASSWORD).
+func (c BootstrapConfig) Lookup(property string) (string, bool) {
+	underscored := nonAlnum.ReplaceAllString(property, "_")
+	for _, name := range []string{property, underscored, strings.ToUpper(underscored)} {
+		if value, ok := c.given[name]; ok && strings.TrimSpace(value) != "" {
+			return value, true
+		}
+	}
+	return "", false
 }

@@ -140,6 +140,10 @@ func FromEnv(env map[string]string) (BootstrapConfig, error) {
 			errs = append(errs, fmt.Errorf("%s %w", EnvKey(k.property), err))
 		}
 	}
+	c.given = make(map[string]string, len(env))
+	for k, v := range env {
+		c.given[k] = v
+	}
 	return c, errors.Join(errs...)
 }
 
