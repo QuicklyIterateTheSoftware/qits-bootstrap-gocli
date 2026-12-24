@@ -1,0 +1,50 @@
+# The bootstrap payload: the Go CLI, beside the docker client it shells for a living.
+#
+# Three stages, as the Java CLI's had: `build` compiles the binary, `launcher` is what
+# bootstrap.sh takes out to start the launcher on a host that has only Docker and git, and the last
+# stage is the payload image the phases run in (host.PayloadImage names it by its content).
+FROM golang:1.27 AS build
+
+WORKDIR /src
+
+# TODO(qits-4295, cold build): go.mod requires qits.wohlben.eu/qits-integrations-golib, which no
+# public proxy serves, and its `replace` points at ../../qits-integrations/qits-integrations-golib —
+# a path outside this build context. Until a later step settles how the cold build gets the library
+# (a named build context, a vendored copy or a public module), this stage builds only on a machine
+# that supplies it; `go build` otherwise stops at module resolution.
+
+# Keep this list in lockstep with PayloadImage's content (internal/host/payload.go). Tests are
+# compiled out of the binary, so a test-only edit is still a new image here — the hash covers
+# internal/ whole, and so does this copy.
+COPY go.mod go.sum ./
+COPY cmd/ cmd/
+COPY internal/ internal/
+
+# Static, so the same file runs in the scratch launcher stage, on the host and in alpine.
+RUN CGO_ENABLED=0 go build -trimpath -o /out/qits-bootstrap ./cmd/qits-bootstrap
+
+# What bootstrap.sh takes out to start the launcher on the host. No part of the payload.
+FROM scratch AS launcher
+
+COPY --from=build /out/qits-bootstrap /qits-bootstrap
+
+FROM alpine:3.22 AS payload
+
+# Everything the CLI shells is in the runtime image, so its capability and mount model stay the
+# Java payload's.
+#
+# buildx is kept for ONE job now: sweeping the qits-bootstrap-builder* builders a host may still
+# carry from before the builds moved to qits-buildkitd.  Nothing here builds with it, and buildctl
+# is not installed at all — the client runs out of the buildkit image itself.
+RUN apk add --no-cache \
+        ca-certificates \
+        docker-cli \
+        docker-cli-buildx \
+        docker-cli-compose \
+        git
+
+WORKDIR /work
+
+COPY --from=build /out/qits-bootstrap /usr/local/bin/qits-bootstrap
+
+ENTRYPOINT ["/usr/local/bin/qits-bootstrap"]

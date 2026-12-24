@@ -38,6 +38,9 @@ func NewCmd(argv ...string) *Cmd {
 		timeout: DefaultTimeout, captureLimit: DefaultCaptureLimit}
 }
 
+// CmdOf is NewCmd over an argv a builder rendered.
+func CmdOf(argv []string) *Cmd { return NewCmd(argv...) }
+
 // In runs the command in this directory.
 func (c *Cmd) In(dir string) *Cmd { c.dir = dir; return c }
 
