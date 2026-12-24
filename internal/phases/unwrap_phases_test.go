@@ -1,0 +1,280 @@
+//go:build port_rest
+
+package phases
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
+)
+
+// The re-bootstrap's sweep, which is the one place unwrap deletes data on purpose. A config volume
+// is no longer special: since qits-2266 none of the three seed pullers' qits-*-config volumes holds
+// anything the bootstrap wrote — each puller writes its own config.json under /tmp/qits-docker at
+// boot instead — so a leftover one from an old host is ordinary removable platform state, taken by
+// --with-data-volumes like any other data volume. Java: UnwrapPhasesTest.
+
+func TestUnwrapClassifiesVolumes(t *testing.T) {
+	cases := []struct {
+		name           string
+		volume         string
+		data, platform bool
+	}{
+		// theDataVolumesGo
+		{"a service's data", "qits-deployments-data", true, true},
+		{"an old platform service's data", "qits-platform-artifacts-data", true, true},
+		{"the idp's data", "qits-idp-data", true, true},
+		// The new one, covered by the same pattern rather than by a line of its own.
+		{"postgres's data", "qits-oci-postgresql-data", true, true},
+		// The first-boot Maven repository: rebuilt by the next bootstrap.
+		{"the maven seed", "qits-maven-seed", true, true},
+		// Its npm twin, the @qits tarballs and seed client bundles (qits-889): the same.
+		{"the npm seed", "qits-npm-seed", true, true},
+		{"the oci seed", "qits-oci-seed", true, true},
+		// theConfigVolumesGoToo: the three seed pullers' docker credential volumes hold nothing of
+		// this program's any more (qits-2266).
+		{"the deployer's config", "qits-deployments-config", true, true},
+		{"the containers' config", "qits-containers-config", true, true},
+		{"the system's config", "qits-system-config", true, true},
+		// The edge's certificate still stays: a re-bootstrap starts the DATABASES from nothing; a
+		// Let's Encrypt certificate is neither data nor config but it is rate-limited to re-issue,
+		// and the "matches neither list" rule is what keeps it. --with-volumes still takes it.
+		{"the edge's certificate", "qits-edge-letsencrypt", false, true},
+		// theMavenDownloadCacheSurvivesADataReset: third-party jars from Maven Central. The full
+		// teardown still takes it — that sweep is about the machine.
+		{"the maven download cache", "qits-maven-cache", false, true},
+		// aVolumeMatchingNeitherListIsKept: this program did not create it and does not know what
+		// it is.
+		{"something else", "qits-something-else", false, true},
+		{"the seed with a suffix", "qits-maven-seed-extra", false, true},
+		{"somebody else's", "postgres-data", false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := unwrapIsData(c.volume); got != c.data {
+				t.Errorf("unwrapIsData(%q) = %v, want %v", c.volume, got, c.data)
+			}
+			if got := unwrapIsPlatformVolume(c.volume); got != c.platform {
+				t.Errorf("unwrapIsPlatformVolume(%q) = %v, want %v", c.volume, got, c.platform)
+			}
+		})
+	}
+}
+
+// The registry's old host port is matched as the literal it was published at: the knob that could
+// move it is gone, and a machine's old images still carry the number.
+func TestUnwrapImagesUnderTheOldRegistryPortAreStillSwept(t *testing.T) {
+	cases := map[string]bool{
+		"localhost:8081/qits/ci:latest":  true,
+		"127.0.0.1:8081/qits/ci:latest":  true,
+		"localhost:5000/someone/else:1":  false,
+		"localhost:80811/qits/ci:latest": false,
+	}
+	for ref, want := range cases {
+		if got := unwrapIsLegacyRegistryPortRef(ref); got != want {
+			t.Errorf("unwrapIsLegacyRegistryPortRef(%q) = %v, want %v", ref, got, want)
+		}
+	}
+}
+
+func unwrapRemoved() proc.ProcessResult {
+	return proc.ProcessResult{ExitCode: 0, Captured: []string{"qits-net"}, Tail: []string{"qits-net"}}
+}
+
+func unwrapFailed(output ...string) proc.ProcessResult {
+	return proc.ProcessResult{ExitCode: 1, Captured: output, Tail: output}
+}
+
+// An overlay releases its endpoints a moment after the containers go, so the first network rm
+// answers "has active endpoints" and the second or third takes it.
+func TestUnwrapANetworkThatIsStillReleasingItsEndpointsIsAskedAgain(t *testing.T) {
+	tries, pauses := 0, 0
+	result := unwrapRetrying(func() proc.ProcessResult {
+		tries++
+		if tries < 3 {
+			return unwrapFailed("Error response from daemon: network qits-net has active endpoints")
+		}
+		return unwrapRemoved()
+	}, unwrapNetworkAttempts, func() { pauses++ })
+
+	if !result.OK() || tries != 3 || pauses != 2 {
+		t.Fatalf("ok=%v tries=%d pauses=%d, want true 3 2", result.OK(), tries, pauses)
+	}
+}
+
+// Bounded: an endpoint that never goes costs the window and is then reported, not waited on.
+func TestUnwrapARemovalThatKeepsFailingGivesUpAfterTheWindow(t *testing.T) {
+	tries := 0
+	result := unwrapRetrying(func() proc.ProcessResult {
+		tries++
+		return unwrapFailed("has active endpoints")
+	}, unwrapNetworkAttempts, func() {})
+
+	if result.OK() || tries != unwrapNetworkAttempts {
+		t.Fatalf("ok=%v tries=%d, want false %d", result.OK(), tries, unwrapNetworkAttempts)
+	}
+}
+
+// Everything else is removed once: only a network detaches after the thing on it is gone.
+func TestUnwrapOneAttemptIsOneCommand(t *testing.T) {
+	tries := 0
+	unwrapRetrying(func() proc.ProcessResult {
+		tries++
+		return unwrapFailed("no such volume")
+	}, 1, func() {})
+	if tries != 1 {
+		t.Fatalf("tries = %d, want 1", tries)
+	}
+}
+
+// --- the swarm sweep ---------------------------------------------------------------------------
+
+func unwrapRun(t *testing.T, runner proc.Runner, id string, pc engine.PhaseContext) error {
+	t.Helper()
+	b := testBoot(t, map[string]string{}, runner, nil)
+	for _, phase := range newUnwrapPhases(b, false, false, false).build() {
+		if phase.ID == id {
+			return phase.Action(context.Background(), pc)
+		}
+	}
+	t.Fatalf("no phase %s", id)
+	return nil
+}
+
+// The seed is a stack, and this is how it goes.
+func TestUnwrapTheSeedStackIsRemovedByName(t *testing.T) {
+	runner := proctest.NewScripted(func([]string) proc.ProcessResult { return proctest.OK("Removing service") })
+
+	if err := unwrapRun(t, runner, "stack-rm", &recorder{}); err != nil {
+		t.Fatal(err)
+	}
+	if !unwrapContains(runner.Lines(), "docker stack rm qits") {
+		t.Fatalf("lines: %v", runner.Lines())
+	}
+}
+
+// A machine that never ran one answers "Nothing found in stack", and that is not a failure: the
+// compose-down phase after it is exactly what such a machine needs.
+func TestUnwrapAMachineWithNoStackIsWarnedAboutAndSweptOn(t *testing.T) {
+	runner := proctest.NewScripted(func([]string) proc.ProcessResult {
+		return proctest.Failed("Nothing found in stack: qits")
+	})
+	pc := &recorder{}
+
+	if err := unwrapRun(t, runner, "stack-rm", pc); err != nil {
+		t.Fatal(err)
+	}
+	var warnings []string
+	for _, line := range pc.logs {
+		if strings.HasPrefix(line, "!! ") {
+			warnings = append(warnings, line)
+		}
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "Nothing found in stack") {
+		t.Fatalf("warnings: %v", warnings)
+	}
+}
+
+// Services before containers, and by their own vocabulary: removing a task's container removes
+// nothing, because swarm starts another one.
+func TestUnwrapEveryQitsServiceIsSweptByLabelAndByName(t *testing.T) {
+	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		line := strings.Join(argv, " ")
+		switch {
+		case strings.Contains(line, "label=qits.platform.deployments.app-name"):
+			return proctest.OK("qits-pd-prod-qits-ci-a1b2c3d4")
+		case strings.Contains(line, "label=com.docker.stack.namespace=qits"):
+			return proctest.OK("qits_prod-qits-events")
+		case strings.Contains(line, "service ls --format"):
+			// The name sweep sees the label ones again, plus one no label caught.
+			return proctest.OK("qits-pd-prod-qits-ci-a1b2c3d4", "qits_prod-qits-events",
+				"qits_qits-idp", "somebody-elses-service")
+		}
+		return proctest.OK()
+	})
+
+	if err := unwrapRun(t, runner, "services", &recorder{}); err != nil {
+		t.Fatal(err)
+	}
+	lines := runner.Lines()
+	for _, want := range []string{"docker service rm qits-pd-prod-qits-ci-a1b2c3d4",
+		"docker service rm qits_prod-qits-events", "docker service rm qits_qits-idp"} {
+		if !unwrapContains(lines, want) {
+			t.Errorf("no %q in %v", want, lines)
+		}
+	}
+	// Found by two sweeps, removed once — and somebody else's service is not this platform's.
+	removals := 0
+	for _, line := range lines {
+		if strings.HasPrefix(line, "docker service rm") {
+			removals++
+		}
+		if strings.Contains(line, "somebody-elses-service") {
+			t.Errorf("somebody else's service was touched: %s", line)
+		}
+	}
+	if removals != 3 {
+		t.Errorf("%d removals, want 3: %v", removals, lines)
+	}
+}
+
+// A daemon in no swarm answers nothing, which is a machine with no services to remove.
+func TestUnwrapADaemonWithNoServicesSkipsTheSweep(t *testing.T) {
+	runner := proctest.NewScripted(func([]string) proc.ProcessResult {
+		return proctest.Failed("This node is not a swarm manager")
+	})
+
+	err := unwrapRun(t, runner, "services", &recorder{})
+	if _, skipped := engine.IsSkip(err); !skipped {
+		t.Fatalf("want a skip, got %v", err)
+	}
+	for _, line := range runner.Lines() {
+		if strings.HasPrefix(line, "docker service rm") {
+			t.Errorf("removed: %s", line)
+		}
+	}
+}
+
+// The three name shapes a machine can be carrying, and the stack's own prefix among them.
+func TestUnwrapEveryShapeThisPlatformNamesThingsWithIsSwept(t *testing.T) {
+	cases := map[string]bool{
+		"qits-pd-qits-idp-f325ef80": true,
+		"prod-qits-ci":              true,
+		"qits_prod-qits-events":     true,
+		"postgres":                  false,
+	}
+	for name, want := range cases {
+		if got := unwrapIsPlatformName(name); got != want {
+			t.Errorf("unwrapIsPlatformName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// The sweep knows the registry's public name too: every image a bootstrap tags is under it.
+func TestUnwrapTheImageSweepRecognisesThePublicRegistryName(t *testing.T) {
+	cases := map[string]bool{
+		"registry.qits.qits-dev.eu/qits/qits-edge:1":                true,
+		"registry.qits.wohlben.eu/qits/build-images/ci-slot:latest": true,
+		"registry.example.com/qits/x:1":                             false,
+		"docker.io/library/alpine:3":                                false,
+		"registry.qits.":                                            false,
+	}
+	for ref, want := range cases {
+		if got := unwrapIsPublicRegistryRef(ref); got != want {
+			t.Errorf("unwrapIsPublicRegistryRef(%q) = %v, want %v", ref, got, want)
+		}
+	}
+}
+
+func unwrapContains(lines []string, want string) bool {
+	for _, line := range lines {
+		if line == want {
+			return true
+		}
+	}
+	return false
+}
