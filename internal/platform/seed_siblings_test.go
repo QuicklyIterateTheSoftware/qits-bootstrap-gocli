@@ -32,8 +32,7 @@ import (
 // THE CASES ARE SPLIT BY PACKAGE. The ones that hand the files to methods of SeedPhases (the
 // sources of every build it names, maven-seed, every seed image, the stack file, the step and train
 // images, the toolchain, the runner, the workspace side and the store seed) are in internal/phases,
-// TestSeedSiblings in seed_siblings_test.go (build tag port_seed), and the one that needs
-// PipelinePhases too in seed_siblings_joined_test.go. The cases that need only the model, the
+// TestSeedSiblings in seed_siblings_test.go, the one that needs PipelinePhases too included. The cases that need only the model, the
 // estate and this package run here. The Java file keeps no known-gap list; neither does this one.
 func TestSeedSiblings(t *testing.T) {
 	siblings := os.Getenv(seedSiblingsVariable)

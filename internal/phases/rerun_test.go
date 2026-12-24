@@ -286,4 +286,3 @@ func rerunRow(name, version, status string) string {
 		`","version":"` + version + `","status":"` + status +
 		`","containerName":"` + model.WireAlias(name, rerunEnv) + `","detail":""}`
 }
-

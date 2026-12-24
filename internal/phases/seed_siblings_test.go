@@ -16,6 +16,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/graph"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
@@ -37,8 +38,7 @@ import (
 // One subtest per seed, so one run reports every break. A failure names the seed, the repository
 // and the file. No docker: what a build does with a good Dockerfile stays a real bootstrap's to
 // prove. The cases that need only the model, the estate and the platform package are in
-// internal/platform's TestSeedSiblings; the ones that need PipelinePhases are in
-// seed_siblings_joined_test.go.
+// internal/platform's TestSeedSiblings.
 func TestSeedSiblings(t *testing.T) {
 	r := seedSibStand(t)
 	if r == nil {
@@ -86,6 +86,7 @@ func TestSeedSiblings(t *testing.T) {
 		return err
 	})
 	r.check(t, "seed-image-release-pinned", model.Release, "the older releases the train pins", r.pinnedReleases)
+	r.check(t, "images-publish", "", "the platform images the train's Dockerfiles pin", r.trainImages)
 	r.check(t, "seed-toolchain", SeedMirrorNodeDaemon, SeedToolchainDockerfile, func() error {
 		tarballs, err := r.toolchain()
 		if err != nil {
@@ -129,11 +130,7 @@ func TestSeedSiblings(t *testing.T) {
 	r.check(t, "deployment-settings", "", "the prefix of the platform's Go modules", r.goModulePrefix)
 	r.check(t, "deployment-settings", "", "the application of every row", r.settingsApplications)
 	r.check(t, "store-seed", "", "the Go modules of every go.mod", r.goStore)
-	t.Run(seedSibWhat("store-seed", "", "the public release tags of those modules"), func(t *testing.T) {
-		// PublicTags is a helper of the Java TESTS (phases/PublicTags.java), which nothing has
-		// ported to Go; the case asks `git ls-remote` of the org for every tag goSource found.
-		t.Skip("not ported: PublicTags, the Java test helper this case asks, has no Go port")
-	})
+	r.check(t, "store-seed", "", "the public release tags of those modules", r.publicTags)
 	r.check(t, "store-seed", "", "the @qits packages of every package-lock.json", r.npmStore)
 	r.check(t, "store-seed", "", "the tarballs of those packages", r.npmTarballs)
 }
@@ -870,6 +867,36 @@ func (r *seedSibRun) goStore() error {
 	return nil
 }
 
+// publicTags: EVERY RELEASE A PLATFORM GO MODULE IS PACKED FROM HAS ITS TAG IN THE PUBLIC COPY of
+// its repository (qits-4831), because a bare machine clones from there.
+func (r *seedSibRun) publicTags() error {
+	pins, err := r.s.goPins(r.ctx)
+	if err != nil {
+		return err
+	}
+	var wanted []publicTagsWanted
+	for _, pin := range pins {
+		source, err := r.s.goSource(r.ctx, pin.Module)
+		if err != nil {
+			return err
+		}
+		wanted = append(wanted, publicTagsWanted{model.Repo(source.Repository),
+			strings.TrimPrefix(source.Ref, "refs/tags/"), pin.Module.Path + " " + pin.Module.Version +
+				", pinned by " + strings.Join(publicTagsSorted(pin.Consumers), ", ")})
+	}
+	missing, err := publicTagsMissing(wanted, func(repository string) (map[string]bool, bool) {
+		return publicTagsLsRemote(config.ORGURL + "/" + repository)
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("        %d module versions, %d without a public tag\n", len(wanted), len(missing))
+	if len(missing) > 0 {
+		return errors.New(strings.Join(missing, "; "))
+	}
+	return nil
+}
+
 // npmStore: EVERY @qits NPM VERSION A LOCK OF THE TRAIN PINS CAN BE BUILT FROM A RELEASE
 // (qits-4824): the train's releases install them from a store that only this fills. Every one that
 // nobody provides is named, and so is a lock that cannot be read.
@@ -993,6 +1020,57 @@ func (r *seedSibRun) npmTarballs() error {
 	}
 	if len(lost) > 0 {
 		return errors.New(strings.Join(lost, "; "))
+	}
+	return nil
+}
+
+// trainImages: EVERY PLATFORM IMAGE VERSION A REPOSITORY OF THE TRAIN PINS IS ONE THIS BOOT PUTS
+// INTO THE NEW STORE (qits-4828): its release builds from it there. Every other one is named with
+// the files that pin it.
+func (r *seedSibRun) trainImages() error {
+	pins, err := r.s.trainImagePins(r.ctx)
+	if err != nil {
+		return err
+	}
+	for _, pin := range pins {
+		fmt.Println("        " + pin.Image.Repository + ":" + pin.Image.Tag + " <- " + strings.Join(pin.Files, ", "))
+	}
+	if len(pins) == 0 {
+		return errors.New("no Dockerfile pins a platform image, so none was read")
+	}
+	missing, err := r.s.unprovidedImages(r.ctx)
+	if err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		return errors.New("no phase puts these into the new store: " + strings.Join(missing, "; "))
+	}
+	// And the two publishing phases really push what the check above counts on.
+	runner, err := seedSystemRunnerVersion(r.b)
+	if err != nil {
+		return err
+	}
+	workspace, err := r.s.workspaceStoreImages(r.ctx)
+	if err != nil {
+		return err
+	}
+	pushed := pipelineStoreImagesWith(runner, workspace)
+	for _, name := range model.SeedDeployed {
+		pushed = append(pushed, pipelineSeedStoreImage(name, model.NewestRelease(
+			r.b.Git.TagsNewestFirst(r.ctx, r.b.State.RepoDir(name), "main"))))
+	}
+	for _, pin := range pins {
+		found := false
+		for _, image := range pushed {
+			found = found || image == pin.Image
+		}
+		if !found {
+			missing = append(missing, pin.Image.Repository+":"+pin.Image.Tag+" (pinned by "+
+				strings.Join(pin.Files, ", ")+")")
+		}
+	}
+	if len(missing) > 0 {
+		return errors.New("no phase pushes these into the new store: " + strings.Join(missing, "; "))
 	}
 	return nil
 }
