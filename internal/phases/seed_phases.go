@@ -21,22 +21,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/docker"
 )
 
-// seedPhases is the hand-built part: everything the pipeline cannot make for itself on the first
-// boot, plus the files the seed stack is started from. Java: phases.SeedPhases.
-//
-// EVERY ONE OF THESE BUILDS READS A CHECKOUT THE sources PHASE HAS ALREADY STOOD AT THIS BOOT'S
-// IDENTITY — the newest release tag in a restore, main under --ship-mains. The seed containers are
-// scaffolding and are replaced within the hour, but scaffolding that migrates a database or
-// publishes a coordinate has to agree with the successor that replaces it, so there is one commit
-// per repository per boot and no phase here picks its own.
-type seedPhases struct {
-	boot *Boot
-}
-
-func newSeedPhases(b *Boot) *seedPhases {
-	return &seedPhases{boot: b}
-}
-
 // SeedSeedRepoVolume is THE RUN'S LOCAL FILE REPOSITORY, AND WHAT EVERY SEED BUILD RESOLVES THE
 // PLATFORM'S OWN JARS THROUGH. maven-seed deploys every SeedSeedLibraries entry into it with
 // `mvn deploy … file:///repo`, the protocol, golden-master, pact and runner seeds write it, and
