@@ -566,8 +566,9 @@ it.
 - **Phases are rerun-safe**, the same way the script's were: 409s tolerated, existing networks
   adopted, an already-attached container accepted, up-to-date pushes no-ops, publishes probed
   before they are made. Ask what runs now, never what this process did: from the registry's seed
-  deploy on, the seed's 443, its record and its place on qits-net are gone (Java's `RerunTest`; in
-  Go the rerun cases sit beside each phase's tests, e.g. `TestARerunOverTheSeedRegistryTakesPort80Alone`
+  deploy on, the seed's 443, its record and its place on qits-net are gone (Java's `RerunTest`, ported
+  whole as `internal/phases/rerun_test.go`, which runs the plan's own phases; more rerun cases sit
+  beside each phase's tests, e.g. `TestARerunOverTheSeedRegistryTakesPort80Alone`
   in `internal/ingress/ingress_test.go` and
   `TestBootstrapPlanAWarmRerunStillRegistersTheRepositoriesAndWritesTheSettings`).
 - **Every push to the git host survives a bounded flux window** — `(*Boot).Push`, retried every 5
@@ -954,8 +955,7 @@ of them. This one hands the real files to the phases' own code, one subtest per 
 names the seed, the repository and the file. It needs a wrapper checkout with its submodules and
 their tags, and is skipped without one. The cases are split by package — those that need only the
 model, the estate and `internal/platform` in `internal/platform/seed_siblings_test.go`, those that
-call the seed phases in `internal/phases/seed_siblings_test.go`, and `TestSeedSiblingsJoined`
-(`internal/phases/seed_siblings_joined_test.go`) for the ones that need the pipeline phases too:
+call the seed phases (and the pipeline phases' `storeImages`) in `internal/phases/seed_siblings_test.go`:
 
     QITS_SEED_SIBLINGS=<wrapper checkout> go test ./internal/platform/ ./internal/phases/ -run '^TestSeedSiblings' -count=1 -v
 
