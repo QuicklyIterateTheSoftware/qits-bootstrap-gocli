@@ -3,6 +3,7 @@ package phases
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ import (
 //
 // THREE ACTS PER REPOSITORY, AND THE ORDER INSIDE THEM IS THE WHOLE DESIGN. MINT a storage id — an
 // opaque UUID, model.SeedStorageID — then PUT /git/<id>, then hand the git host's registry the
-// pair through its adopt route (POST /githost/api/projects/<projectId>/repositories/adopt), before
+// pair through its adopt route (POST /githost/api/projects/<project slug>/repositories/adopt), before
 // the next repository is touched. Adoption last of the three because the registry pairs a name
 // with a bare that has to exist; adoption BEFORE ANY PUSH because a name resolves only through the
 // row, and a push to a name that resolves nowhere is a 404 rather than a repository.
@@ -45,10 +46,12 @@ import (
 // The deployed git host closes /git/<id> to everything but qits-projects' client
 // (qits.githost.storage-client), so this phase's own PUT is 403 there — it runs before that
 // deployment on a bootstrap from nothing and against a guarded host on every rerun. Asking the git
-// host's registry first — by the project's SLUG, the spelling its by-name route resolves — costs
-// nothing when the answer is yes, and the id it answers with is the one this run then uses. A
-// repository that is neither registered nor creatable fails here with both facts named, which is
-// the honest end of a rerun that added a repository to the model after the cutover.
+// host's registry first — by the project's slug and the repository's name — costs nothing when the
+// answer is yes, and the row it answers names the storage id this run then uses. Only the git
+// host's own "no such repository" counts as no (pipelineRegisteredStorageID): anything else stops
+// the phase, and a rerun goes on from there. A repository that is neither registered nor creatable
+// fails here with both facts named, which is the honest end of a rerun that added a repository to
+// the model after the cutover.
 func (p *pipelinePhases) gitRepositories() engine.Phase {
 	b := p.boot
 	return engine.Phase{ID: "git-repos",
@@ -62,18 +65,12 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 				" before repository PUTs", b.Githost.Health); err != nil {
 				return err
 			}
-			projectID := b.State.ProjectID
-			if strings.TrimSpace(projectID) == "" {
+			if strings.TrimSpace(b.State.ProjectID) == "" {
 				return errors.New("the " + model.Project + " project has no " +
 					"id on this run — qits-project is the phase that reads it, and nothing " +
-					"can be registered without one")
+					"can be deployed without one")
 			}
-			// A run that has the id but never read the slug (restored state, a test) asks under
-			// the name the slug always is on a platform this program seeds.
-			projectSlug := b.State.ProjectSlug
-			if strings.TrimSpace(projectSlug) == "" {
-				projectSlug = model.Project
-			}
+			projectSlug := b.ProjectSlug()
 			recorded := platform.NewBootstrapState(filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName))
 			if err := recorded.Read(); err != nil {
 				return err
@@ -87,7 +84,14 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 			for _, name := range e.Repos() {
 				repo := model.Repo(name)
 				known, isKnown := b.State.RepositoryIDs[repo]
-				resolved, isResolved := p.resolvedStorageId(ctx, projectSlug, repo)
+				byName, err := b.Githost.RepositoryByName(ctx, projectSlug, repo)
+				if err != nil {
+					return err
+				}
+				resolved, isResolved, err := pipelineRegisteredStorageID(byName, projectSlug, repo)
+				if err != nil {
+					return err
+				}
 				if isResolved {
 					// The git host already answers for this name, so the bare it points at exists
 					// and this run must not ask the storage scheme about it. The id it names wins
@@ -135,7 +139,7 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 				if response.Status == 201 {
 					created++
 				}
-				if err := p.register(ctx, pc, projectID, projectSlug, repo, id); err != nil {
+				if err := p.register(ctx, pc, projectSlug, repo, id); err != nil {
 					return err
 				}
 				suffix := ""
@@ -145,7 +149,7 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 				pc.Log("  " + repo + " -> /git/" + id + suffix + ", registered")
 			}
 			b.State.RepositoriesRegistered = true
-			pc.Log("  every push from here on is " + b.Config.GitHostURL() + "/" + projectID + "/<repo>")
+			pc.Log("  every push from here on is " + b.Config.GitHostURL() + "/" + projectSlug + "/<repo>")
 			pc.Note(strconv.Itoa(created) + " created, " +
 				strconv.Itoa(len(e.Repos())-created-adopted) +
 				" already there, " + strconv.Itoa(adopted) + " already registered")
@@ -164,8 +168,9 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 // SYNC_TARGET_UPDATED: the same value this run used to write, from the one party that can check it.
 //
 // A REFUSAL IS RE-ASKED AS THE QUESTION THAT MATTERS. What this run owes the rest of the train is
-// that the name RESOLVES, so that is what is asked, and only an answer of no is a failure. The
-// adopt route is idempotent on the storage id, so a rerun costs one request.
+// that the name RESOLVES to the bare it just made, so that is what is asked. A name that resolves
+// to another bare is a failure too: the recorded id would be one nothing uses. The adopt route is
+// idempotent on the storage id, so a rerun costs one request.
 //
 // THIS RUN STATES NO ARCHETYPE (owner ruling 2026-11-03). A repository's kind is never derived
 // from its name's role suffix or its directory again, and this was the last place that derivation
@@ -173,53 +178,68 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 // later, during the wrapper reconcile, from the repository's own .config/qits/repository.yml — the
 // repository's own word on what it is, not this run's guess from where the wrapper happens to put
 // it.
-func (p *pipelinePhases) register(ctx context.Context, pc engine.PhaseContext, projectID, projectSlug,
-	repo, id string) error {
+func (p *pipelinePhases) register(ctx context.Context, pc engine.PhaseContext, projectSlug, repo,
+	id string) error {
 	pc.Status("registering " + repo + " (/git/" + id + ") at the git host")
-	answer, err := p.boot.Githost.AdoptRepository(ctx, projectID, id, repo)
+	answer, err := p.boot.Githost.AdoptRepository(ctx, projectSlug, id, repo)
 	if err != nil {
 		return err
 	}
-	if !answer.OK() {
-		if _, resolves := p.resolvedStorageId(ctx, projectSlug, repo); !resolves {
-			return errors.New("registering " + repo + " (/git/" + id +
-				") at the git host under project " + projectID + " answered " +
-				answer.Describe() +
-				". Without it /git/" + projectID + "/" + repo + " resolves nowhere, and " +
-				"every push this run has left to make is to that address.")
-		}
+	if answer.OK() {
+		return nil
+	}
+	refused := "registering " + repo + " (/git/" + id + ") at the git host under project " +
+		projectSlug + " answered " + answer.Describe() + ". "
+	byName, err := p.boot.Githost.RepositoryByName(ctx, projectSlug, repo)
+	if err != nil {
+		return err
+	}
+	held, ok, err := pipelineRegisteredStorageID(byName, projectSlug, repo)
+	if err != nil {
+		return fmt.Errorf("%s%w", refused, err)
+	}
+	if !ok {
+		return errors.New(refused + "Without it /git/" + projectSlug + "/" + repo +
+			" resolves nowhere, and every push this run has left to make is to that " +
+			"address.")
+	}
+	if held != id {
+		return errors.New(refused + "The name belongs to /git/" + held +
+			" there. Run the bootstrap again: it takes that repository over.")
 	}
 	return nil
 }
 
-// resolvedStorageId is WHAT THIS REPOSITORY'S NAME RESOLVES TO, or false. Asked of the git host's
-// own registry under the project's slug — the table every public url is resolved through — so a
-// value here is proof that the public url serves rather than an inference from a row this run
-// wrote.
+// pipelineRegisteredStorageID is THE STORAGE ID OF THE REPOSITORY projectSlug AND repo NAME AT THE
+// GIT HOST, or false when it holds none. Read from its by-name answer, before this run decides to
+// create a repository and after a refused registration.
 //
-// Every failure answers false — including a service that is not there. A name that cannot be
-// resolved is a name this run is about to register anyway.
-func (p *pipelinePhases) resolvedStorageId(ctx context.Context, projectSlug, repo string) (string, bool) {
-	answer, err := p.boot.Githost.RepositoryByName(ctx, projectSlug, repo)
-	if err != nil {
-		return "", false
+// ONLY A 404 WITH THE GIT HOST'S no-such-repository IS A NO. A git host that does not answer, a 404
+// of anything else and a row that does not name itself and this project stop the run: read as a
+// no, each would make the repository a second time.
+//
+// THE ROW'S id IS READ ALTHOUGH ITS NAME STANDS BESIDE IT: the deployer's manual door
+// (softwareReleased) requires it, and qits-release looks a deployment up by it, so a name in its
+// place would hide the deployment. The row's name is not compared with repo: a repository may
+// answer to more names than the one it is shown by.
+//
+// An error when the answer settles nothing. Java: PipelinePhases.registeredStorageId.
+func pipelineRegisteredStorageID(answer api.Response, projectSlug, repo string) (string, bool, error) {
+	body := api.Parse(answer.Body)
+	if answer.Status == 404 && api.Text(body, "error") == "no-such-repository" {
+		return "", false, nil
 	}
-	return pipelineStorageIdIn(answer)
-}
-
-// pipelineStorageIdIn is the storage id in a by-name answer — the top-level repositoryId beside the
-// repository row — or false when the name resolves to nothing.
-//
-// Kept pure so the shape of that answer is provable without a platform: it is the one read this
-// run makes before deciding not to create a repository, so an answer read wrongly is either a bare
-// made twice or a rerun that re-PUTs everything. Java: PipelinePhases.storageIdIn (null for none).
-func pipelineStorageIdIn(answer api.Response) (string, bool) {
+	asked := "whether the project " + projectSlug + " has a repository " + repo
 	if !answer.OK() {
-		return "", false
+		return "", false, errors.New("The git host did not say " + asked + ": " +
+			answer.Describe() + ". Run the bootstrap again once it answers.")
 	}
-	id := api.Text(api.Parse(answer.Body), "repositoryId")
-	if strings.TrimSpace(id) == "" {
-		return "", false
+	row := body.Path("repository")
+	id := api.Text(row, "id")
+	if strings.TrimSpace(id) == "" || strings.TrimSpace(api.Text(row, "name")) == "" ||
+		projectSlug != api.Text(row, "projectSlug") {
+		return "", false, errors.New("The git host was asked " + asked + ", and its answer " +
+			"does not name one of that project: " + answer.Describe())
 	}
-	return id, true
+	return id, true, nil
 }

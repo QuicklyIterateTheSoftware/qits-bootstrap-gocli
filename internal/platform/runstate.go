@@ -119,15 +119,13 @@ type RunState struct {
 	// .qits-bootstrap.env already holds and then by the mint itself, so a rerun addresses the
 	// bares it created rather than minting a second set.
 	RepositoryIDs map[string]string
-	// ProjectID is the qits project's id in qits-projects, read once that service answers. It is
-	// the first segment of every public clone url — /git/<projectId>/<repoName> — and it is a
-	// minted uuid, not the slug.
+	// ProjectID is the qits project's id in qits-projects, a minted uuid, read once that service
+	// answers. The deployer's manual door is sent it.
 	ProjectID string
 	// ProjectSlug is the same project's SLUG, read from the same listing entry as ProjectID. It is
-	// what git-repos resolves a repository name under at the git host
-	// (/githost/api/projects/<slug>/repositories/<name>), the spelling that route takes. "" on a
-	// run that never read the listing; the reader then falls back to model.Project, which is what
-	// the slug is on every platform this run seeds.
+	// what the git host knows the project by, in its API and in every clone and push url
+	// (/git/<slug>/<repoName>). "" on a run that never read the listing, so it is read through
+	// Boot.ProjectSlug.
 	ProjectSlug string
 	// RepositoriesRegistered is WHETHER A NAME-ADDRESSED URL RESOLVES YET, which is the one fact
 	// that decides how this run addresses the git host. It turns true when git-repos has put every

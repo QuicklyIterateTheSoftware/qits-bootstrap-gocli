@@ -569,18 +569,19 @@ func TestPipelineAPushIsIdAddressedUntilTheAliasesAreRegisteredAndNameAddressedA
 	if got := b.GitURL("system"); got != "http://dev-qits-githost-goservice:8080/git/"+pipelineTestSeedStorageID {
 		t.Errorf("before: %q", got)
 	}
-	b.State.ProjectID = "1f0a-project"
+	b.State.ProjectSlug = "qits"
 	b.State.RepositoriesRegistered = true
-	if got := b.GitURL("system"); got != "http://dev-qits-githost-goservice:8080/git/1f0a-project/qits-system-goservice" {
+	if got := b.GitURL("system"); got != "http://dev-qits-githost-goservice:8080/git/qits/qits-system-goservice" {
 		t.Errorf("after: %q", got)
 	}
 }
 
-// A project id with no registration behind it changes nothing: both halves have to be true.
-func TestPipelineAProjectIdAloneDoesNotMoveThePushes(t *testing.T) {
+// A project with no registration behind it changes nothing.
+func TestPipelineAProjectAloneDoesNotMoveThePushes(t *testing.T) {
 	b := pipelineTestSeedCoordinates(t)
 	b.State.RepositoryIDs["qits-system-goservice"] = pipelineTestSeedStorageID
 	b.State.ProjectID = "1f0a-project"
+	b.State.ProjectSlug = "qits"
 
 	if got := b.GitURL("system"); got != "http://dev-qits-githost-goservice:8080/git/"+pipelineTestSeedStorageID {
 		t.Errorf("got %q", got)
@@ -622,34 +623,6 @@ func TestPipelineAnUnrecordedRepositoryIsMintedOnceAndRemembered(t *testing.T) {
 	// And two repositories never share one, which a name-shaped id could not have got wrong.
 	if b.StorageID("system") == minted {
 		t.Error("two repositories share one id")
-	}
-}
-
-// WHAT A NAME RESOLVES TO, IN THE SHAPE THE GIT HOST'S REGISTRY ANSWERS — the read git-repos makes
-// before it decides not to create a repository. Misread, it is either a bare made a second time or
-// a rerun that re-PUTs the whole platform.
-func TestPipelineTheByNameAnswerNamesTheStorageIdAndAMissOnlyMeansNo(t *testing.T) {
-	cases := []struct {
-		name   string
-		answer api.Response
-		want   string
-		found  bool
-	}{
-		{"the row", api.Response{Status: 200, Body: `{"repositoryId":"` + pipelineTestSeedStorageID + `",` +
-			`"repository":{"id":"` + pipelineTestSeedStorageID + `","name":"qits-ci-service"}}`},
-			pipelineTestSeedStorageID, true},
-		// A name nothing holds. The 404 is the ordinary answer of a bootstrap from nothing, once
-		// per repository.
-		{"a miss", api.Response{Status: 404}, "", false},
-		// And an answer that is not one is not read as an id: a service that is up and says
-		// nothing useful must not stop this run from creating the bare.
-		{"no id", api.Response{Status: 200, Body: "{}"}, "", false},
-	}
-	for _, c := range cases {
-		got, found := pipelineStorageIdIn(c.answer)
-		if got != c.want || found != c.found {
-			t.Errorf("%s: %q %v", c.name, got, found)
-		}
 	}
 }
 

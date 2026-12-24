@@ -594,7 +594,11 @@ func pipelineTestEdgeAnyPrefix(lines []string, prefix string) bool {
 	return slices.ContainsFunc(lines, func(line string) bool { return strings.HasPrefix(line, prefix) })
 }
 
-// The report prints the project-scoped clone url: the public one by slug, the machine one by id.
+// THE CLOSING REPORT PRINTS THE PUBLIC CLONE URL AND NO OTHER, AND IT PRINTS IT BY SLUG.
+// qits-projects matches the project segment by id or slug and the git host passes it through
+// verbatim, so /git/qits/<repo>.git is the address a person can read and type. /git/<repoId> is
+// the storage scheme — the deployed git host serves it to qits-projects' client alone — so
+// printing it would be handing a person an address they are refused at.
 func TestPipelineTheReportPrintsTheProjectScopedCloneUrl(t *testing.T) {
 	lines := pipelineTestEdgeSummary(t, nil, func(b *Boot) { b.State.ProjectID = "1f0a-project" })
 
@@ -602,9 +606,12 @@ func TestPipelineTheReportPrintsTheProjectScopedCloneUrl(t *testing.T) {
 		!pipelineTestEdgeAnyLine(lines, "https://githost.qits.qits-dev.eu/git/qits/qits-qits.git") {
 		t.Errorf("no public clone url in %v", lines)
 	}
-	// The machine form keeps the id, which is always valid whatever a slug is renamed to.
-	if !pipelineTestEdgeAnyLine(lines, "http://dev-qits-githost-goservice:8080/git/1f0a-project/<repo>") {
-		t.Error("no machine clone url")
+	// The address on qits-net is by slug too.
+	if !pipelineTestEdgeAnyLine(lines, "http://dev-qits-githost-goservice:8080/git/qits/<repo>") {
+		t.Error("no qits-net clone url")
+	}
+	if pipelineTestEdgeAnyLine(lines, "1f0a-project") {
+		t.Error("the project id is printed")
 	}
 	// And nowhere does it hand a person a storage-scheme address to dial. The line that names
 	// /git/<repoId> says what it is; no url printed here is one.
@@ -657,12 +664,11 @@ func TestPipelineTheReportNamesTheMovedProgressPageOnlyWhenItMoved(t *testing.T)
 	}
 }
 
-// A run that never got that far still prints a shape rather than a broken url — for the machine
-// form. The public one is the slug, which this program knows before the platform exists.
-func TestPipelineTheReportNamesThePlaceholderWhenNothingWasRegistered(t *testing.T) {
+// A run that never read the project prints the slug, which this program knows beforehand.
+func TestPipelineTheReportNamesTheProjectWhenNothingWasRegistered(t *testing.T) {
 	lines := pipelineTestEdgeSummary(t, nil, nil)
 
-	if !pipelineTestEdgeAnyLine(lines, "/git/<projectId>/<repo>,") ||
+	if !pipelineTestEdgeAnyLine(lines, ":8080/git/qits/<repo>") ||
 		!pipelineTestEdgeAnyLine(lines, "/git/qits/<repo>.git") {
 		t.Errorf("lines %v", lines)
 	}

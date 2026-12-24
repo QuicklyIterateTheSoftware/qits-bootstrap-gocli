@@ -25,6 +25,7 @@ import (
 	systemgm "qits.wohlben.eu/qits-system-golden-masters"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/phases"
 )
 
 // Every REST call the bootstrap makes to a qits service, and what it reads from each answer
@@ -656,22 +657,28 @@ func rows() []row {
 			return status(a, err, 200)
 		})
 	// The registry is the git host's (epic qits-3368): the adopt carries no backup url — the git
-	// host refuses an absolute one on a fresh seed and derives it in its own wrapper reconcile — and
-	// the by-name read is addressed by the project's slug.
+	// host refuses an absolute one on a fresh seed and derives it in its own wrapper reconcile. The
+	// bootstrap names the project by its slug in both. The adopt is recorded with the state's
+	// project id, which the same parameter takes, so its row sends that until the provider records
+	// it with the slug.
 	add(githost, phase("git-repos"), "a project with a wrapper repository", "adoptProjectRepository", nil, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
 			a, err := githostAPI(base).AdoptRepository(ctx, op.Params["projectId"], op.Params["adoptRepositoryId"], "contract-adopted")
 			return status(a, err, 200)
 		})
 	add(githost, phase("git-repos"), "a project with repository rows", "resolveRepositoryRecordName",
-		[]string{"$.repositoryId"}, nil, viaHTTP,
+		[]string{"$.repository.id", "$.repository.name", "$.repository.projectSlug"}, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, recorded api.Node) error {
-			a, err := githostAPI(base).RepositoryByName(ctx, op.Params["projectSlug"], op.Params["repoName"])
+			slug, repo := op.Params["projectSlug"], op.Params["repoName"]
+			a, err := githostAPI(base).RepositoryByName(ctx, slug, repo)
 			if err != nil {
 				return err
 			}
-			// TODO(qits-4295): PipelinePhases.storageIdIn(answer).
-			return want(api.Text(api.Parse(a.Body), "repositoryId") == api.Text(recorded, "repositoryId"), "resolved %s", a.Body)
+			id, ok, err := phases.RegisteredStorageID(a, slug, repo)
+			if err != nil {
+				return err
+			}
+			return want(ok && id == api.Text(recorded.Path("repository"), "id"), "resolved %s", a.Body)
 		})
 
 	// qits-artifacts ------------------------------------------------------------------------------

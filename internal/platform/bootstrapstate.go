@@ -101,7 +101,7 @@ const (
 	// IT IS RECORDED BECAUSE A RERUN THAT MINTED A DIFFERENT ONE WOULD ORPHAN EVERY BARE THIS
 	// PLATFORM STANDS ON. The id is what PUT /git/<id> created and what qits-projects' row is keyed
 	// by; the NAME is what everything above the seam says, the seeded histories included — those
-	// are pushed to /git/<projectId>/<repoName>. The two have nothing in common
+	// are pushed to /git/<project slug>/<repoName>. The two have nothing in common
 	// (model.SeedStorageID mints a uuid), so this map is the run's only memory of the pairing and
 	// never a derivation anyone may repeat.
 	//

@@ -434,7 +434,7 @@ func (b *Boot) StorageID(name string) string {
 //
 // Before git-repos there is no registry row to resolve a name through, so the address is the
 // internal /git/<storage id> — which is what that phase's own lifecycle PUTs use and the only
-// thing they can use. From that phase onward it is the public /git/<projectId>/<repoName>, and
+// thing they can use. From that phase onward it is the public /git/<project slug>/<repoName>, and
 // every PUSH of the run is on that side of the line: the git host's registry answers from the
 // start and qits-projects is a seed service, so the pairing is registered before the first push
 // rather than forty phases into the deploy train.
@@ -446,10 +446,20 @@ func (b *Boot) StorageID(name string) string {
 //
 // One method, so no phase decides this for itself.
 func (b *Boot) GitURL(name string) string {
-	if b.State.RepositoriesRegistered && strings.TrimSpace(b.State.ProjectID) != "" {
-		return b.Githost.GitURL(b.State.ProjectID, model.Repo(name))
+	if b.State.RepositoriesRegistered {
+		return b.Githost.GitURL(b.ProjectSlug(), model.Repo(name))
 	}
 	return b.Githost.StorageURL(b.StorageID(name))
+}
+
+// ProjectSlug is the slug of the platform's own project, which the git host knows its repositories
+// under. A run that never read it takes the slug this project has on every platform this program
+// seeds.
+func (b *Boot) ProjectSlug() string {
+	if strings.TrimSpace(b.State.ProjectSlug) == "" {
+		return model.Project
+	}
+	return b.State.ProjectSlug
 }
 
 // RegistryHost is THE REGISTRY NAME THE HOST'S DAEMON PUSHES AND PULLS THROUGH, AND THERE IS ONE:

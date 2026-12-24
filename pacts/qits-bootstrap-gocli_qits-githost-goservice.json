@@ -264,7 +264,11 @@
       "response": {
         "body": {
           "content": {
-            "repositoryId": "00000000-0000-4000-8000-000000000002"
+            "repository": {
+              "id": "00000000-0000-4000-8000-000000000002",
+              "name": "contract-service",
+              "projectSlug": "contract"
+            }
           },
           "contentType": "application/json",
           "encoded": false
@@ -276,12 +280,28 @@
         },
         "matchingRules": {
           "body": {
-            "$.repositoryId": {
+            "$.repository.id": {
               "combine": "AND",
               "matchers": [
                 {
                   "match": "regex",
                   "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$.repository.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.repository.projectSlug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
                 }
               ]
             }

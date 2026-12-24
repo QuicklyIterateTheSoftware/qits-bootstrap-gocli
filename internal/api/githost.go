@@ -71,17 +71,16 @@ func (g *GitHostAPI) CreateRepository(ctx context.Context, repoID, bearer string
 // qits-projects' own client (qits.githost.storage-client).
 func (g *GitHostAPI) StorageURL(repoID string) string { return g.base + "/" + repoID }
 
-// GitURL is THE PUBLIC CLONE AND PUSH URL — /git/<projectId>/<repoName>, as reached from qits-net.
-// The one address CI, the daemons, a deploy push and a person ever hold.
+// GitURL is THE PUBLIC CLONE AND PUSH URL — /git/<project slug>/<repoName>, as reached from
+// qits-net. The one address CI, the daemons, a deploy push and a person ever hold.
 //
-// The git host keeps (projectId, repoName) -> repository in its own registry, so this url answers
-// as soon as AdoptRepository has registered the repository. projectId is qits-projects' project
-// id, a minted uuid.
-func (g *GitHostAPI) GitURL(projectID, repoName string) string {
-	return g.base + "/" + projectID + "/" + repoName
+// The git host keeps (project, repoName) -> repository in its own registry, so this url answers
+// as soon as AdoptRepository has registered the repository.
+func (g *GitHostAPI) GitURL(projectSlug, repoName string) string {
+	return g.base + "/" + projectSlug + "/" + repoName
 }
 
-// AdoptRepository registers a bare this run created as a repository of projectID, under name.
+// AdoptRepository registers a bare this run created as a repository of projectSlug, under name.
 // Idempotent on the storage id: an id the git host already holds answers 200 with the row it
 // found, so a rerun costs one request per repository and changes nothing.
 //
@@ -91,24 +90,23 @@ func (g *GitHostAPI) GitURL(projectID, repoName string) string {
 // ../<name>.git later and says so with SYNC_TARGET_UPDATED, which is the same value this run would
 // have written.
 //
-// projectID is qits-projects' project id, a minted uuid; repositoryID the storage id — what
-// PUT /git/<id> created; name the public coordinate, the <repoName> half of the clone url.
-func (g *GitHostAPI) AdoptRepository(ctx context.Context, projectID, repositoryID, name string) (Response, error) {
+// projectSlug is the project's slug (the route takes the project's id too); repositoryID the
+// storage id — what PUT /git/<id> created. The bare has no name until this call gives it one, so
+// nothing readable can stand here; name the public coordinate, the <repoName> half of the clone
+// url.
+func (g *GitHostAPI) AdoptRepository(ctx context.Context, projectSlug, repositoryID, name string) (Response, error) {
 	h, err := gitHostAuthorization(g.bearer())
 	if err != nil {
 		return Response{}, err
 	}
-	return g.http.PostJSON(ctx, g.apiBase+"/api/projects/"+projectID+"/repositories/adopt",
+	return g.http.PostJSON(ctx, g.apiBase+"/api/projects/"+projectSlug+"/repositories/adopt",
 		Object("repositoryId", repositoryID, "name", name), h), nil
 }
 
 // RepositoryByName is what a name resolves to, asked of the git host's own registry — the table
 // every /git/<project>/<repoName> is resolved through — so a 200 here is proof that the public url
-// serves, rather than an inference from a row this run wrote. Answers {"repositoryId": …,
-// "repository": {…}}, or 404 for a name nothing holds.
-//
-// Addressed by the project's SLUG: that is the spelling the route resolves, the same one the
-// public clone url carries.
+// serves, rather than an inference from a row this run wrote. Answers the repository's row under
+// repository, or 404 no-such-repository for a name nothing holds.
 func (g *GitHostAPI) RepositoryByName(ctx context.Context, projectSlug, name string) (Response, error) {
 	h, err := gitHostAuthorization(g.bearer())
 	if err != nil {

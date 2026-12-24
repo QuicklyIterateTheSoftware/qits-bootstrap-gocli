@@ -22,7 +22,7 @@ func TestBootStorageIDAndGitURL(t *testing.T) {
 		t.Errorf("before git-repos: %q", got)
 	}
 	b.State.RepositoriesRegistered = true
-	b.State.ProjectID = "p-1"
+	b.State.ProjectSlug = "p-1"
 	if got := b.GitURL("qits-idp"); !strings.Contains(got, "/git/p-1/") || strings.Contains(got, first) {
 		t.Errorf("after git-repos: %q", got)
 	}

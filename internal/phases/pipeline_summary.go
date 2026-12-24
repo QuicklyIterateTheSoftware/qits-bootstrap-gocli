@@ -206,12 +206,7 @@ func (p *pipelinePhases) summary() engine.Phase {
 			// THE SLUG IS THE PUBLIC SPELLING OF THE FIRST SEGMENT. qits-projects matches the
 			// project segment by id OR slug and the git host passes it through verbatim, so
 			// /git/qits/<repo>.git is the address a person is given — a name they can read and
-			// type, rather than the uuid a machine holds. The machine form is printed beside it,
-			// below, because that is what every service on qits-net dials.
-			project := b.State.ProjectID
-			if strings.TrimSpace(project) == "" {
-				project = "<projectId>"
-			}
+			// type. The address on qits-net is printed beside it, below.
 			githost := "https://" + api.EdgeHost("githost", apex)
 			add("git host:  " + githost + "/git/" +
 				model.Project + "/<repo>.git — qits-githost.")
@@ -233,8 +228,8 @@ func (p *pipelinePhases) summary() engine.Phase {
 				model.Project + "/qits-qits.git")
 			add("           The first segment is the SLUG above or the project's id, and " +
 				"both always resolve.")
-			add("           On qits-net it is " + b.Config.GitHostURL() + "/" + project +
-				"/<repo>, which is what every service dials.")
+			add("           On qits-net it is " + b.Config.GitHostURL() + "/" +
+				b.ProjectSlug() + "/<repo>.")
 			add("mode:      restore — every checkout was stood at its newest release tag, " +
 				"and that is what the seed")
 			add("           images and the deployments were both built from. Local mains " +

@@ -15,7 +15,7 @@ import (
 
 // qitsProject is THE PROJECT EVERY PLATFORM REPOSITORY BELONGS TO, before the first one is
 // created. Nothing this run seeds has a public address until there is a project to hold it: the
-// clone url is /git/<projectId>/<repoName> and the id in it is this project's.
+// clone url is /git/<project slug>/<repoName>, and the slug in it is this project's.
 //
 // THIS PHASE CREATES THE PROJECT WHEN qits-projects HOLDS NONE OF THAT NAME (qits-3398). The Java
 // qits-projects created it itself at its first start; the Go service has no such self-seed, so the
@@ -70,8 +70,8 @@ func (p *pipelinePhases) qitsProject() engine.Phase {
 				}
 				pc.Log("  created the '" + model.Project + "' project and its wrapper")
 			}
-			// THE SLUG BESIDE THE ID: the git host's registry resolves a name under the slug
-			// (git-repos), while every clone url and event this run writes keeps the id.
+			// THE SLUG BESIDE THE ID: the git host is asked and pushed to under the slug, while the
+			// deployer's manual door keeps the id.
 			b.State.ProjectID = project.ID
 			b.State.ProjectSlug = project.Slug
 			pc.Log("  project " + model.Project + " is " + project.ID + " (slug " + project.Slug + ")")
