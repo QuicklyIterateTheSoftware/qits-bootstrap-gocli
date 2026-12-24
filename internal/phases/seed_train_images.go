@@ -632,4 +632,3 @@ func (s *seedPhases) workspaceImageSeed() engine.Phase {
 			return nil
 		}}
 }
-
