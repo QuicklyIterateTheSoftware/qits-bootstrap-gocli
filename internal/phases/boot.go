@@ -116,7 +116,7 @@ type Boot struct {
 	// (qits-4836).
 	Certificates *api.CertificatesAPI
 	Idp          *api.IdpAPI
-	// Projects is the projects: where this run reads the qits project's id and slug.
+	// Projects is the projects: where this run reads the qits project's slug.
 	Projects *api.ProjectsAPI
 
 	// estateCheckouts is the checkouts the estate is derived from, at a ref; a test hands in a
@@ -452,8 +452,8 @@ func (b *Boot) GitURL(name string) string {
 	return b.Githost.StorageURL(b.StorageID(name))
 }
 
-// ProjectSlug is the slug of the platform's own project, which the git host knows its repositories
-// under. A run that never read it takes the slug this project has on every platform this program
+// ProjectSlug is the slug of the platform's own project, which names it at the git host and at the
+// deployer. A run that never read it takes the slug this project has on every platform this program
 // seeds.
 func (b *Boot) ProjectSlug() string {
 	if strings.TrimSpace(b.State.ProjectSlug) == "" {

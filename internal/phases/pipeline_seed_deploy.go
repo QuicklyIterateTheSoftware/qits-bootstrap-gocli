@@ -101,7 +101,7 @@ func (p *pipelinePhases) seedDeploy(name string) engine.Phase {
 				return err
 			}
 			pc.Status("handing " + application + " " + version + " to the deployer")
-			answer, err := b.Pd.SoftwareReleased(ctx, b.StorageID(name), b.State.ProjectID, repo,
+			answer, err := b.Pd.SoftwareReleased(ctx, b.StorageID(name), b.ProjectSlug(), repo,
 				application, version)
 			if err != nil {
 				return err

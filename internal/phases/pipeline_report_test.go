@@ -226,32 +226,27 @@ func TestPipelineTheQitsProjectIsFoundByNameOrSlugAndNothingElseIs(t *testing.T)
 	]}`
 	ok200 := func(body string) api.Response { return api.Response{Status: 200, Body: body} }
 
-	if id, ok := pipelineQitsProjectID(ok200(listing)); !ok || id != "p-qits" {
-		t.Errorf("id %q %v", id, ok)
+	if slug, ok, err := pipelineQitsProjectSlug(ok200(listing)); err != nil || !ok || slug != "qits" {
+		t.Errorf("slug %q %v %v", slug, ok, err)
 	}
-	// And the slug beside it, which git-repos resolves names under at the git host.
-	want := pipelineQitsProjectRecord{ID: "p-qits", Slug: "qits"}
-	if got, ok := pipelineQitsProject(ok200(listing)); !ok || got != want {
-		t.Errorf("project %v %v", got, ok)
-	}
-	// An entry matched by name with no slug is read as the name it was matched by.
-	if got, ok := pipelineQitsProject(ok200(`{"entries":[{"project":{"id":"p-qits","name":"qits"}}]}`)); !ok ||
-		got != want {
-		t.Errorf("project without slug %v %v", got, ok)
+	// The slug is the answer's own, not the name it was matched by, and no id is needed.
+	if slug, ok, err := pipelineQitsProjectSlug(ok200(`{"entries":[{"project":{"name":"qits","slug":"qits-1"}}]}`)); err != nil ||
+		!ok || slug != "qits-1" {
+		t.Errorf("slug of its own %q %v %v", slug, ok, err)
 	}
 	// A platform without the project gets no answer: the phase creates it (qits-3398).
-	if _, ok := pipelineQitsProjectID(ok200(`{"entries":[]}`)); ok {
-		t.Error("found in an empty listing")
+	if _, ok, err := pipelineQitsProjectSlug(ok200(`{"entries":[]}`)); ok || err != nil {
+		t.Errorf("found in an empty listing: %v", err)
 	}
 	// And an answer that is not one is not read as an empty platform.
-	if _, ok := pipelineQitsProjectID(api.Response{Status: 503}); ok {
-		t.Error("found in a 503")
+	if _, ok, err := pipelineQitsProjectSlug(api.Response{Status: 503}); ok || err != nil {
+		t.Errorf("found in a 503: %v", err)
 	}
 }
 
 // QITS-PROJECT CREATES THE qits PROJECT WHEN qits-projects HOLDS NONE (qits-3398): the Go service
 // has no startup self-seed. The create names the project qits, gives it a CNAME of qits.<domain>
-// to node.<domain>, and its answer is the id and slug the run keeps.
+// to node.<domain>, and its answer names the slug the run keeps.
 func TestPipelineQitsProjectCreatesTheProjectWhenThereIsNone(t *testing.T) {
 	http := pipelineCommissioning(apitest.New())
 	b := pipelineTestEdgeRunnerBoot(t, nil, http, map[string]string{"QITS_DOMAIN": "qits-dev.eu"})
@@ -275,10 +270,10 @@ func TestPipelineQitsProjectCreatesTheProjectWhenThereIsNone(t *testing.T) {
 	if !reflect.DeepEqual(sent, want) {
 		t.Errorf("sent %v, want %v", sent, want)
 	}
-	if b.State.ProjectID != "p-new" || b.State.ProjectSlug != "qits" {
-		t.Errorf("state %q %q", b.State.ProjectID, b.State.ProjectSlug)
+	if b.State.ProjectSlug != "qits" {
+		t.Errorf("state %q", b.State.ProjectSlug)
 	}
-	if len(pc.notes) == 0 || pc.notes[len(pc.notes)-1] != "p-new" {
+	if len(pc.notes) == 0 || pc.notes[len(pc.notes)-1] != "qits" {
 		t.Errorf("notes %v", pc.notes)
 	}
 }
@@ -299,8 +294,8 @@ func TestPipelineQitsProjectCreatesNothingWhenTheProjectIsThereOrTheListingFails
 		t.Fatal(err)
 	}
 
-	if b.State.ProjectID != "p-qits" {
-		t.Errorf("project %q", b.State.ProjectID)
+	if b.State.ProjectSlug != "qits" {
+		t.Errorf("project %q", b.State.ProjectSlug)
 	}
 	if posted() {
 		t.Error("created a project")
@@ -310,6 +305,31 @@ func TestPipelineQitsProjectCreatesNothingWhenTheProjectIsThereOrTheListingFails
 	pipelineTestEdgeContains(t, pipelineTestEdgeRun(b, (*pipelinePhases).qitsProject, &recorder{}), "503")
 	if posted() {
 		t.Error("created a project on a failed listing")
+	}
+}
+
+// qits-projects gives every project a slug, so an answer without one stops the run: nothing is
+// created a second time, and no slug is guessed.
+func TestPipelineQitsProjectStopsAtAProjectWithoutASlug(t *testing.T) {
+	http := pipelineCommissioning(apitest.New())
+	b := pipelineTestEdgeRunnerBoot(t, nil, http, map[string]string{"QITS_DOMAIN": "qits-dev.eu"})
+	base := b.Config.ProjectsURL()
+	http.Answer("GET "+base+"/projects/q/health/ready", 200, "").
+		Answer("GET "+base+"/projects/api/projects", 200, `{"entries":[{"project":{"id":"p-qits","name":"qits"}}]}`)
+	posted := func() bool {
+		return slices.ContainsFunc(http.Calls, func(call string) bool { return strings.HasPrefix(call, "POST "+base) })
+	}
+
+	pipelineTestEdgeContains(t, pipelineTestEdgeRun(b, (*pipelinePhases).qitsProject, &recorder{}), "without its slug")
+	if posted() {
+		t.Error("created a project")
+	}
+
+	http.Answer("GET "+base+"/projects/api/projects", 200, `{"entries":[]}`).
+		Answer("POST "+base+"/projects/api/projects", 200, `{"project":{"id":"p-new","name":"qits"}}`)
+	pipelineTestEdgeContains(t, pipelineTestEdgeRun(b, (*pipelinePhases).qitsProject, &recorder{}), "without its slug")
+	if b.State.ProjectSlug != "" {
+		t.Errorf("slug %q", b.State.ProjectSlug)
 	}
 }
 
@@ -600,7 +620,7 @@ func pipelineTestEdgeAnyPrefix(lines []string, prefix string) bool {
 // the storage scheme — the deployed git host serves it to qits-projects' client alone — so
 // printing it would be handing a person an address they are refused at.
 func TestPipelineTheReportPrintsTheProjectScopedCloneUrl(t *testing.T) {
-	lines := pipelineTestEdgeSummary(t, nil, func(b *Boot) { b.State.ProjectID = "1f0a-project" })
+	lines := pipelineTestEdgeSummary(t, nil, nil)
 
 	if !pipelineTestEdgeAnyPrefix(lines, "git host:  https://githost.qits.qits-dev.eu/git/qits/<repo>.git") ||
 		!pipelineTestEdgeAnyLine(lines, "https://githost.qits.qits-dev.eu/git/qits/qits-qits.git") {
@@ -609,9 +629,6 @@ func TestPipelineTheReportPrintsTheProjectScopedCloneUrl(t *testing.T) {
 	// The address on qits-net is by slug too.
 	if !pipelineTestEdgeAnyLine(lines, "http://dev-qits-githost-goservice:8080/git/qits/<repo>") {
 		t.Error("no qits-net clone url")
-	}
-	if pipelineTestEdgeAnyLine(lines, "1f0a-project") {
-		t.Error("the project id is printed")
 	}
 	// And nowhere does it hand a person a storage-scheme address to dial. The line that names
 	// /git/<repoId> says what it is; no url printed here is one.

@@ -65,10 +65,10 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 				" before repository PUTs", b.Githost.Health); err != nil {
 				return err
 			}
-			if strings.TrimSpace(b.State.ProjectID) == "" {
+			if strings.TrimSpace(b.State.ProjectSlug) == "" {
 				return errors.New("the " + model.Project + " project has no " +
-					"id on this run — qits-project is the phase that reads it, and nothing " +
-					"can be deployed without one")
+					"slug on this run — qits-project is the phase that reads it, and nothing " +
+					"can be pushed or deployed without one")
 			}
 			projectSlug := b.ProjectSlug()
 			recorded := platform.NewBootstrapState(filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName))

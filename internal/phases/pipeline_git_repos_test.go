@@ -207,3 +207,20 @@ func TestPipelineANameThatBelongsToAnotherBareStopsTheBoot(t *testing.T) {
 		t.Error("registered")
 	}
 }
+
+// Without the slug git-repos asks the git host for nothing: every address holds it.
+func TestPipelineGitRepositoriesStopsWithoutTheProjectsSlug(t *testing.T) {
+	http := pipelineTestReposGithostOf(t, api.Response{Status: 404, Body: pipelineTestReposNoSuchRepository})
+	b, _ := pipelineTestReposBoot(t, http, "")
+	b.State.ProjectSlug = ""
+
+	err := newPipelinePhases(b).gitRepositories().Action(context.Background(), &recorder{})
+	if err == nil || !strings.Contains(err.Error(), "has no slug on this run") {
+		t.Errorf("error %v", err)
+	}
+	for _, call := range http.Calls {
+		if strings.HasPrefix(call, "PUT ") {
+			t.Errorf("wrote %s", call)
+		}
+	}
+}

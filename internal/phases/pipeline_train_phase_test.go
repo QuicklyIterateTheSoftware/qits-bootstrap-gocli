@@ -61,7 +61,7 @@ func pipelineTestTrainBoot(t *testing.T, runner proc.Runner, http *apitest.Canne
 	b.State.WrapperDir = temp
 	b.State.BootstrapClientID = "prod-qits-bootstrap"
 	b.State.BootstrapSecret = "boot"
-	b.State.ProjectID = "p-qits"
+	b.State.ProjectSlug = "qits"
 	b.State.RepositoriesRegistered = true
 	if b.State.RepositoryIDs == nil {
 		b.State.RepositoryIDs = map[string]string{}

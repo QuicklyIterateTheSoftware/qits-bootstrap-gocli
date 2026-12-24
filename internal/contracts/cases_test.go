@@ -66,16 +66,6 @@ const probeBearer = "Bearer qits-bootstrap-auth-plane-probe"
 const signingKeySHA256 = "02:FE:EF:64:91:37:29:1D:6A:12:4C:FD:8D:1A:0E:D9:FC:00" +
 	":0D:B8:C6:13:61:04:07:A3:20:37:F3:77:59:18"
 
-// The project the bootstrap creates (PipelinePhases.PROJECT_DESCRIPTION, PROJECT_DNS_TYPE,
-// projectDnsDomain, projectDnsValue). TODO(qits-4295): the phases' own once ported.
-const (
-	projectDescription = "The qits repositories themselves, created by the bootstrap."
-	projectDNSType     = "CNAME"
-)
-
-func projectDNSDomain(domain string) string { return "qits." + domain }
-func projectDNSValue(domain string) string  { return "node." + domain }
-
 // provider is one provider: its repository (what a pact is named by) and its golden masters.
 type provider struct {
 	repository string
@@ -213,46 +203,50 @@ func rows() []row {
 
 	// qits-projects -------------------------------------------------------------------------------
 	add(projects, phase("qits-project"), "a project exists", "listProjects",
-		[]string{"$.entries[*].project.id", "$.entries[*].project.name", "$.entries[*].project.slug"}, nil, viaHTTP,
+		[]string{"$.entries[*].project.name", "$.entries[*].project.slug"}, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, recorded api.Node) error {
 			listing, err := projectsAPI(base).Projects(ctx)
 			if err != nil || !listing.OK() {
 				return fmt.Errorf("%v %s", err, listing.Describe())
 			}
-			// TODO(qits-4295): PipelinePhases.qitsProjectId(listing) once the phases are ported.
 			project := recorded.Path("entries").At(0).Path("project")
-			got := api.Parse(listing.Body).Path("entries").At(0).Path("project")
-			return want(got.Path("id").AsText() == project.Path("id").AsText() &&
-				got.Path("slug").AsText() != "" && got.Has("name"), "the listing reads no project id, name and slug: %s", listing.Body)
+			qits := project.Path("name").AsText() == "qits" || project.Path("slug").AsText() == "qits"
+			slug, found, err := phases.QitsProjectSlug(listing)
+			if err != nil {
+				return err
+			}
+			if qits {
+				return want(found && slug == project.Path("slug").AsText(), "the listing names no qits slug: %s", listing.Body)
+			}
+			return want(!found, "the listing names a qits project the recording does not: %s", listing.Body)
 		})
 	// THE GO SERVICE HAS NO SELF-SEED (qits-3398): on a fresh platform qits-project creates the qits
 	// project, its dns record a CNAME of the project's domain to the node.
 	add(projects, phase("qits-project"), "no qits project exists", "createProject",
-		[]string{"$.project.id", "$.project.slug"}, nil, viaHTTP,
+		[]string{"$.project.slug"}, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, recorded api.Node) error {
-			if projectDNSDomain("example.test") != op.Params["dnsDomain"] || projectDNSValue("example.test") != op.Params["dnsValue"] {
+			create := phases.ProjectCreate("example.test")
+			if create[2] != op.Params["dnsDomain"] || create[3] != op.Params["dnsValue"] {
 				return fmt.Errorf("the state's dns is not the bootstrap's for example.test: %v", op.Params)
 			}
-			created, err := projectsAPI(base).CreateProject(ctx, "qits", "qits", projectDescription,
-				op.Params["dnsDomain"], projectDNSType, op.Params["dnsValue"])
+			created, err := projectsAPI(base).CreateProject(ctx, "qits", "qits", create[0],
+				op.Params["dnsDomain"], create[1], op.Params["dnsValue"])
 			if err := status(created, err, 200); err != nil {
 				return err
 			}
-			// TODO(qits-4295): PipelinePhases.createdProject(created).
-			p := api.Parse(created.Body).Path("project")
-			return want(p.Path("id").AsText() == recorded.Path("project").Path("id").AsText() &&
-				p.Path("slug").AsText() == recorded.Path("project").Path("slug").AsText(), "created %s", created.Body)
+			slug, ok, err := phases.CreatedProjectSlug(created)
+			if err != nil {
+				return err
+			}
+			return want(ok && slug == recorded.Path("project").Path("slug").AsText(), "created %s", created.Body)
 		})
 	slugs := func(ctx context.Context, base string, op contracts.Operation, recorded api.Node) error {
 		listing, err := projectsAPI(base).Projects(ctx)
 		if err != nil {
 			return err
 		}
-		// TODO(qits-4295): PipelinePhases.projectSlugs(listing).
-		var got, expected []string
-		for _, e := range api.Parse(listing.Body).Path("entries").Elements() {
-			got = append(got, e.Path("project").Path("slug").AsText())
-		}
+		got := phases.ProjectSlugs(listing)
+		var expected []string
 		for _, e := range recorded.Path("entries").Elements() {
 			expected = append(expected, e.Path("project").Path("slug").AsText())
 		}

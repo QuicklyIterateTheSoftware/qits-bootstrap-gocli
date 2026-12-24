@@ -48,7 +48,10 @@ func (p *pipelinePhases) qitsProject() engine.Phase {
 				return errors.New("listing the projects at " + b.Projects.Base() +
 					" answered " + listing.Describe())
 			}
-			project, found := pipelineQitsProject(listing)
+			slug, found, err := pipelineQitsProjectSlug(listing)
+			if err != nil {
+				return err
+			}
 			if found {
 				pc.Log("  qits-projects already holds the '" + model.Project + "' project")
 			} else {
@@ -64,18 +67,19 @@ func (p *pipelinePhases) qitsProject() engine.Phase {
 					return err
 				}
 				var ok bool
-				if project, ok = pipelineCreatedProject(created); !ok {
+				if slug, ok, err = pipelineCreatedProjectSlug(created); err != nil {
+					return err
+				} else if !ok {
 					return errors.New("creating the '" + model.Project + "' project in " +
 						b.Projects.Base() + " answered " + created.Describe())
 				}
 				pc.Log("  created the '" + model.Project + "' project and its wrapper")
 			}
-			// THE SLUG BESIDE THE ID: the git host is asked and pushed to under the slug, while the
-			// deployer's manual door keeps the id.
-			b.State.ProjectID = project.ID
-			b.State.ProjectSlug = project.Slug
-			pc.Log("  project " + model.Project + " is " + project.ID + " (slug " + project.Slug + ")")
-			pc.Note(project.ID)
+			// THE SLUG IS ALL THIS RUN KEEPS: the git host and the deployer's manual door both take
+			// the project by it.
+			b.State.ProjectSlug = slug
+			pc.Log("  the slug of the '" + model.Project + "' project is " + slug)
+			pc.Note(slug)
 			return nil
 		}}
 }
@@ -93,63 +97,50 @@ func pipelineProjectDnsDomain(domain string) string { return model.Project + "."
 // own name.
 func pipelineProjectDnsValue(domain string) string { return "node." + domain }
 
-// pipelineCreatedProject is the project a create answer names, or none when the create failed.
-// Kept pure so the shape of qits-projects' answer is provable without one.
-func pipelineCreatedProject(answer api.Response) (pipelineQitsProjectRecord, bool) {
+// pipelineCreatedProjectSlug is the slug of the project a create answer names, or none when the
+// create failed. Kept pure so the shape of qits-projects' answer is provable without one. An error
+// when the answer names no slug.
+func pipelineCreatedProjectSlug(answer api.Response) (string, bool, error) {
 	if !answer.OK() {
-		return pipelineQitsProjectRecord{}, false
+		return "", false, nil
 	}
-	project := api.Parse(answer.Body).Path("project")
-	id := api.Text(project, "id")
-	if strings.TrimSpace(id) == "" {
-		return pipelineQitsProjectRecord{}, false
-	}
-	slug := api.Text(project, "slug")
-	if strings.TrimSpace(slug) == "" {
-		slug = model.Project
-	}
-	return pipelineQitsProjectRecord{ID: id, Slug: slug}, true
+	slug, err := pipelineSlugOf(api.Parse(answer.Body).Path("project"), answer)
+	return slug, err == nil, err
 }
 
-// pipelineQitsProjectID is the qits project's id in a listing answer, if that listing names one.
+// pipelineQitsProjectSlug is the qits project's slug in a listing answer, if that listing names the
+// project.
 //
 // Matched on the SLUG as well as the name, because the two are different fields with the same
 // value here and only one of them is what other things are named after. Kept pure so the shape of
-// qits-projects' listing is provable without one.
-func pipelineQitsProjectID(listing api.Response) (string, bool) {
-	project, ok := pipelineQitsProject(listing)
-	return project.ID, ok
-}
-
-// pipelineQitsProjectRecord is the qits project as qits-project keeps it: its id and its slug.
-// Java: PipelinePhases.QitsProject.
-type pipelineQitsProjectRecord struct {
-	ID   string
-	Slug string
-}
-
-// pipelineQitsProject is the qits project in a listing answer — its id, and its slug, which is the
-// name itself when the entry carries none (a slug is what the git host's by-name route resolves
-// under, so an entry without one is read as the name it was matched by).
-func pipelineQitsProject(listing api.Response) (pipelineQitsProjectRecord, bool) {
+// qits-projects' listing is provable without one. An error when the listing holds the project
+// without a slug.
+func pipelineQitsProjectSlug(listing api.Response) (string, bool, error) {
 	if !listing.OK() {
-		return pipelineQitsProjectRecord{}, false
+		return "", false, nil
 	}
 	for _, entry := range api.Parse(listing.Body).Path("entries").Elements() {
 		project := entry.Path("project")
 		if model.Project == api.Text(project, "name") || model.Project == api.Text(project, "slug") {
-			id := api.Text(project, "id")
-			if strings.TrimSpace(id) == "" {
-				return pipelineQitsProjectRecord{}, false
-			}
-			slug := api.Text(project, "slug")
-			if strings.TrimSpace(slug) == "" {
-				slug = model.Project
-			}
-			return pipelineQitsProjectRecord{ID: id, Slug: slug}, true
+			slug, err := pipelineSlugOf(project, listing)
+			return slug, err == nil, err
 		}
 	}
-	return pipelineQitsProjectRecord{}, false
+	return "", false, nil
+}
+
+// pipelineSlugOf is the slug of a project in an answer of qits-projects, which gives every project
+// one. Without it the run stops: a guessed one could send every repository to an address that does
+// not exist.
+func pipelineSlugOf(project api.Node, answer api.Response) (string, error) {
+	slug := api.Text(project, "slug")
+	if strings.TrimSpace(slug) == "" {
+		return "", errors.New("qits-projects named the '" + model.Project +
+			"' project without its slug, and every push and deployment of this run needs " +
+			"it: " + answer.Describe() + ". Run the bootstrap again once qits-projects " +
+			"answers with the slug")
+	}
+	return slug, nil
 }
 
 // projectSlugs is every project slug the platform holds, or none.

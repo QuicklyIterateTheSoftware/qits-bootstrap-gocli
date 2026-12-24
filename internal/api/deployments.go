@@ -151,17 +151,18 @@ func (p *PdAPI) PatchEnvironment(ctx context.Context, environment, json string) 
 // what makes it the door for putting a SEED image live under its release tag, and again for
 // replacing it with the release run's own image of the same version.
 //
-// projectID and repoName are the repository's public address: with both, the deployer reads the
-// spec name-addressed at the tag. qits:system and a machine token — the bootstrap's own client
+// projectSlug and repoName are the repository's public address: with both, the deployer reads the
+// spec name-addressed at the tag. The field is called projectId and takes the slug, as a
+// SoftwareRelease carries it. qits:system and a machine token — the bootstrap's own client
 // holds that role. 202 whether or not anything deploys.
-func (p *PdAPI) SoftwareReleased(ctx context.Context, repoID, projectID, repoName, application, version string) (Response, error) {
+func (p *PdAPI) SoftwareReleased(ctx context.Context, repoID, projectSlug, repoName, application, version string) (Response, error) {
 	h, err := p.headers()
 	if err != nil {
 		return Response{}, err
 	}
 	fields := []string{"repoId", repoID}
-	if projectID != "" {
-		fields = append(fields, "projectId", projectID)
+	if strings.TrimSpace(projectSlug) != "" {
+		fields = append(fields, "projectId", projectSlug)
 	}
 	fields = append(fields, "repoName", repoName, "application", application, "version", version)
 	return p.http.PostJSON(ctx, p.base()+"/api/events/software-released", Object(fields...), h), nil

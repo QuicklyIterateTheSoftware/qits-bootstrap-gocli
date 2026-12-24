@@ -508,7 +508,7 @@ func (p *pipelinePhases) rerunFailed(ctx context.Context, pc engine.PhaseContext
 		pipelineWords(request) + " — its " + string(phase) + " phase is rerun, once")
 	if phase == api.RerunDeploy && application != "" {
 		version := api.Text(request, "version")
-		handed, err := b.Pd.SoftwareReleased(ctx, repoID, b.State.ProjectID, repo, application, version)
+		handed, err := b.Pd.SoftwareReleased(ctx, repoID, b.ProjectSlug(), repo, application, version)
 		if err != nil {
 			return "", err
 		}

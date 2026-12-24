@@ -161,7 +161,7 @@ func (m *MaintenanceAPI) Repository(ctx context.Context, name string) (Response,
 // ProjectsAPI is qits-projects: the service that holds the platform's projects.
 //
 // THIS RUN ASKS IT THREE THINGS: whether it is ready, which projects it holds (Projects) — the qits
-// project's id and slug, which every platform repository is registered under — and, on a fresh
+// project's slug, which every platform repository is registered under — and, on a fresh
 // platform, to create that project (CreateProject). The repositories themselves are no longer this
 // service's: the registry that makes /git/<projectId>/<repoName> resolve is the git host's (epic
 // qits-3368), and the adopt and by-name calls go there (GitHostAPI).

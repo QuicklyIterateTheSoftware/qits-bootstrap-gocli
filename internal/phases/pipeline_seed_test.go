@@ -580,7 +580,6 @@ func TestPipelineAPushIsIdAddressedUntilTheAliasesAreRegisteredAndNameAddressedA
 func TestPipelineAProjectAloneDoesNotMoveThePushes(t *testing.T) {
 	b := pipelineTestSeedCoordinates(t)
 	b.State.RepositoryIDs["qits-system-goservice"] = pipelineTestSeedStorageID
-	b.State.ProjectID = "1f0a-project"
 	b.State.ProjectSlug = "qits"
 
 	if got := b.GitURL("system"); got != "http://dev-qits-githost-goservice:8080/git/"+pipelineTestSeedStorageID {

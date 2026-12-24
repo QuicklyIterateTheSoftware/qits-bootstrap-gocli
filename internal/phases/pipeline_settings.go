@@ -264,7 +264,7 @@ func (p *pipelinePhases) startAgain(ctx context.Context, pc engine.PhaseContext,
 	if err := p.putHeldBack(ctx, application, env, what, what.Open); err != nil {
 		return err
 	}
-	answer, err := b.Pd.SoftwareReleased(ctx, b.StorageID(what.Model), b.State.ProjectID,
+	answer, err := b.Pd.SoftwareReleased(ctx, b.StorageID(what.Model), b.ProjectSlug(),
 		model.Repo(what.Model), application, version)
 	if err != nil {
 		return err

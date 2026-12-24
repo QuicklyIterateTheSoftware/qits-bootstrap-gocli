@@ -75,7 +75,7 @@ func TestPipelineAColdPlatformGetsTheSeedImageDeployedAtItsReleaseTagThroughTheM
 	if n := pipelineTestEnvCount(http, pipelineTestEnvDoor); n != 1 {
 		t.Errorf("door posted %d times", n)
 	}
-	want := `{"repoId":"` + pipelineTestEnvStorageID + `","projectId":"p-qits","repoName":"qits-system-goservice",` +
+	want := `{"repoId":"` + pipelineTestEnvStorageID + `","projectId":"qits","repoName":"qits-system-goservice",` +
 		`"application":"qits-system-go","version":"` + pipelineTestEnvRelease + `"}`
 	if got := http.Bodies[pipelineTestEnvDoor]; got != want {
 		t.Errorf("door body %s", got)
