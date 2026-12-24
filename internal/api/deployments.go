@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // PdAPI is qits-deployments: the environments it owns and the deployment rows it records. One
@@ -79,16 +80,40 @@ func (p *PdAPI) PlatformEnvironment(ctx context.Context) (Node, bool, error) {
 	return Missing, false, err
 }
 
+// environments is every environment, and an error when the deployer does not list them, or lists
+// one without a name: read as "there is none", either would have the caller create one.
 func (p *PdAPI) environments(ctx context.Context) ([]Node, error) {
 	h, err := p.headers()
 	if err != nil {
 		return nil, err
 	}
-	response := p.http.Get(ctx, p.base()+"/api/environments", h)
-	if !response.OK() {
-		return nil, nil
+	environments, err := listed(p.http.Get(ctx, p.base()+"/api/environments", h), "environments")
+	if err != nil {
+		return nil, err
 	}
-	return Parse(response.Body).Path("environments").Elements(), nil
+	for _, row := range environments {
+		if strings.TrimSpace(Text(row, "name")) == "" {
+			return nil, &Unread{"the deployer listed an environment without a name"}
+		}
+	}
+	return environments, nil
+}
+
+// Unread is the deployer not answering a listing it was asked for — the Java's
+// IllegalStateException from PdApi.listed. A caller that can wait or warn tells it apart from any
+// other failure with errors.As.
+type Unread struct{ Message string }
+
+func (u *Unread) Error() string { return u.Message }
+
+// listed is the rows of a listing's answer; an answer that holds no such list is an error, not
+// "none".
+func listed(response Response, field string) ([]Node, error) {
+	rows := Parse(response.Body).Path(field)
+	if !response.OK() || !rows.IsArray() {
+		return nil, &Unread{fmt.Sprintf("the deployer did not list its %s: %s", field, response.Describe())}
+	}
+	return rows.Elements(), nil
 }
 
 // CreateEnvironment creates the standing environment, as THE PLATFORM ENVIRONMENT. That flag is
@@ -184,12 +209,14 @@ func (p *PdAPI) DeleteSetting(ctx context.Context, application, environment, key
 	return p.http.Delete(ctx, p.base()+"/api/settings/"+application+"/"+environment+"/"+key, h), nil
 }
 
-// NewestDeployment is the newest deployment row of an application in an environment.
+// NewestDeployment is the newest deployment row of an application in an environment, which is
+// asked for by its name. An error when the deployer does not list the deployments.
 func (p *PdAPI) NewestDeployment(ctx context.Context, environment, applicationName string) (Node, bool, error) {
 	return p.deployment(ctx, environment, applicationName, "")
 }
 
 // ActiveDeployment is the row that is live, which an attempt that failed after it leaves ACTIVE.
+// An error when the deployer does not list the deployments.
 func (p *PdAPI) ActiveDeployment(ctx context.Context, environment, applicationName string) (Node, bool, error) {
 	return p.deployment(ctx, environment, applicationName, "ACTIVE")
 }
@@ -200,11 +227,11 @@ func (p *PdAPI) deployment(ctx context.Context, environment, applicationName, st
 	if err != nil {
 		return Missing, false, err
 	}
-	response := p.http.Get(ctx, p.base()+"/api/deployments?environmentId="+environment, h)
-	if !response.OK() {
-		return Missing, false, nil
+	deployments, err := listed(p.http.Get(ctx, p.base()+"/api/deployments?environmentId="+environment, h), "deployments")
+	if err != nil {
+		return Missing, false, err
 	}
-	for _, d := range Parse(response.Body).Path("deployments").Elements() {
+	for _, d := range deployments {
 		if Text(d, "applicationName") == applicationName && (status == "" || Text(d, "status") == status) {
 			return d, true, nil
 		}

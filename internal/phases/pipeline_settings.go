@@ -3,6 +3,7 @@ package phases
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -247,6 +248,11 @@ func (p *pipelinePhases) startAgain(ctx context.Context, pc engine.PhaseContext,
 		return engine.Skip(what.Key + " is this installation's own: " + value)
 	}
 	live, ok, err := b.Pd.ActiveDeployment(ctx, b.Config.EnvName, application)
+	var unread *api.Unread
+	if errors.As(err, &unread) {
+		pc.Warn(unread.Error() + ", so " + application + " still " + what.Stands + ". Rerun to try again")
+		return nil
+	}
 	if err != nil {
 		return err
 	}

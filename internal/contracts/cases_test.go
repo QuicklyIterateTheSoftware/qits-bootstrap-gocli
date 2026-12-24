@@ -487,12 +487,9 @@ func rows() []row {
 			a, err := pdAPI(base).CreateEnvironment(ctx, op.Params["environmentName"], op.Params["network"])
 			return status(a, err, 201)
 		})
-	// The bootstrap names the environment by its name in this row and in listDeployments
-	// (qits-4900). Both are recorded with the state's id, which the same parameter takes, so they
-	// send that until the provider records them with the name.
-	add(deployments, phase("environment"), "the platform environment exists", "updateEnvironment", nil, nil, viaHTTP,
+	add(deployments, phase("environment"), "an environment asked for by its name", "updateEnvironment", nil, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			a, err := pdAPI(base).PatchEnvironment(ctx, op.Params["environmentId"], `{"platform":true}`)
+			a, err := pdAPI(base).PatchEnvironment(ctx, op.Params["environmentName"], `{"platform":true}`)
 			return status(a, err, 200)
 		})
 	add(deployments, phase("seed-deploy-<application>"), "a released version of a deployable repository", "softwareReleased", nil, nil, viaHTTP,
@@ -527,11 +524,11 @@ func rows() []row {
 			a, err := pdAPI(base).DeleteSetting(ctx, p["application"], p["environment"], p["key"])
 			return status(a, err, 204)
 		})
-	add(deployments, phase("deploy-<application>, seed-deploy-<application>"), "an application deployed in an environment", "listDeployments",
+	add(deployments, phase("deploy-<application>, seed-deploy-<application>"), "the deployments of an environment asked for by its name", "listDeployments",
 		[]string{"$.deployments[*].id", "$.deployments[*].applicationName", "$.deployments[*].status", "$.deployments[*].version",
 			"$.deployments[*].containerName", "$.deployments[*].detail"}, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			_, found, err := pdAPI(base).NewestDeployment(ctx, op.Params["environmentId"], op.Params["applicationName"])
+			_, found, err := pdAPI(base).NewestDeployment(ctx, op.Params["environmentName"], op.Params["applicationName"])
 			if err != nil {
 				return err
 			}

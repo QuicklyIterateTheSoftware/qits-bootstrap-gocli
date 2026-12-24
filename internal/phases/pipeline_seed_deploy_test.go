@@ -145,6 +145,39 @@ func TestPipelineAServiceAlreadyLiveAtItsReleaseIsNotDeployedAgain(t *testing.T)
 	}
 }
 
+// A listing the deployer does not give is not "nothing is deployed": nothing is handed over.
+func TestPipelineADeployerThatDoesNotListIsHandedNothing(t *testing.T) {
+	for _, unsaid := range []api.Response{{Status: 503}, {Status: 200, Body: "{}"}} {
+		http := apitest.New().Answer(pipelineTestEnvDeployments, unsaid.Status, unsaid.Body).
+			Answer(pipelineTestEnvDoor, 202, "")
+		b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
+
+		err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{})
+		if err == nil || !strings.Contains(err.Error(), "did not list its deployments") {
+			t.Errorf("%d %q: error %v", unsaid.Status, unsaid.Body, err)
+		}
+		if pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
+			t.Errorf("%d %q: handed over", unsaid.Status, unsaid.Body)
+		}
+	}
+}
+
+// Nor is a listing of environments: read as "none", it would have a second one created.
+func TestPipelineEnvironmentsThatAreNotListedAreNotNone(t *testing.T) {
+	for _, unsaid := range []api.Response{{Status: 500}, {Status: 200, Body: "{}"},
+		{Status: 200, Body: `{"environments":[{"platform":true}]}`}} {
+		http := apitest.New().Answer("GET "+pipelineTestEnvEnvironments, unsaid.Status, unsaid.Body)
+		b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
+
+		if _, err := b.Pd.HasEnvironment(context.Background(), "prod"); err == nil {
+			t.Errorf("%d %q: HasEnvironment read it as an answer", unsaid.Status, unsaid.Body)
+		}
+		if _, _, err := b.Pd.PlatformEnvironment(context.Background()); err == nil {
+			t.Errorf("%d %q: PlatformEnvironment read it as an answer", unsaid.Status, unsaid.Body)
+		}
+	}
+}
+
 // A door that refuses stops the boot: nothing after step two can run on half a platform.
 func TestPipelineADoorThatRefusesStopsTheBoot(t *testing.T) {
 	http := apitest.New().Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf().Body).

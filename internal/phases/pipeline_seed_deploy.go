@@ -612,6 +612,10 @@ func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseCo
 			pdLog.follow(ctx)
 			deploymentState := "no row yet"
 			row, ok, err := b.Pd.NewestDeployment(ctx, env, application)
+			var unread *api.Unread
+			if errors.As(err, &unread) {
+				return engine.PollPending[string](unread.Error()), nil
+			}
 			if err != nil {
 				return engine.Poll[string]{}, err
 			}

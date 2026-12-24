@@ -73,13 +73,10 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "an application deployed in an environment",
+          "name": "the deployments of an environment asked for by its name",
           "params": {
             "applicationName": "contract-app-00000001",
-            "environmentId": "00000000-0000-4000-8000-000000000001",
-            "environmentName": "contract-00000001",
-            "repoId": "contract-app-00000001",
-            "version": "2026.101.120000"
+            "environmentName": "contract-00000001"
           }
         }
       ],
@@ -87,7 +84,7 @@
         "generators": {
           "query": {
             "environmentId": {
-              "expression": "${environmentId}",
+              "expression": "${environmentName}",
               "type": "ProviderState"
             }
           }
@@ -108,7 +105,7 @@
         "path": "/deployments/api/deployments",
         "query": {
           "environmentId": [
-            "00000000-0000-4000-8000-000000000001"
+            "contract-00000001"
           ]
         }
       },
@@ -592,9 +589,8 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "the platform environment exists",
+          "name": "an environment asked for by its name",
           "params": {
-            "environmentId": "00000000-0000-4000-8000-000000000001",
             "environmentName": "contract-00000001"
           }
         }
@@ -609,7 +605,7 @@
         },
         "generators": {
           "path": {
-            "expression": "/deployments/api/environments/${environmentId}",
+            "expression": "/deployments/api/environments/${environmentName}",
             "type": "ProviderState"
           }
         },
@@ -629,7 +625,7 @@
           }
         },
         "method": "PATCH",
-        "path": "/deployments/api/environments/00000000-0000-4000-8000-000000000001"
+        "path": "/deployments/api/environments/contract-00000001"
       },
       "response": {
         "status": 200
