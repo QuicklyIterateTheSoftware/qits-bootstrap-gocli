@@ -1,0 +1,77 @@
+set -u
+say() { echo "qits-bbr: $*"; }
+live() { cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null; }
+
+# The module first: nothing below means anything on a kernel that has no bbr. A
+# kernel with it built in has no module to load, so the answer is the kernel's own
+# list rather than modprobe's exit.
+if ! modprobe tcp_bbr 2>/dev/null \
+   && ! grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control \
+        2>/dev/null; then
+  say "modprobe tcp_bbr failed and this kernel offers no bbr — nothing written"
+  say "state available=no live=$(live) conflict="
+  exit 0
+fi
+
+write() {
+  path=$1
+  mkdir -p "$(dirname "$path")"
+  cat > "$path.qits-new"
+  if [ -f "$path" ] && cmp -s "$path.qits-new" "$path"; then
+    rm -f "$path.qits-new"
+  else
+    mv "$path.qits-new" "$path"
+    say "wrote $path"
+  fi
+}
+
+write /etc/modules-load.d/qits-bbr.conf <<'EOF'
+# Written by the qits bootstrap. BBR's module, loaded at boot so the sysctl
+# below finds it.
+tcp_bbr
+EOF
+
+write /etc/sysctl.d/90-qits-bbr.conf <<'EOF'
+# Written by the qits bootstrap. BBR survives route loss where cubic collapses,
+# and systemd-sysctl applies this before docker starts, so every container's
+# network namespace is born with it.
+net.ipv4.tcp_congestion_control=bbr
+EOF
+
+# The running host. A container already up keeps its namespace's value until it
+# is recreated — this never reaches into one.
+sysctl -w net.ipv4.tcp_congestion_control=bbr >/dev/null 2>&1 \
+  || say "sysctl -w net.ipv4.tcp_congestion_control=bbr failed"
+
+# Any OTHER file that spells a congestion control AFTER ours is a person's, and is
+# named, never edited. systemd-sysctl applies files in basename order, so one that
+# sorts before 90-qits-bbr.conf is overridden by ours and is no conflict; sysctl.conf
+# itself comes last under procps. Dot or slash, spaces around '=', a leading '-' —
+# sysctl.d accepts all of them. A symlink is followed and counted once —
+# /etc/sysctl.d/99-sysctl.conf is /etc/sysctl.conf, and /lib is /usr/lib on a
+# merged-usr host.
+key='^[[:space:]]*-\{0,1\}net[./]ipv4[./]tcp_congestion_control'
+val='\([^[:space:]#;]*\)'
+conflict=
+seen=
+for f in /etc/sysctl.conf /etc/sysctl.d/*.conf /run/sysctl.d/*.conf /usr/local/lib/sysctl.d/*.conf /usr/lib/sysctl.d/*.conf /lib/sysctl.d/*.conf; do
+  [ -f "$f" ] || continue
+  real=$(readlink -f "$f" 2>/dev/null || echo "$f")
+  [ "$real" = /etc/sysctl.d/90-qits-bbr.conf ] && continue
+  if [ "$f" != /etc/sysctl.conf ]; then
+    name=$(basename "$f")
+    [ "$(printf '%s\n%s\n' "$name" 90-qits-bbr.conf | LC_ALL=C sort | tail -n 1)" \
+      = "$name" ] || continue
+  fi
+  case ",$seen," in *",$real,"*) continue ;; esac
+  seen="$seen,$real"
+  value=$(sed -n "s|$key[[:space:]]*=[[:space:]]*$val.*|\1|p" "$f" 2>/dev/null \
+    | tail -n 1)
+  if [ -n "$value" ] && [ "$value" != bbr ]; then
+    say "$real sets net.ipv4.tcp_congestion_control=$value — named, not edited"
+    conflict="${conflict:+$conflict,}$real"
+  fi
+done
+
+# THE VERDICT IS THE KERNEL'S OWN ANSWER, not a summary of what was attempted.
+say "state available=yes live=$(live) conflict=$conflict"
