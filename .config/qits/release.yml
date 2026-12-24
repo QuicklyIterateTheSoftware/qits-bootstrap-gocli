@@ -1,0 +1,34 @@
+# go-library, and no artifact (qits-4295). The Go CLI publishes NO binary and no image: a person
+# runs it from a clone of main through bootstrap.sh, which builds it (docker/cold-build.sh). So its
+# release publishes only what the platform publishes for every repository, the changelog and the
+# consumer pacts below. That is the Java CLI's release (archetype cli) in Go: go-library's
+# `build and test` runs go vet and gotestsum with CGO, which the consumer pacts need, and its
+# `publish modules` publishes nothing when no go artifact is declared, which is the point.
+#
+# KEEP IT THAT WAY. The providers verify these pacts only because qits-maintenance counts this
+# repository as in use at its newest release, and it does so only for a repository catalogued CLI
+# (.config/qits/repository.yml) whose releases carry nothing but contracts (qits-4840,
+# ListUndeployedReleases). One published module, binary or image and the pacts are no longer
+# verified anywhere, silently.
+archetype: go-library
+
+# THE CONSUMER PACTS (qits-1149 for the Java CLI): what the bootstrap asks each qits service, written
+# by internal/contracts from the providers' golden masters and committed as
+# pacts/qits-bootstrap-gocli_<provider>.json. The platform packs each as
+# `eu.wohlben.qits:qits-bootstrap-gocli-pacts-<provider>`, only when it changed, from the release
+# slot's last step; the providers' verification finds them by that package. A key here must name
+# exactly a provider that has a file in pacts/. The bootstrap serves no HTTP, so it records no golden
+# masters, verifies no pacts and needs no provider entry or mirror.
+contracts:
+  application: qits-bootstrap-gocli
+  pacts:
+    qits-artifacts-goservice: { packages: [maven] }
+    qits-certificates-service: { packages: [maven] }
+    qits-deployments-goservice: { packages: [maven] }
+    qits-events-service: { packages: [maven] }
+    qits-githost-goservice: { packages: [maven] }
+    qits-idp-service: { packages: [maven] }
+    qits-maintenance-service: { packages: [maven] }
+    qits-projects-goservice: { packages: [maven] }
+    qits-release-service: { packages: [maven] }
+    qits-system-goservice: { packages: [maven] }

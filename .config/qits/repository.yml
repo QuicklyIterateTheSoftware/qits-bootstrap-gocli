@@ -1,0 +1,14 @@
+# This repository's qits configuration. It is read in-container per workspace from your branch's
+# checkout, so changing it is an ordinary commit.
+version: 1
+
+repository:
+  main-branch: main
+  # What kind of component this is; qits reads it from here, never from the name. CLI, and not
+  # LIBRARY although the release archetype is go-library (.config/qits/release.yml): CLI is what
+  # makes this repository's consumer pacts count as deployed. Nothing deploys or pins the bootstrap,
+  # a person runs it from a clone of main, so qits-maintenance counts the newest release of every
+  # CLI or APP whose releases carry only contracts as the version in use (qits-4840,
+  # ListUndeployedReleases), and the providers verify its pacts from there. As a LIBRARY, nothing
+  # would count it and no provider would verify a pact of the bootstrap.
+  archetype: CLI

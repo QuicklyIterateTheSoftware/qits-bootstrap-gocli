@@ -1,0 +1,119 @@
+# qits-release's additions to the go-library archetype (qits-release-service docs/release-dsl.md).
+# Both are the Java CLI's gates (qits-bootstrap-cli/.config/qits/release-steps.yml), in Go.
+#
+# THE SEEDS' SIBLING FILES, READ FOR REAL (qits-4728). A bootstrap builds its seed images from files
+# of other repositories, and the other tests read copies: when a file moves over there, nothing here
+# fails until somebody sets up a platform. TestSeedSiblings (internal/platform/seed_siblings_test.go)
+# hands the real files to the code of the phases. It is a step of this release gate because the
+# platform has no schedule a repository can declare, and this repository releases several times a
+# day through its dependency bumps.
+#
+# IT READS main OF EVERY SIBLING, with the tags: a bootstrap builds main or the newest release, and
+# not the gitlinks of the wrapper. So a break that a sibling released stops the next release of THIS
+# repository. That is the point; the failed case names the seed, the repository and the file.
+#
+# NO TOKEN: a build step gets none, so the siblings come from the node's git mirror. A target without
+# a healthy mirror gives the step no QITS_NODE_GIT_URL, and the step then fails and says so.
+build:
+  # 3000 MB: the Java step's figure, not yet measured for Go: one go test of one package. The clones
+  # hold no blobs but the ones read.
+  - name: check the seeds' sibling files
+    memory: 3000
+    timeout: 1200
+    script: |
+      set -eu
+      node_git=${QITS_NODE_GIT_URL:?this step reads the siblings from the git mirror of the node, and the lease named none: the mirror of this target is missing or unhealthy}
+      repository_url=${QITS_CI_REPOSITORY_URL:?this step was given no repository url, so no sibling is addressable}
+      repo_path=${repository_url#https://*/}
+      project_seg=${repo_path#git/}
+      project_seg=${project_seg%%/*}
+      origin_parent="${node_git%/}/$project_seg"
+
+      # Outside the worktree: the clones are no part of what is released.
+      siblings="${QITS_STEP_TMP:-$(mktemp -d)}/siblings"
+
+      # main with every tag, and no blob: git fetches the few files the check reads when it reads
+      # them. No --single-branch: it leaves out a tag that is not on main. Three attempts, because
+      # a mirror that fetches from the git host can time out once.
+      clone_main() {
+        attempt=1
+        while ! timeout 180 git clone -q --filter=blob:none --branch main \
+                  "$origin_parent/$1" "$2"; do
+          rm -rf "$2"
+          if [ "$attempt" -ge 3 ]; then
+            echo "cannot clone main of $1 from $origin_parent/$1" >&2
+            return 1
+          fi
+          echo "cloning $1 failed (attempt $attempt of 3); trying again in 5s" >&2
+          sleep 5
+          attempt=$((attempt + 1))
+        done
+      }
+
+      clone_main qits-qits "$siblings"
+      keys=$(git config -f "$siblings/.gitmodules" --name-only --get-regexp '^submodule\..*\.path$' || :)
+      test -n "$keys" || { echo "the wrapper's .gitmodules declares no submodules" >&2; exit 1; }
+      count=0
+      for key in $keys; do
+        name=${key#submodule.}
+        name=${name%.path}
+        path=$(git config -f "$siblings/.gitmodules" --get "$key")
+        case "$name" in
+          ''|*..*|*[!0-9A-Za-z._-]*)
+            echo "refusing an implausible submodule name: $name" >&2; exit 1 ;;
+        esac
+        case "$path" in
+          ''|/*|*..*|*[!0-9A-Za-z._/-]*)
+            echo "refusing an implausible submodule path: $path" >&2; exit 1 ;;
+        esac
+        clone_main "$name" "$siblings/$path"
+        count=$((count + 1))
+      done
+      echo "cloned main of the wrapper and of its $count submodules"
+
+      # The modules come from the shared cache the archetype's `go modules` step filled. -v: the
+      # cases that wait for a phase not ported yet skip and say which, and the log should show it.
+      QITS_SEED_SIBLINGS="$siblings" go test ./internal/platform/ -run '^TestSeedSiblings$' -count=1 -v
+
+  # THE BUILD OF A BARE MACHINE (qits-4814): docker/cold-build.sh, which the payload image and
+  # bootstrap.sh run, with an empty Go module cache in the place of the shared one. The script
+  # replaces qits-integrations-golib with a clone of its release tag; afterwards the cache must hold
+  # no qits.wohlben.eu module at all, so a platform module the build needs and the script does not
+  # clone stops this step.
+  #
+  # What it does not prove: the Docker build itself (a step has no builder), that GitHub serves the
+  # library to everybody (it comes from the node's git mirror), and that proxy.golang.org has every
+  # third-party module (they come through the GOPROXY the lease gives, the platform's cache of it).
+  #
+  # 3000 MB: not yet measured; one go build of one static binary.
+  - name: build without the platform registry
+    memory: 3000
+    timeout: 1200
+    script: |
+      set -eu
+      node_git=${QITS_NODE_GIT_URL:?this step reads the siblings from the git mirror of the node, and the lease named none: the mirror of this target is missing or unhealthy}
+      repository_url=${QITS_CI_REPOSITORY_URL:?this step was given no repository url, so no sibling is addressable}
+      project_seg=${repository_url#https://*/}
+      project_seg=${project_seg#git/}
+      export QITS_ORG_URL="${node_git%/}/${project_seg%%/*}"
+
+      # The files the image copies. Outside the worktree, so nothing another step left in target/
+      # helps.
+      cold="${QITS_STEP_TMP:-$(mktemp -d)}/cold"
+      mkdir -p "$cold/cli/docker"
+      cp go.mod go.sum "$cold/cli/"
+      cp docker/cold-build.sh "$cold/cli/docker/"
+      cp -R cmd internal "$cold/cli/"
+
+      # An empty module cache, so the shared one cannot hand the build a platform module. Its files
+      # are read-only, so it is cleaned through go and not left to the step's temporary directory.
+      export GOMODCACHE="$cold/gomod"
+      trap 'go clean -modcache || :' EXIT
+      "$cold/cli/docker/cold-build.sh"
+      test -x "$cold/cli/target/qits-bootstrap"
+      if [ -e "$GOMODCACHE/cache/download/qits.wohlben.eu" ] || [ -e "$GOMODCACHE/qits.wohlben.eu" ]; then
+        echo "the cold build fetched a qits.wohlben.eu module, which a bare machine cannot:" >&2
+        ls "$GOMODCACHE/cache/download/qits.wohlben.eu" "$GOMODCACHE/qits.wohlben.eu" 2>/dev/null >&2 || :
+        exit 1
+      fi
+      echo "built $cold/cli/target/qits-bootstrap with no module of the platform's registry"

@@ -7,21 +7,23 @@ FROM golang:1.27 AS build
 
 WORKDIR /src
 
-# TODO(qits-4295, cold build): go.mod requires qits.wohlben.eu/qits-integrations-golib, which no
-# public proxy serves, and its `replace` points at ../../qits-integrations/qits-integrations-golib —
-# a path outside this build context. Until a later step settles how the cold build gets the library
-# (a named build context, a vendored copy or a public module), this stage builds only on a machine
-# that supplies it; `go build` otherwise stops at module resolution.
-
 # Keep this list in lockstep with PayloadImage's content (internal/host/payload.go). Tests are
 # compiled out of the binary, so a test-only edit is still a new image here — the hash covers
 # internal/ whole, and so does this copy.
 COPY go.mod go.sum ./
+COPY docker/cold-build.sh docker/
 COPY cmd/ cmd/
 COPY internal/ internal/
 
-# Static, so the same file runs in the scratch launcher stage, on the host and in alpine.
-RUN CGO_ENABLED=0 go build -trimpath -o /out/qits-bootstrap ./cmd/qits-bootstrap
+# From public addresses alone (qits-4814): this build carries no credential, and the platform's
+# registry may not exist. go.mod requires qits.wohlben.eu/qits-integrations-golib, which no public
+# proxy serves; the script clones it from GitHub at the release tag go.mod pins and builds a copy of
+# this module against that clone. The third-party modules come from the image's GOPROXY,
+# proxy.golang.org. The golang image has the git the clone needs. The binary is static
+# (CGO_ENABLED=0), so the same file runs in the scratch launcher stage, on the host and in alpine.
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    docker/cold-build.sh && mkdir -p /out && cp target/qits-bootstrap /out/qits-bootstrap
 
 # What bootstrap.sh takes out to start the launcher on the host. No part of the payload.
 FROM scratch AS launcher
