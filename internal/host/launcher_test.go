@@ -39,52 +39,38 @@ func context0(t *testing.T, wrapper, from string) string {
 func TestTheWrappersOwnSubmoduleIsTheOrdinaryAnswer(t *testing.T) {
 	temp := t.TempDir()
 	mkdirs(t, filepath.Join(temp, "qits-qits"))
-	cli := cliCheckout(t, temp, "qits-qits/cli/qits-cli-bootstrap")
+	cli := cliCheckout(t, temp, "qits-qits/components/qits-bootstrap/qits-bootstrap-gocli")
 	if got := context0(t, filepath.Join(temp, "qits-qits"), temp); got != cli {
 		t.Error(got)
 	}
 }
 
-// The component layout's path answers too, and this binary has to ship before the wrapper flips.
-func TestTheComponentLayoutsPathAnswersItToo(t *testing.T) {
-	temp := t.TempDir()
-	cli := cliCheckout(t, temp, "qits-qits/components/qits-bootstrap/qits-cli-bootstrap")
-	if got := context0(t, filepath.Join(temp, "qits-qits"), temp); got != cli {
-		t.Error(got)
-	}
-}
-
-// The renamed repository's path answers, and it answers FIRST — and the Go port's before it: the
-// order is what makes a half-pulled wrapper build the tree it just moved to rather than the stale
-// one beside it.
-func TestTheRenamedPathIsTheFirstAnswer(t *testing.T) {
-	temp := t.TempDir()
-	cli := cliCheckout(t, temp, "qits-qits/components/qits-bootstrap/qits-bootstrap-cli")
-	// The pre-rename checkout is still there, whole, as a stale pull leaves it.
-	cliCheckout(t, temp, "qits-qits/components/qits-bootstrap/qits-cli-bootstrap")
-
-	if !reflect.DeepEqual(CLIPaths, []string{"components/qits-bootstrap/qits-bootstrap-gocli",
-		"components/qits-bootstrap/qits-bootstrap-cli", "components/qits-bootstrap/qits-cli-bootstrap", "cli/qits-cli-bootstrap"}) {
+// Only the Go CLI's path and name are asked (port gap #5, qits-4295). A Java checkout also has a
+// docker/Dockerfile.bootstrap, so asked, it would pass for a checkout and the Go payload build
+// would then fail on it.
+func TestOnlyTheGoCLIsPathAndNameAreAsked(t *testing.T) {
+	if !reflect.DeepEqual(CLIPaths, []string{"components/qits-bootstrap/qits-bootstrap-gocli"}) {
 		t.Error(CLIPaths)
 	}
-	if got := context0(t, filepath.Join(temp, "qits-qits"), temp); got != cli {
-		t.Error(got)
-	}
-	// And the Go CLI's checkout beside them wins over both.
-	gocli := cliCheckout(t, temp, "qits-qits/components/qits-bootstrap/qits-bootstrap-gocli")
-	if got := context0(t, filepath.Join(temp, "qits-qits"), temp); got != gocli {
-		t.Error(got)
+	if !reflect.DeepEqual(CLICheckouts, []string{"qits-bootstrap-gocli"}) {
+		t.Error(CLICheckouts)
 	}
 }
 
-// Both layouts on one machine — a flip in progress — and the newest that holds one wins.
-func TestThePathThatHoldsACheckoutIsTheOneUsed(t *testing.T) {
+// A wrapper that still holds the Java CLI's checkouts, in any layout it had, and not the Go one:
+// none of them is the payload's context.
+func TestTheJavaCLIsCheckoutsAreNeverTheContext(t *testing.T) {
 	temp := t.TempDir()
-	// The old path exists as a bare gitlink with nothing in it, which is what a moved submodule
-	// leaves until somebody sweeps it.
-	mkdirs(t, filepath.Join(temp, "qits-qits/cli/qits-cli-bootstrap"))
-	cli := cliCheckout(t, temp, "qits-qits/components/qits-bootstrap/qits-cli-bootstrap")
-	if got := context0(t, filepath.Join(temp, "qits-qits"), temp); got != cli {
+	for _, java := range []string{"components/qits-bootstrap/qits-bootstrap-cli",
+		"components/qits-bootstrap/qits-cli-bootstrap", "cli/qits-cli-bootstrap"} {
+		cliCheckout(t, temp, "qits-qits/"+java)
+	}
+	if got, ok := ImageContext(filepath.Join(temp, "qits-qits"), temp); ok {
+		t.Errorf("a Java checkout answered: %s", got)
+	}
+	// Beside them, the Go CLI's checkout is the answer.
+	gocli := cliCheckout(t, temp, "qits-qits/components/qits-bootstrap/qits-bootstrap-gocli")
+	if got := context0(t, filepath.Join(temp, "qits-qits"), temp); got != gocli {
 		t.Error(got)
 	}
 }
@@ -93,7 +79,7 @@ func TestACloneOfThisCliAloneAnswersItOnAColdMachine(t *testing.T) {
 	// bootstrap.sh: this repository is cloned, built and run, and the wrapper does not exist yet.
 	// The wrapper path handed in is where the run WILL clone it.
 	temp := t.TempDir()
-	cli := cliCheckout(t, temp, "qits-cli-bootstrap")
+	cli := cliCheckout(t, temp, "qits-bootstrap-gocli")
 	if got := context0(t, filepath.Join(temp, "qits-qits"), cli); got != cli {
 		t.Error(got)
 	}
@@ -108,12 +94,18 @@ func TestACloneOfThisCliAloneAnswersItOnAColdMachine(t *testing.T) {
 func TestACloneBesideTheWorkingDirectoryAnswersItToo(t *testing.T) {
 	// The same cold clone, from a script that stepped back out of it so the wrapper is cloned
 	// beside this CLI rather than inside it.
-	for _, name := range []string{"qits-cli-bootstrap", "qits-bootstrap-cli", "qits-bootstrap-gocli"} {
-		temp := t.TempDir()
-		cli := cliCheckout(t, temp, "work/"+name)
-		workDir := filepath.Join(temp, "work")
-		if got := context0(t, filepath.Join(workDir, "qits-qits"), workDir); got != cli {
-			t.Errorf("%s: %s", name, got)
+	temp := t.TempDir()
+	cli := cliCheckout(t, temp, "work/qits-bootstrap-gocli")
+	workDir := filepath.Join(temp, "work")
+	if got := context0(t, filepath.Join(workDir, "qits-qits"), workDir); got != cli {
+		t.Errorf("%s", got)
+	}
+	// A Java clone beside it is not asked.
+	for _, name := range []string{"qits-cli-bootstrap", "qits-bootstrap-cli"} {
+		other := t.TempDir()
+		cliCheckout(t, other, "work/"+name)
+		if got, ok := ImageContext(filepath.Join(other, "work", "qits-qits"), filepath.Join(other, "work")); ok {
+			t.Errorf("%s answered: %s", name, got)
 		}
 	}
 }
@@ -196,8 +188,7 @@ func TestAWrapperWithUninitialisedSubmodulesIsNotOneAndSaysSoByFindingNothing(t 
 	// The gitlink is there, the checkout is not, so there is no Dockerfile to build from. The
 	// launcher's message then names every place it looked.
 	temp := t.TempDir()
-	mkdirs(t, filepath.Join(temp, "qits-qits/cli/qits-cli-bootstrap"))
-	mkdirs(t, filepath.Join(temp, "qits-qits/components/qits-bootstrap/qits-cli-bootstrap"))
+	mkdirs(t, filepath.Join(temp, "qits-qits/components/qits-bootstrap/qits-bootstrap-gocli"))
 	if got, ok := ImageContext(filepath.Join(temp, "qits-qits"), temp); ok {
 		t.Error(got)
 	}

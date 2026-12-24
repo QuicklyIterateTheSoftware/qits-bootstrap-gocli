@@ -40,36 +40,23 @@ import (
 // Supervisor is the durable progress supervisor's container.
 const Supervisor = "qits-bootstrap-progress"
 
-// CLIPaths is where this CLI sits inside the wrapper, and therefore where the image is built from
-// — EVERY layout and name it has had, newest first. The first one that holds a checkout wins, so
-// this binary works on a wrapper from either side of the layout flip and either side of the
-// rename. The list is what the failure message names, too.
+// CLIPaths is where this CLI sits inside the wrapper, and therefore where the image is built from.
+// The list is what the failure message names, too.
 //
-//   - components/qits-bootstrap/qits-bootstrap-gocli — this Go port (qits-4295), which is what
-//     this binary's payload is built from;
-//   - components/qits-bootstrap/qits-bootstrap-cli — the component layout with the repository
-//     renamed into the <component>-<role> grammar;
-//   - components/qits-bootstrap/qits-cli-bootstrap — the component layout before the rename;
-//   - cli/qits-cli-bootstrap — the archetype layout.
-//
-// Newest first is what makes a half-renamed machine build the right tree. A rename is a `git mv`
-// in the wrapper, and a checkout that has not pulled it still has the old directory beside the new
-// one; taking the oldest hit would build the stale copy without saying so.
-//
-// The Java checkouts stay on the list, as they were: a wrapper that does not hold the Go CLI yet
-// still builds the Java payload, whose image runs the same commands.
-var CLIPaths = []string{
-	"components/qits-bootstrap/qits-bootstrap-gocli",
-	"components/qits-bootstrap/qits-bootstrap-cli",
-	"components/qits-bootstrap/qits-cli-bootstrap",
-	"cli/qits-cli-bootstrap",
-}
+// One path, the Go CLI's own (qits-4295). The Java CLI's checkouts used to be on it, newest first
+// with this one — components/qits-bootstrap/qits-bootstrap-cli, the older
+// components/qits-bootstrap/qits-cli-bootstrap and the archetype layout's cli/qits-cli-bootstrap —
+// because a wrapper that did not hold the Go CLI yet could still build the Java payload. It cannot:
+// a Java checkout has a docker/Dockerfile.bootstrap too, so it passed for a checkout here, and the
+// Go payload build then failed on it ("not a qits-bootstrap-gocli checkout", payload.go). The Java
+// CLI is retired and archived, so a wrapper that holds no Go CLI is answered by the cold-clone
+// places of ImageContext or by the failure message, never by the Java tree.
+var CLIPaths = []string{"components/qits-bootstrap/qits-bootstrap-gocli"}
 
-// CLICheckouts is this CLI's own repository name, which is what a clone of it is called — every
-// spelling, newest first, for the same reason the paths carry them. A cold machine clones the
-// repository beside the working directory, so what the directory is called is whatever GitHub
-// served the clone under.
-var CLICheckouts = []string{"qits-bootstrap-gocli", "qits-bootstrap-cli", "qits-cli-bootstrap"}
+// CLICheckouts is this CLI's own repository name, which is what a clone of it is called. A cold
+// machine clones the repository beside the working directory, so what the directory is called is
+// whatever GitHub served the clone under. Only the Go CLI's name, for the reason CLIPaths gives.
+var CLICheckouts = []string{"qits-bootstrap-gocli"}
 
 // submoduleDepth: the walk is DEPTH-BOUNDED rather than depth-fixed, and that is the layout flip's
 // doing. It used to look exactly two levels down, which was every submodule of the archetype
