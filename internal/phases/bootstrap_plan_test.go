@@ -918,3 +918,77 @@ func TestBootstrapPlanQitsCertificatesIsTheWriterFromTheSeedStackOn(t *testing.T
 		})
 	}
 }
+
+func TestBootstrapPlanEveryRepositoryIsBuiltInPhaseOneOrDeferredOrNotBuilt(t *testing.T) {
+	fixture, err := estate.DeriveEstate(estate.Fixture(planEstateDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	built := seedPhaseOneBuilds(fixture)
+	reasons := func(list []model.Reason) map[string]string {
+		m := map[string]string{}
+		for _, r := range list {
+			m[r.Name] = r.Reason
+		}
+		return m
+	}
+	deferred, notBuilt := reasons(model.DeferredToPhase4), reasons(model.NotBuilt)
+	has := func(m map[string]string, name string) bool { _, ok := m[name]; return ok }
+
+	for _, name := range fixture.SourceRepos() {
+		bare, spa := strings.CutPrefix(name, "spa-")
+		covered := has(built, name) || has(deferred, name) || has(notBuilt, name) ||
+			(spa && (has(deferred, bare) || has(notBuilt, bare)))
+		if !covered {
+			t.Errorf("%s is neither built in phase 1, deferred to phase 4, nor not built", name)
+		}
+	}
+	// The brief's, each with its one-line reason.
+	for _, name := range []string{"stt-goservice", "observability-goservice", "orchestrator-goservice"} {
+		if !has(deferred, name) {
+			t.Errorf("%s is not deferred", name)
+		}
+	}
+	// The train needs these two, so the seed builds them (qits-4061).
+	for _, name := range []string{"maintenance-goservice", "release"} {
+		if !has(built, name) {
+			t.Errorf("%s is not built in phase 1", name)
+		}
+	}
+	for name, reason := range deferred {
+		if strings.TrimSpace(reason) == "" {
+			t.Errorf("%s is deferred with no reason", name)
+		}
+	}
+	// What the train never releases, each with its one-line reason (qits-4841).
+	// The retired edge left the estate (qits-3261), so the boot clones it no more.
+	var notBuiltNames []string
+	for name := range notBuilt {
+		notBuiltNames = append(notBuiltNames, name)
+	}
+	slices.Sort(notBuiltNames)
+	if want := []string{"bootstrap-javalib", "landing-app", "oci-workspace-editor"}; !slices.Equal(notBuiltNames, want) {
+		t.Errorf("not built %v, want %v", notBuiltNames, want)
+	}
+	// Each heading of the summary is true: the train deploys the first list, and none of the other.
+	deploys := fixture.Deploys()
+	for name := range deferred {
+		if !slices.Contains(deploys, name) {
+			t.Errorf("the train does not deploy the deferred %s", name)
+		}
+	}
+	for name, reason := range notBuilt {
+		if slices.Contains(deploys, name) {
+			t.Errorf("the train deploys the not-built %s", name)
+		}
+		if slices.Contains(fixture.Order.Replays, name) {
+			t.Errorf("the not-built %s is replayed", name)
+		}
+		if !slices.Contains(fixture.SourceRepos(), name) {
+			t.Errorf("%s is not a repository the boot clones", name)
+		}
+		if strings.TrimSpace(reason) == "" {
+			t.Errorf("%s is not built with no reason", name)
+		}
+	}
+}
