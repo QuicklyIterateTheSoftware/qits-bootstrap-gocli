@@ -168,16 +168,16 @@ func seedSeedImageDockerfile(name, repo string) (string, error) {
 	return platform.SeedLocalMaven(dockerfile, origin, nil)
 }
 
-// seedGoSource is where one platform Go module's source is: a repository this boot clones, and a
+// SeedGoSource is where one platform Go module's source is: a repository this boot clones, and a
 // ref of it. Java: SeedPhases.GoSource.
-type seedGoSource struct {
+type SeedGoSource struct {
 	Repository string
 	Ref        string
 }
 
-// goSource is the seedGoSource of one module, or a refusal that names the module and the
+// goSource is the SeedGoSource of one module, or a refusal that names the module and the
 // repository.
-func (s *seedPhases) goSource(ctx context.Context, module model.GoModule) (seedGoSource, error) {
+func (s *seedPhases) goSource(ctx context.Context, module model.GoModule) (SeedGoSource, error) {
 	b := s.boot
 	// A golden-masters module is packed from its PROVIDER's release (qits-3256): it is no
 	// repository of its own.
@@ -200,7 +200,7 @@ func (s *seedPhases) goSource(ctx context.Context, module model.GoModule) (seedG
 		if isGoldenMasters {
 			from = model.Repo(provider)
 		}
-		return seedGoSource{}, errors.New(module.Path + " " + module.Version + " is released from " +
+		return SeedGoSource{}, errors.New(module.Path + " " + module.Version + " is released from " +
 			from + ", which this boot does not clone")
 	}
 	ref, found := b.Git.ReleaseRef(ctx, b.State.RepoDir(source), module.Release())
@@ -209,10 +209,10 @@ func (s *seedPhases) goSource(ctx context.Context, module model.GoModule) (seedG
 		found = ref != ""
 	}
 	if !found {
-		return seedGoSource{}, errors.New(module.Path + " " + module.Version + " — " + model.Repo(source) +
+		return SeedGoSource{}, errors.New(module.Path + " " + module.Version + " — " + model.Repo(source) +
 			" has neither the tag " + module.Release() + " nor a release(" + module.Release() + ") commit")
 	}
-	return seedGoSource{Repository: source, Ref: ref}, nil
+	return SeedGoSource{Repository: source, Ref: ref}, nil
 }
 
 // seedNextRelease is THE OLDEST RELEASE AFTER ONE WHOSE TAG IS GONE, or "" when there is none — for
@@ -300,7 +300,7 @@ func seedReleaseParts(release string) []int {
 func (s *seedPhases) goSources(ctx context.Context, pc engine.PhaseContext, modules []model.GoModule) error {
 	type copyRef struct {
 		module model.GoModule
-		source seedGoSource
+		source SeedGoSource
 	}
 	var refs []copyRef
 	var script strings.Builder
