@@ -22,7 +22,8 @@ type Node struct {
 // Missing is the node of nothing.
 var Missing = Node{}
 
-// Parse reads an answer. A blank body is {}; one that is not JSON is Missing.
+// Parse reads an answer. A blank body is {}; one that does not start with a JSON value is Missing.
+// What follows the first value is not read, as Jackson's readTree does not read it.
 func Parse(body string) Node {
 	if strings.TrimSpace(body) == "" {
 		body = "{}"
@@ -31,9 +32,6 @@ func Parse(body string) Node {
 	dec.UseNumber()
 	var v any
 	if err := dec.Decode(&v); err != nil {
-		return Missing
-	}
-	if dec.More() {
 		return Missing
 	}
 	return Node{v: v, present: true}
@@ -80,12 +78,14 @@ func (n Node) IsNull() bool { return n.present && n.v == nil }
 func (n Node) IsArray() bool  { _, ok := n.v.([]any); return ok }
 func (n Node) IsObject() bool { _, ok := n.v.(map[string]any); return ok }
 func (n Node) IsText() bool   { _, ok := n.v.(string); return ok }
+// IsInt is Jackson's isInt: an integral number that fits in 32 bits. A wider one is Jackson's
+// LongNode, and not an int.
 func (n Node) IsInt() bool {
 	num, ok := n.v.(json.Number)
 	if !ok {
 		return false
 	}
-	_, err := strconv.ParseInt(string(num), 10, 64)
+	_, err := strconv.ParseInt(string(num), 10, 32)
 	return err == nil
 }
 

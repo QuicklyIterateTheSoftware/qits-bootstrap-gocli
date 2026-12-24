@@ -76,7 +76,12 @@ func (s *ServiceClientsAPI) Source(ctx context.Context, clientID string) string 
 	if !response.OK() {
 		return ""
 	}
-	return strings.TrimSpace(Text(Parse(response.Body), "source"))
+	// Blank is "", and anything else is said as the idp said it: the Java trims nothing.
+	source := Text(Parse(response.Body), "source")
+	if strings.TrimSpace(source) == "" {
+		return ""
+	}
+	return source
 }
 
 // Create creates the client and reads its secret out of the answer.
