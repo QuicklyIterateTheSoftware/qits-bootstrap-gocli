@@ -18,6 +18,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
 	"strings"
 	"syscall"
 )
@@ -70,9 +71,8 @@ func commands() []command {
 // run is the whole program: the root command, which bootstraps when it is given no mode.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "order" {
-		// TODO(orchestrator): the estate package parses its own arguments, help included, and
-		// answers the exit code; wire it here and drop orderCommand's placeholder body:
-		//   return estate.RunOrder(args[1:], stdout, stderr)
+		// The estate package parses its own arguments, help included, and answers the exit code.
+		return estate.RunOrder(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		for _, c := range commands() {

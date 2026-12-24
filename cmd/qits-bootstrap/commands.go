@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
 	"strings"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
@@ -352,10 +353,9 @@ func orderCommand() command {
 					fmt.Fprintln(stderr, "Missing required option: '--wrapper=<wrapper>'")
 					return 2
 				}
-				// TODO(orchestrator): the body is estate.RunOrder, called from run() before this
-				// flag set is parsed (see there).
-				fmt.Fprintln(stderr, "order: "+notPorted)
-				return 2
+				// Never reached: run() hands `order` to estate.RunOrder before any flag set is
+				// parsed. This entry is kept for the root help's list of commands.
+				return estate.RunOrder([]string{"--wrapper", *wrapper}, stdout, stderr)
 			}
 		},
 	}
