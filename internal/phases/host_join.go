@@ -83,11 +83,6 @@ const HostJoinProbeImage = "curlimages/curl"
 // roots and the CA.
 const HostJoinProbeBundle = "/tmp/qits-ca.pem"
 
-// hostJoinTemporaryLabel is SeedPhases.TEMPORARY_LABEL, spelled here because this file builds
-// without the seed port (build tag port_seed); SeedPhases.temporary is what the Java called.
-// TODO(qits-4295): once the tags are joined, call seedTemporary(HostJoinForwardImage) instead.
-const hostJoinTemporaryLabel = "qits.bootstrap.temporary"
-
 // hostJoinTargetID is a target id as qits-system writes one; anything else is refused before it
 // reaches a script.
 var hostJoinTargetID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
@@ -117,8 +112,7 @@ func hostJoinHelperUrl() string {
 func hostJoinForwardCreate(envName string) ([]string, error) {
 	alias := model.WireAlias(model.NetworkAccess, envName)
 	port := strconv.Itoa(HostJoinServicePort)
-	return platform.DockerHostRunArgv(docker.HostRunCreatedSpec(HostJoinForwardImage).
-		Label(hostJoinTemporaryLabel, "true").
+	return platform.DockerHostRunArgv(seedTemporary(HostJoinForwardImage).
 		Name(HostJoinForwardContainer).
 		Network(model.PrivateNetwork).
 		Publish("127.0.0.1:"+strconv.Itoa(HostJoinForwardPort)+":"+port).
