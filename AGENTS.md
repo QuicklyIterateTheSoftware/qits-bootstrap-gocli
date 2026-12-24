@@ -960,8 +960,7 @@ call the seed phases in `internal/phases/seed_siblings_test.go`, and `TestSeedSi
     QITS_SEED_SIBLINGS=<wrapper checkout> go test ./internal/platform/ ./internal/phases/ -run '^TestSeedSiblings' -count=1 -v
 
 `.config/qits/release-steps.yml` ("check the seeds' sibling files") runs it in this repository's release gate on every sibling's main,
-cloned from the node's git mirror. (Go: not found — check: the step runs `./internal/platform/`
-only, so the cases in `internal/phases` are not in the gate.)
+cloned from the node's git mirror, in both packages.
 It fails for a repository the wrapper no longer declares, for an application that is not the one its
 `deployments.yml` declares (qits-4789), and for a seed stack block without what the service's own
 files ask for: databases, idp client, binds, volumes, tier (qits-4784, qits-4785). It fails for a

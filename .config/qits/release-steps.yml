@@ -73,7 +73,7 @@ build:
 
       # The modules come from the shared cache the archetype's `go modules` step filled. -v: the
       # cases that wait for a phase not ported yet skip and say which, and the log should show it.
-      QITS_SEED_SIBLINGS="$siblings" go test ./internal/platform/ -run '^TestSeedSiblings$' -count=1 -v
+      QITS_SEED_SIBLINGS="$siblings" go test ./internal/platform/ ./internal/phases/ -run '^TestSeedSiblings' -count=1 -v
 
   # THE BUILD OF A BARE MACHINE (qits-4814): docker/cold-build.sh, which the payload image and
   # bootstrap.sh run, with an empty Go module cache in the place of the shared one. The script
