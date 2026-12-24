@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -289,8 +290,6 @@ func TestSeedTrainTheOlderReleaseIsBuiltFromItsTag(t *testing.T) {
 
 // The node mirror's image comes from the tag qits-system pins, with every platform input out of
 // the seed volume (qits-4827), and its pinned contracts are packed before.
-//
-// NOT PORTED HERE: the Java case's assertion on seed.contractPoms, which is fork C1's method.
 func TestSeedTrainTheNodeMirrorIsBuiltFromItsTag(t *testing.T) {
 	w := seedWsAnEstateWhoseMainsPinOlderImages(t)
 	seed := newSeedPhases(w.boot)
@@ -299,10 +298,17 @@ func TestSeedTrainTheNodeMirrorIsBuiltFromItsTag(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.builtFromItsTag(t, "qits-mirror-node-daemon", "qits/qits-mirror-node:"+seedWsOld)
+	poms, err := seed.contractPoms(context.Background(), w.pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(poms, func(pom string) bool { return strings.Contains(pom, "<version>"+seedWsOld) }) {
+		t.Errorf("no contract pom at the mirror's release %s: %v", seedWsOld, poms)
+	}
 
 	w.imagesHeld = true
 	w.runner.Argv = nil
-	err := seed.mirrorNodeImages().Action(context.Background(), w.pc)
+	err = seed.mirrorNodeImages().Action(context.Background(), w.pc)
 	reason, skipped := engine.IsSkip(err)
 	if !skipped || !strings.Contains(reason, "held: "+seedWsOld) {
 		t.Fatalf("a held mirror is a skip naming it, not %v", err)
