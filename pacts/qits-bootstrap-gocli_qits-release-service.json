@@ -1,0 +1,1190 @@
+{
+  "consumer": {
+    "name": "qits-bootstrap-gocli"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "importSigningKey"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: android-signing-key (a keystore path)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: android-signing-key (a keystore path): importSigningKey",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no signing key"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "keystore": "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",
+            "password": "N-L9EMQ5bFqjX2Vw8HrJUm1fD300lAeqYNQWrxeYSOU"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "method": "PUT",
+        "path": "/release/api/signing-keys/android/keystore"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "certificateSha256": "02:FE:EF:64:91:37:29:1D:6A:12:4C:FD:8D:1A:0E:D9:FC:00:0D:B8:C6:13:61:04:07:A3:20:37:F3:77:59:18"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.certificateSha256": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 201
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "getSigningKey"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: android-signing-key (new, a key is stored)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: android-signing-key (new, a key is stored): getSigningKey",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a generated android signing key"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/release/api/signing-keys/android"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "certificateSha256": "02:FE:EF:64:91:37:29:1D:6A:12:4C:FD:8D:1A:0E:D9:FC:00:0D:B8:C6:13:61:04:07:A3:20:37:F3:77:59:18"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.certificateSha256": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "createSigningKey"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: android-signing-key (new, made meanwhile)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: android-signing-key (new, made meanwhile): createSigningKey",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a generated android signing key"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/release/api/signing-keys/android"
+      },
+      "response": {
+        "status": 409
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "createSigningKey"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: android-signing-key (new, none stored)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: android-signing-key (new, none stored): createSigningKey",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no signing key"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/release/api/signing-keys/android"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "certificateSha256": "02:FE:EF:64:91:37:29:1D:6A:12:4C:FD:8D:1A:0E:D9:FC:00:0D:B8:C6:13:61:04:07:A3:20:37:F3:77:59:18"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.certificateSha256": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 201
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "getSigningKey"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: android-signing-key (new, none stored)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: android-signing-key (new, none stored): getSigningKey",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no signing key"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/release/api/signing-keys/android"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "exportSigningKey"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: android-signing-key (new, the export)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: android-signing-key (new, the export): exportSigningKey",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a generated android signing key"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "confirm": "02:FE:EF:64:91:37:29:1D:6A:12:4C:FD:8D:1A:0E:D9:FC:00:0D:B8:C6:13:61:04:07:A3:20:37:F3:77:59:18"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "method": "POST",
+        "path": "/release/api/signing-keys/android/export"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "keystore": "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",
+            "password": "N-L9EMQ5bFqjX2Vw8HrJUm1fD300lAeqYNQWrxeYSOU"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.keystore": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.password": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "rerunReleasePipelinePhase"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (a failed request found)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (a failed request found): rerunReleasePipelinePhase",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a mirrored release request whose build failed",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoId": "00000000-0000-4000-8000-000000000002",
+            "requestId": "00000000-0000-4000-8000-000000000011",
+            "stepRunId": 104
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/release/api/repositories/${repoId}/release-requests/${requestId}/pipeline/QA/rerun",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "path": "/release/api/repositories/00000000-0000-4000-8000-000000000002/release-requests/00000000-0000-4000-8000-000000000011/pipeline/QA/rerun"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "request": {
+              "buildVerdict": {
+                "stepRunId": 104,
+                "updatedAt": "2026-01-01T00:00:00Z"
+              },
+              "state": "REJECTED",
+              "updatedAt": "2026-01-01T00:00:00Z"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.request.buildVerdict.stepRunId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.request.buildVerdict.updatedAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                }
+              ]
+            },
+            "$.request.state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.updatedAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "rerunReleasePipelinePhase"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (a rerun refused)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (a rerun refused): rerunReleasePipelinePhase",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a folded release request with two branches",
+          "params": {
+            "branch": "ticket/qits-12",
+            "mergedSha": "0000000000000000000000000000000000000001",
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "qualifiedId": "csa-rr-1",
+            "repoId": "00000000-0000-4000-8000-000000000002",
+            "requestId": "00000000-0000-4000-8000-000000000011"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/release/api/repositories/${repoId}/release-requests/${requestId}/pipeline/PUBLISH/rerun",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "path": "/release/api/repositories/00000000-0000-4000-8000-000000000002/release-requests/00000000-0000-4000-8000-000000000011/pipeline/PUBLISH/rerun"
+      },
+      "response": {
+        "status": 409
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "listRepositoryReleaseRequests"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (a rerun)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (a rerun): listRepositoryReleaseRequests",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a project with a finalized release request",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoId": "00000000-0000-4000-8000-000000000002",
+            "requestId": "00000000-0000-4000-8000-000000000011"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/release/api/repositories/${repoId}/release-requests",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/release/api/repositories/00000000-0000-4000-8000-000000000002/release-requests",
+        "query": {
+          "state": [
+            "all"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "requests": [
+              {
+                "sources": [
+                  {
+                    "name": "main"
+                  },
+                  {
+                    "name": "main"
+                  }
+                ],
+                "state": "PENDING"
+              },
+              {
+                "sources": [
+                  {
+                    "name": "main"
+                  },
+                  {
+                    "name": "main"
+                  }
+                ],
+                "state": "PENDING"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.requests": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 2,
+                  "min": 2
+                }
+              ]
+            },
+            "$.requests[*].sources": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 2,
+                  "min": 2
+                },
+                {
+                  "match": "type",
+                  "max": 2,
+                  "min": 2
+                }
+              ]
+            },
+            "$.requests[*].sources[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.requests[*].state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "createReleaseRequest"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (no short slug yet)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (no short slug yet): createReleaseRequest",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a repository without a short slug",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoId": "00000000-0000-4000-8000-000000000002"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "branch": "ticket/qits-12"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "generators": {
+          "path": {
+            "expression": "/release/api/repositories/${repoId}/release-requests",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "path": "/release/api/repositories/00000000-0000-4000-8000-000000000002/release-requests"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "NO_SHORT_SLUG"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 409
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "getReleaseRequest"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (the wait)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (the wait): getReleaseRequest",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a released request whose deploy is held for a ticket",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoId": "00000000-0000-4000-8000-000000000002",
+            "requestId": "csa-rr-1"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/release/api/repositories/${repoId}/release-requests/${requestId}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/release/api/repositories/00000000-0000-4000-8000-000000000002/release-requests/csa-rr-1"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "request": {
+              "deployHold": true,
+              "deployHoldBy": "a-person",
+              "deployHoldReason": "Hold it until qits-12 is verified on dev.",
+              "qualifiedId": "csa-rr-1",
+              "retryable": false,
+              "state": "RELEASED"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.request.deployHold": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.deployHoldBy": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.deployHoldReason": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.qualifiedId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.retryable": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "getReleaseRequest"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (the wait, a stop)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (the wait, a stop): getReleaseRequest",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a mirrored release request whose build failed",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoId": "00000000-0000-4000-8000-000000000002",
+            "requestId": "00000000-0000-4000-8000-000000000011",
+            "stepRunId": 104
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/release/api/repositories/${repoId}/release-requests/${requestId}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/release/api/repositories/00000000-0000-4000-8000-000000000002/release-requests/00000000-0000-4000-8000-000000000011"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "request": {
+              "detail": "The build of a1b2c3d4e5 failed (MEMORY): build/npm test failed: The kernel stopped the step: it used more than 2048 MB.",
+              "qualifiedId": "csa-rr-1",
+              "state": "REJECTED"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.request.detail": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.qualifiedId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "createReleaseRequest"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository>, deploy-<application>",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository>, deploy-<application>: createReleaseRequest",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a repository with a branch to release",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoId": "00000000-0000-4000-8000-000000000002"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "branch": "ticket/qits-12"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "generators": {
+          "path": {
+            "expression": "/release/api/repositories/${repoId}/release-requests",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "path": "/release/api/repositories/00000000-0000-4000-8000-000000000002/release-requests"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "placement": {
+              "detail": "ticket/qits-12 opened csa-rr-1, the repository's active release request",
+              "outcome": "CREATED"
+            },
+            "request": {
+              "id": "00000000-0000-4000-8000-000000000003",
+              "qualifiedId": "csa-rr-1",
+              "state": "FOLDED"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.placement.detail": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.placement.outcome": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$.request.qualifiedId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-release-service"
+  }
+}

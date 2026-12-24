@@ -1,0 +1,495 @@
+{
+  "consumer": {
+    "name": "qits-bootstrap-gocli"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-goservice",
+            "operationId": "headDaemon"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: daemon-publish",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: daemon-publish: headDaemon",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a daemon nothing has published",
+          "params": {
+            "daemon": "contract-daemon",
+            "repository": "daemons",
+            "version": "2026.3.0"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/artifacts/daemons/${daemon}/${version}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "HEAD",
+        "path": "/artifacts/daemons/contract-daemon/2026.3.0"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-goservice",
+            "operationId": "putDaemon"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: daemon-publish",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: daemon-publish: putDaemon",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a daemon nothing has published",
+          "params": {
+            "daemon": "contract-daemon",
+            "repository": "daemons",
+            "version": "2026.3.0"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": "Y29udHJhY3QtZGFlbW9uIDIwMjYuMy4wCg==",
+          "contentType": "application/octet-stream",
+          "encoded": "base64"
+        },
+        "generators": {
+          "path": {
+            "expression": "/artifacts/daemons/${daemon}/${version}",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Content-Type": [
+            "application/octet-stream"
+          ]
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "PUT",
+        "path": "/artifacts/daemons/contract-daemon/2026.3.0"
+      },
+      "response": {
+        "status": 201
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-goservice",
+            "operationId": "getImageManifest"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: images-publish",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: images-publish: getImageManifest",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an image pushed under a tag",
+          "params": {
+            "name": "qits/contract-image",
+            "tag": "2100.1.0"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/v2/${name}/manifests/${tag}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/v2/qits/contract-image/manifests/2100.1.0"
+      },
+      "response": {
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-goservice",
+            "operationId": "getMavenFile"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: publish-<artifact>",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: publish-<artifact>: getMavenFile",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no maven jar published at the version",
+          "params": {
+            "artifact": "contract-absent",
+            "groupPath": "eu/wohlben/qits",
+            "name": "eu.wohlben.qits:contract-absent",
+            "type": "maven",
+            "version": "2100.1.0"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.jar",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/2100.1.0/contract-absent-2100.1.0.jar"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-goservice",
+            "operationId": "getImageManifest"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository> (the packages held)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository> (the packages held): getImageManifest",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an image pushed under a tag",
+          "params": {
+            "name": "qits/contract-image",
+            "tag": "2100.1.0"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/v2/${name}/manifests/${tag}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/v2/qits/contract-image/manifests/2100.1.0"
+      },
+      "response": {
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-goservice",
+            "operationId": "getMavenFile"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository> (the packages held)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository> (the packages held): getMavenFile",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a maven jar published at a version",
+          "params": {
+            "artifact": "contract-maven",
+            "groupPath": "eu/wohlben/qits",
+            "name": "eu.wohlben.qits:contract-maven",
+            "type": "maven",
+            "version": "2100.1.0"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.jar",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/2100.1.0/contract-maven-2100.1.0.jar"
+      },
+      "response": {
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-goservice",
+            "operationId": "headNpmTarball"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository> (the packages held)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository> (the packages held): headNpmTarball",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an npm package published at a version",
+          "params": {
+            "name": "contract-package",
+            "package": "contract-package",
+            "tag": "main",
+            "tarball": "contract-package-2100.1.0.tgz",
+            "version": "2100.1.0"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/artifacts/npm/npm/${package}/-/${tarball}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "HEAD",
+        "path": "/artifacts/npm/npm/contract-package/-/contract-package-2100.1.0.tgz"
+      },
+      "response": {
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-goservice",
+            "operationId": "getImageManifest"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: seed-images-publish",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: seed-images-publish: getImageManifest",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no image with the given name",
+          "params": {
+            "name": "qits/contract-absent-image",
+            "tag": "2100.1.0"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/v2/${name}/manifests/${tag}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/v2/qits/contract-absent-image/manifests/2100.1.0"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-goservice",
+            "operationId": "getImageManifest"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: target-localhost",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: target-localhost: getImageManifest",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an image pushed under a tag",
+          "params": {
+            "name": "qits/contract-image",
+            "tag": "2100.1.0"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/v2/${name}/manifests/${tag}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/v2/qits/contract-image/manifests/2100.1.0"
+      },
+      "response": {
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-artifacts-goservice"
+  }
+}

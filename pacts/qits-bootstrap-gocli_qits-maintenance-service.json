@@ -1,0 +1,223 @@
+{
+  "consumer": {
+    "name": "qits-bootstrap-gocli"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-maintenance-service",
+            "operationId": "getRepository"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (the maintenance wait)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (the maintenance wait): getRepository",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a repository with pins and bumps",
+          "params": {
+            "repoName": "contract-javalib"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/maintenance/api/repositories/${repoName}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/maintenance/api/repositories/contract-javalib"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "pins": [
+              {
+                "ecosystem": "maven",
+                "name": "eu.wohlben.qits:contract-api"
+              },
+              {
+                "ecosystem": "maven",
+                "name": "eu.wohlben.qits:contract-api"
+              },
+              {
+                "ecosystem": "maven",
+                "name": "eu.wohlben.qits:contract-api"
+              },
+              {
+                "ecosystem": "maven",
+                "name": "eu.wohlben.qits:contract-api"
+              },
+              {
+                "ecosystem": "maven",
+                "name": "eu.wohlben.qits:contract-api"
+              },
+              {
+                "ecosystem": "maven",
+                "name": "eu.wohlben.qits:contract-api"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.pins": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 6,
+                  "min": 6
+                }
+              ]
+            },
+            "$.pins[*].ecosystem": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.pins[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-maintenance-service",
+            "operationId": "getRepository"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (the maintenance wait, not scanned yet)",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: release-<repository>, deploy-<application> (the maintenance wait, not scanned yet): getRepository",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no such repository",
+          "params": {
+            "repoName": "contract-unknown-service"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/maintenance/api/repositories/${repoName}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/maintenance/api/repositories/contract-unknown-service"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-maintenance-service"
+  }
+}

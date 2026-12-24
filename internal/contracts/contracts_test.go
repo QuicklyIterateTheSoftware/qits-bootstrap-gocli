@@ -1,0 +1,131 @@
+package contracts_test
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"qits.wohlben.eu/qits-integrations-golib/contracts"
+)
+
+// pact is one provider's pact and the rows it was built from, in the table's order.
+type pact struct {
+	contracts.ConsumerPact
+	masters *contracts.GoldenMasters
+	rows    []row
+}
+
+// ownPacts is one pact per provider, every row of the table in it. A row whose recording the
+// provider does not hold yet is left out with a log rather than failing the build: the Java
+// table's pending rows, which the provider's next golden masters bring in.
+func ownPacts(t *testing.T) []pact {
+	t.Helper()
+	all := rows()
+	var out []pact
+	for _, p := range providers {
+		masters := contracts.MustReadGoldenMasters(t, p.fsys, p.repository)
+		var mine []row
+		var golden []contracts.GoldenRow
+		for _, r := range all {
+			if r.provider.repository != p.repository {
+				continue
+			}
+			if !masters.Recorded(r.State, r.OperationID) {
+				t.Logf("pending: %s records no %s in '%s' yet; the row joins the pact when it does", p.repository, r.OperationID, r.State)
+				continue
+			}
+			r := r
+			r.Call = func(ctx context.Context, base string, op contracts.Operation) error {
+				answer, err := recordedAnswer(p, op)
+				if err != nil {
+					return err
+				}
+				return r.do(ctx, base, op, answer)
+			}
+			mine = append(mine, r)
+			golden = append(golden, r.GoldenRow)
+		}
+		out = append(out, pact{ConsumerPact: masters.Pact(t, consumerName, nil, golden...), masters: masters, rows: mine})
+	}
+	return out
+}
+
+func consumerPacts(ps []pact) []contracts.ConsumerPact {
+	var out []contracts.ConsumerPact
+	for _, p := range ps {
+		out = append(out, p.ConsumerPact)
+	}
+	return out
+}
+
+// TestOwnPacts runs every row against a pact mock server and writes pacts/.
+func TestOwnPacts(t *testing.T) {
+	for _, p := range ownPacts(t) {
+		p.Run(t)
+	}
+}
+
+// TestTheTableHoldsEveryJavaCase: the 61 cases of BootstrapContract, by provider. A row added or
+// dropped changes this on purpose.
+func TestTheTableHoldsEveryJavaCase(t *testing.T) {
+	want := map[string]int{
+		"qits-projects-goservice": 4, "qits-events-service": 2, "qits-release-service": 13,
+		"qits-maintenance-service": 2, "qits-deployments-goservice": 9, "qits-idp-service": 9,
+		"qits-githost-goservice": 4, "qits-artifacts-goservice": 9, "qits-system-goservice": 8,
+		"qits-certificates-service": 1,
+	}
+	got := map[string]int{}
+	total := 0
+	for _, r := range rows() {
+		got[r.provider.repository]++
+		total++
+	}
+	for provider, n := range want {
+		if got[provider] != n {
+			t.Errorf("%s: %d rows, want %d", provider, got[provider], n)
+		}
+	}
+	if total != 61 {
+		t.Errorf("%d rows, want 61", total)
+	}
+}
+
+// TestEveryCallHasAPact is the platform's guard: no net/http call site without a row naming it,
+// and every provider declared under contracts.pacts in .config/qits/release.yml.
+func TestEveryCallHasAPact(t *testing.T) {
+	root := contracts.RepositoryRoot(".")
+	if _, err := os.Stat(filepath.Join(root, contracts.ReleaseConfig)); errors.Is(err, fs.ErrNotExist) {
+		// TODO(qits-4295): the orchestrator writes .config/qits/release.yml; drop this skip then.
+		t.Skipf("%s is not written yet: the guard reads the pacts it declares", contracts.ReleaseConfig)
+	}
+	contracts.Guard(t, contracts.GuardOptions{Pacts: consumerPacts(ownPacts(t))})
+}
+
+// The recorded request of each row, for the method guard.
+func recordedRequests(t *testing.T) []contracts.Operation {
+	t.Helper()
+	var out []contracts.Operation
+	for _, p := range providers {
+		masters := contracts.MustReadGoldenMasters(t, p.fsys, p.repository)
+		for _, r := range rows() {
+			if r.provider.repository != p.repository || !masters.Recorded(r.State, r.OperationID) {
+				continue
+			}
+			op, err := masters.Operation(r.State, r.OperationID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Query != nil {
+				op.Query = map[string][]string{}
+				for k, v := range r.Query {
+					op.Query[k] = []string{v}
+				}
+			}
+			out = append(out, op)
+		}
+	}
+	return out
+}
