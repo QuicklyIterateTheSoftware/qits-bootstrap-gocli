@@ -25,8 +25,8 @@ const (
 	pipelineTestTrainRequests    = "http://prod-qits-release:8080/release/api/repositories/" + pipelineTestTrainStorageID + "/release-requests"
 	pipelineTestTrainList        = "GET " + pipelineTestTrainRequests + "?state=all"
 	pipelineTestTrainOpen        = "POST " + pipelineTestTrainRequests
-	pipelineTestTrainRead        = "GET " + pipelineTestTrainRequests + "/rr-1"
-	pipelineTestTrainRerun       = "POST " + pipelineTestTrainRequests + "/rr-1/pipeline/"
+	pipelineTestTrainRead        = "GET " + pipelineTestTrainRequests + "/qcs-rr-1"
+	pipelineTestTrainRerun       = "POST " + pipelineTestTrainRequests + "/qcs-rr-1/pipeline/"
 	pipelineTestTrainMaintenance = "GET http://prod-qits-maintenance-goservice:8080/maintenance/api/repositories/qits-system-goservice"
 	pipelineTestTrainBranch      = "bootstrap/" + pipelineTestTrainMainSha
 	pipelineTestTrainCommit      = "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff"
@@ -95,7 +95,7 @@ func pipelineTestTrainGit() *proctest.Scripted {
 }
 
 func pipelineTestTrainRequest(state, extra string) string {
-	return `{"id":"rr-1","qualifiedId":"qcs-rr-1","state":"` + state + `",` +
+	return `{"qualifiedId":"qcs-rr-1","state":"` + state + `",` +
 		`"sources":[{"name":"main"},{"name":"` + pipelineTestTrainBranch + `"}]` + extra + "}"
 }
 
@@ -297,7 +297,7 @@ func TestPipelineARejectedRequestStopsTheBootWithItsWords(t *testing.T) {
 	http.Answer(pipelineTestTrainRead, 200, `{"request":`+rejected+"}")
 	http.Answer(pipelineTestTrainOpen, 200, `{"request":`+rejected+`,"placement":{"outcome":"CREATED"}}`)
 	_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, pipelineTestTrainGit(), http, nil), pipelineTestTrainDeploy)
-	pipelineTestTrainWant(t, err, pipelineTestTrainRequests+"/rr-1/steps")
+	pipelineTestTrainWant(t, err, pipelineTestTrainRequests+"/qcs-rr-1/steps")
 	if err != nil && !strings.HasPrefix(err.Error(), "qits-system-goservice: qcs-rr-1 is REJECTED: Rejected: its build failed..\n") {
 		t.Errorf("err = %q", err)
 	}

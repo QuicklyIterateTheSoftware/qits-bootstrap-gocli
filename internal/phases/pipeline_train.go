@@ -133,7 +133,7 @@ func (p *pipelinePhases) releaseRequest(idPrefix, name, application string) engi
 			request = opened.Path("request")
 			found = api.Text(opened.Path("placement"), "outcome") == "PRESENT"
 		}
-		requestID := api.Text(request, "id")
+		requestID := api.Text(request, "qualifiedId")
 		pc.Log("  " + api.Text(request, "qualifiedId") + " carries " + branch)
 		// Read before the wait: only a failure an earlier run left behind is rerun. One that
 		// happens from here on stops the run.
@@ -523,7 +523,7 @@ func (p *pipelinePhases) rerunFailed(ctx context.Context, pc engine.PhaseContext
 				" at its manual door: " + handed.Describe())
 		}
 	}
-	requestID := api.Text(request, "id")
+	requestID := api.Text(request, "qualifiedId")
 	_, err := engine.Await(ctx, pc, "qits-release to rerun "+string(phase)+" of "+id, PipelineRerunWait,
 		b.Config.PollInterval, func(ctx context.Context) (engine.Poll[bool], error) {
 			answer, err := b.Release.Rerun(ctx, repoID, requestID, phase)
@@ -562,7 +562,7 @@ func (p *pipelinePhases) rerunFailed(ctx context.Context, pc engine.PhaseContext
 func (p *pipelinePhases) requestHelp(request api.Node, repoID string) string {
 	b := p.boot
 	return pipelineRequestHelp(request, b.Config.ReleaseURL()+"/release/api/repositories/"+repoID+
-		"/release-requests/"+api.Text(request, "id"), b.Config.EnvName,
+		"/release-requests/"+api.Text(request, "qualifiedId"), b.Config.EnvName,
 		filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName))
 }
 

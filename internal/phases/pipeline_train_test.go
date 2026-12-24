@@ -125,7 +125,7 @@ func TestPipelineARerunIsThePhaseThatFailedAndNoneWhereAPersonDecides(t *testing
 // WHAT A STOPPED REQUEST LEAVES A PERSON WITH (qits-4849): commands for this server, each with the
 // bootstrap's own client out of the state file, and no secret in any of them.
 func TestPipelineAStoppedRequestNamesCommandsThatNeedNoWebApp(t *testing.T) {
-	url := "http://prod-qits-release:8080/release/api/repositories/s-1/release-requests/rr-1"
+	url := "http://prod-qits-release:8080/release/api/repositories/s-1/release-requests/qcs-rr-1"
 	rejected := pipelineTestTrainHelp(pipelineTestTrainRequestIn("REJECTED", `,"buildVerdict":{"stepRunId":104}`), url)
 	pipelineTestTrainContains(t, "rejected", rejected, "sed -n 's/^IDP_SECRET_",
 		"  /srv/qits/.qits-bootstrap.env \\",

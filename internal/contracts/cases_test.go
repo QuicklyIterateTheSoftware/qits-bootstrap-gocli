@@ -281,14 +281,14 @@ func rows() []row {
 
 	// qits-release (qits-4061) ----------------------------------------------------------------------
 	add(release, phase("release-<repository>, deploy-<application>"), "a repository with a branch to release", "createReleaseRequest",
-		[]string{"$.request.id", "$.request.qualifiedId", "$.request.state", "$.placement.outcome", "$.placement.detail"}, nil, viaHTTP,
+		[]string{"$.request.qualifiedId", "$.request.state", "$.placement.outcome", "$.placement.detail"}, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, recorded api.Node) error {
 			answer, err := releaseAPI(base).Open(ctx, op.Params["repoId"], "ticket/qits-12")
 			if err := status(answer, err, 200); err != nil {
 				return err
 			}
 			body := api.Parse(answer.Body)
-			return want(body.Path("request").Path("id").AsText() != "" &&
+			return want(body.Path("request").Path("qualifiedId").AsText() != "" &&
 				body.Path("placement").Path("outcome").AsText() == recorded.Path("placement").Path("outcome").AsText(), "opened %s", answer.Body)
 		})
 	add(release, phase("release-<repository>, deploy-<application> (no short slug yet)"), "a repository without a short slug", "createReleaseRequest",
