@@ -8,9 +8,12 @@ import (
 	"os"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
 	"strings"
+	"time"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/host"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/ingress"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/ui"
 )
 
 // loadConfig is the Quarkus @ConfigMapping's read: .env in the working directory under the real
@@ -304,22 +307,34 @@ func gitCredentialCommand() command {
 	}
 }
 
-// BootstrapIngressCommand. TODO(qits-4295): its body — the temporary ingress that serves the
-// progress page (BootstrapIngressCommand.call), which needs the browser view's server.
+// BootstrapIngressCommand: the entrypoint run by the disposable, non-Swarm bootstrap ingress
+// container. Its settings are the environment file the ingress lifecycle wrote.
 func bootstrapEdgeCommand() command {
 	return command{
 		name:        "bootstrap-edge",
 		description: "Run the temporary bootstrap ingress that serves the progress page.",
 		define: func(*flag.FlagSet) func(context.Context, []string, io.Writer, io.Writer) int {
-			return notPortedBody("bootstrap-edge")
+			return func(ctx context.Context, _ []string, _, stderr io.Writer) int {
+				settings, err := ingress.SettingsFromEnvironment(os.Getenv)
+				if err == nil {
+					// The process is the ingress. A signal ends ctx, which closes the server.
+					err = ingress.Serve(ctx, settings)
+				}
+				if err != nil {
+					fmt.Fprintln(stderr, "bootstrap-edge: "+err.Error())
+					return 1
+				}
+				return 0
+			}
 		},
 	}
 }
 
 // ProgressSupervisorCommand, hidden: the durable supervisor the launcher starts as
-// qits-bootstrap-progress. TODO(qits-4295): its body — publish a BootState, replace its snapshot
-// from --state every 100 ms until interrupted, with the browser view's server serving it
-// (ui.PublishedState and BootState.ReplaceSnapshot are ported; the server is not).
+// qits-bootstrap-progress. It keeps the public progress surface alive independently of a
+// bootstrap worker: it publishes a BootState and replaces its snapshot from --state every 100 ms,
+// and the browser view's server serves it — bound first, as the Java CLI's Quarkus bound it at
+// process start, when QITS_WEB_BIND says so (the launcher sets it for this container).
 func progressSupervisorCommand() command {
 	return command{
 		name:    "progress-supervisor",
@@ -332,7 +347,35 @@ func progressSupervisorCommand() command {
 					fmt.Fprintln(stderr, "Missing required option: '--state=<state>'")
 					return 2
 				}
-				return notPortedBody("progress-supervisor")(ctx, rest, stdout, stderr)
+				cfg, err := loadConfig()
+				if err != nil {
+					fmt.Fprintln(stderr, err.Error())
+					return 2
+				}
+				published := ui.NewBootState(2000)
+				ui.Publish(published)
+				if cfg.WebBind {
+					server, err := ui.ServeWeb(cfg.WebHost, cfg.WebPort)
+					if err != nil {
+						fmt.Fprintln(stderr, "progress-supervisor: "+err.Error())
+						return 1
+					}
+					defer server.Close()
+				}
+				ticker := time.NewTicker(100 * time.Millisecond)
+				defer ticker.Stop()
+				for {
+					if info, err := os.Stat(*state); err == nil && info.Mode().IsRegular() {
+						if data, err := os.ReadFile(*state); err == nil {
+							published.ReplaceSnapshot(string(data))
+						}
+					}
+					select {
+					case <-ctx.Done():
+						return 0
+					case <-ticker.C:
+					}
+				}
 			}
 		},
 	}

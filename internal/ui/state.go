@@ -445,7 +445,7 @@ func Redact(value string) string {
 
 // StateUi is the Ui that keeps the run's state in a BootState and draws nothing itself, so a
 // page can show the same phases, the same wait and the same tail as the terminal does. It is the
-// body of the Java WebUi, without the server: the browser view (a later step of qits-4295) and
+// body of the Java WebUi, without the server: the browser view's server (webui.go) and
 // JournalUi are both built on it. Constructing one publishes its state for the HTTP layer, as
 // the Java WebUi did.
 type StateUi struct {

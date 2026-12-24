@@ -3,8 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/ui"
 )
 
 // The command tree: the names, the refusals that need no daemon, and the bodies not ported yet.
@@ -26,15 +31,14 @@ func TestTheCommandTree(t *testing.T) {
 		{"root help lists the visible commands", []string{"--help"}, 0,
 			"Bring the qits platform up on this workstation, and take it down again.", ""},
 		{"a command's help names its options", []string{"bootstrap", "-h"}, 0, "--android-signing-key-out=<dir>", ""},
-		{"the hidden supervisor still answers", []string{"progress-supervisor", "--state", "/tmp/x"}, 2, "",
-			"progress-supervisor: not ported yet (qits-4295)"},
 		{"the supervisor needs its state", []string{"progress-supervisor"}, 2, "", "Missing required option: '--state=<state>'"},
 		{"the two sweeps are refused together", []string{"unwrap", "--with-volumes", "--with-data-volumes"}, 2, "",
 			"two different sweeps"},
 		{"order needs a wrapper", []string{"order"}, 2, "", "Missing required option: '--wrapper=<wrapper>'"},
 		{"login is not ported", []string{"login", "--timeout", "10"}, 2, "", "login: not ported yet (qits-4295)"},
 		{"git-credential takes its action", []string{"git-credential", "store"}, 2, "", "git-credential: not ported yet (qits-4295)"},
-		{"bootstrap-edge is not ported", []string{"bootstrap-edge"}, 2, "", "bootstrap-edge: not ported yet (qits-4295)"},
+		{"bootstrap-edge needs its environment file", []string{"bootstrap-edge"}, 1, "",
+			"bootstrap-edge: QITS_BOOTSTRAP_INGRESS_INTERNAL_PORT is required"},
 		{"an unknown option is named as typed", []string{"--domain", "x"}, 2, "", "Unknown option: '--domain'"},
 		{"an unknown command is refused", []string{"nope"}, 2, "", "Unmatched argument at index 0: 'nope'"},
 		{"a bad domain is refused before anything runs", []string{"bootstrap", "--domain", "bad_domain"}, 2, "",
@@ -48,6 +52,23 @@ func TestTheCommandTree(t *testing.T) {
 	}
 	if _, stdout, _ := runArgs("--help"); strings.Contains(stdout, "progress-supervisor") {
 		t.Error("the hidden command is listed")
+	}
+}
+
+// The hidden supervisor serves the journal it is pointed at until it is stopped.
+func TestTheSupervisorReplacesTheSnapshotUntilStopped(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "progress.json")
+	if err := os.WriteFile(file, []byte(`{"seq":7,"phases":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	if code := run(ctx, []string{"progress-supervisor", "--state", file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	if got := ui.PublishedState().SnapshotJSON(); !strings.Contains(got, `"phases":[]`) {
+		t.Errorf("the published snapshot is %q", got)
 	}
 }
 
