@@ -1,4 +1,4 @@
-//go:build port_pipeline || pipeline_s4
+//go:build port_pipeline
 
 package phases
 

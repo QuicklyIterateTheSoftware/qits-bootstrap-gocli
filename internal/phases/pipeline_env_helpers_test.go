@@ -1,4 +1,4 @@
-//go:build port_pipeline || pipeline_s3
+//go:build port_pipeline
 
 package phases
 
@@ -243,4 +243,3 @@ func pipelineTestEnvWarned(r *recorder) bool {
 	}
 	return false
 }
-

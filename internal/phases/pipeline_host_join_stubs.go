@@ -1,4 +1,4 @@
-//go:build (port_pipeline || pipeline_s5) && !port_rest
+//go:build port_pipeline && !port_rest
 
 // STAND-IN FOR HostJoin (host_join.go, tag port_rest): a verbatim copy of the rest agent's file
 // as it stood when PipelinePhases slice 5 was ported, so the target phases compile and test on

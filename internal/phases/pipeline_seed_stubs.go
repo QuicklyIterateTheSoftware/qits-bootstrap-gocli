@@ -1,4 +1,4 @@
-//go:build (port_pipeline || pipeline_s1 || pipeline_s2 || pipeline_s3 || pipeline_s4 || pipeline_s5) && !port_seed
+//go:build port_pipeline && !port_seed
 
 package phases
 
@@ -8,6 +8,7 @@ package phases
 // tags; with port_seed set it is not compiled at all.
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"os"
@@ -113,4 +114,38 @@ func seedDeployerManagedEdge(running, services []string, env string) bool {
 		}
 	}
 	return false
+}
+
+// seedWorkspaceImages stands in for SeedPhases.WorkspaceImages (seed_workspace_images.go).
+type seedWorkspaceImages struct {
+	Cli          []string
+	CliImages    []string
+	BrowserBases []string
+	Bases        map[string]string
+	Workspaces   map[string]string
+}
+
+// tokens stands in for SeedPhases.tokens: the compose file's values.
+func (s *seedPhases) tokens(context.Context) (*platform.TokenValues, error) {
+	return platform.NewTokenValues(), nil
+}
+
+// workspaceStoreImages stands in for SeedPhases.workspaceStoreImages: none, as on a checkout that
+// pins nothing.
+func (s *seedPhases) workspaceStoreImages(context.Context) ([]pipelineStoreImage, error) {
+	return nil, nil
+}
+
+// unprovidedImages stands in for SeedPhases.unprovidedImages: none.
+func (s *seedPhases) unprovidedImages(context.Context) ([]string, error) { return nil, nil }
+
+// workspaceImages stands in for SeedPhases.workspaceImages: no binaries.
+func (s *seedPhases) workspaceImages(context.Context) (seedWorkspaceImages, error) {
+	return seedWorkspaceImages{}, nil
+}
+
+// cliBinary is SeedPhases.cliBinary: where the qits binary of one version is kept between its
+// build and its uses.
+func (s *seedPhases) cliBinary(version string) string {
+	return filepath.Join(s.boot.State.WrapperDir, ".qits-bootstrap", "qits-cli", version, "qits")
 }

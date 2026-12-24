@@ -1,4 +1,4 @@
-//go:build port_pipeline || pipeline_s5
+//go:build port_pipeline
 
 package phases
 
@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
@@ -891,24 +890,8 @@ type pipelinePendingTarget struct {
 	Resolvers  platform.PrivateEdgeResolverSet
 }
 
-// pipelinePendingTargets is Java's PipelinePhases.pendingTarget field — set by localhostTarget,
-// read by localhostRunner; nil when it stood aside — kept beside the holder, keyed by it, because
-// the holder type is not this slice's file. TODO(qits-4295): a field of pipelinePhases at the join.
-var pipelinePendingTargets sync.Map
-
-func (p *pipelinePhases) pendingTarget() *pipelinePendingTarget {
-	if v, ok := pipelinePendingTargets.Load(p); ok {
-		return v.(*pipelinePendingTarget)
-	}
-	return nil
-}
-
 func (p *pipelinePhases) setPendingTarget(target *pipelinePendingTarget) {
-	if target == nil {
-		pipelinePendingTargets.Delete(p)
-		return
-	}
-	pipelinePendingTargets.Store(p, target)
+	p.pendingTarget = target
 }
 
 // localhostRunner is THIS HOST'S TARGET RUNNER, pulled if it has to be and started — the second
@@ -921,7 +904,7 @@ func (p *pipelinePhases) localhostRunner() engine.Phase {
 		Action: func(ctx context.Context, pc engine.PhaseContext) error {
 			b := p.boot
 			b.State.TargetContainer = ""
-			target := p.pendingTarget()
+			target := p.pendingTarget
 			if target == nil {
 				return engine.Skip("target-localhost declared no target of this installation's, " +
 					"so there is no runner to start")

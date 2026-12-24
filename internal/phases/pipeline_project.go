@@ -1,4 +1,4 @@
-//go:build port_pipeline || pipeline_s4
+//go:build port_pipeline
 
 package phases
 
@@ -7,7 +7,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"time"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
@@ -37,7 +36,7 @@ func (p *pipelinePhases) qitsProject() engine.Phase {
 	return engine.Phase{ID: "qits-project", Title: "the '" + model.Project + "' project in qits-projects",
 		Action: func(ctx context.Context, pc engine.PhaseContext) error {
 			b := p.boot
-			if err := pipelineAwaitHealthErr(ctx, pc, b, "qits-projects at "+b.Projects.Base(),
+			if err := p.awaitHealthFallible(ctx, pc, "qits-projects at "+b.Projects.Base(),
 				b.Projects.Health); err != nil {
 				return err
 			}
@@ -81,29 +80,6 @@ func (p *pipelinePhases) qitsProject() engine.Phase {
 			pc.Note(project.ID)
 			return nil
 		}}
-}
-
-// pipelineAwaitHealthErr is Boot.AwaitHealth over a probe that can fail before it asks (no bearer
-// to present): that failure ends the wait and the phase, as the Java probe's exception did. The
-// window, the interval and the words are AwaitHealth's.
-func pipelineAwaitHealthErr(ctx context.Context, pc engine.PhaseContext, b *Boot, what string,
-	probe func(ctx context.Context) (api.Response, error)) error {
-	_, err := engine.Await(ctx, pc, what, b.Config.HealthTimeout, 5*time.Second,
-		func(ctx context.Context) (engine.Poll[api.Response], error) {
-			response, err := probe(ctx)
-			if err != nil {
-				return engine.Poll[api.Response]{}, err
-			}
-			if response.OK() {
-				return engine.PollDone(response, "ready"), nil
-			}
-			return engine.PollPending[api.Response](response.Describe()), nil
-		})
-	if err != nil {
-		return err
-	}
-	pc.Log("  " + what + " ready")
-	return nil
 }
 
 // PipelineProjectDescription is the description the bootstrap gives the project it creates.
