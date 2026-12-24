@@ -131,7 +131,7 @@ func (s *seedPhases) seedTlsVolume() engine.Phase {
 			b := s.boot
 			b.Docker.EnsureVolume(ctx, platform.SeedTLSVolume, pc.Log)
 			argv, err := platform.DockerHostRunArgv(docker.HostRunRemovedSpec("alpine/git").
-				Volume(platform.SeedTLSVolume + ":/tls").
+				Volume(platform.SeedTLSVolume+":/tls").
 				Entrypoint("sh").
 				Args("-c", SeedSeedTlsScript).
 				Build())

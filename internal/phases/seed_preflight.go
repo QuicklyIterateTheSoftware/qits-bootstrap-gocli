@@ -394,6 +394,7 @@ func (s *seedPhases) wrapper() engine.Phase {
 //     the cold start clones has one per repository and every one of them is meant to come from the
 //     org. It is the wrapper with SOME submodules checked out where a missing one is a defect,
 //     which is the line the refusal draws.
+//
 //   - A refresh that failed logged "using what is checked out" and built the stale copy. A
 //     non-fast-forward is the ordinary cause and the ordinary cause is a rebase, so the stale copy
 //     is a commit that no longer exists anywhere.
