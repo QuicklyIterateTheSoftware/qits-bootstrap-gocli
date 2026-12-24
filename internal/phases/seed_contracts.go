@@ -29,7 +29,7 @@ import (
 //     COMPILES against its provider's golden masters, and a consumer resolving the kit resolves
 //     those transitively;
 //   - the root pom of qits-platform-access-monorepo at the releases workspaceImages names, and of
-//     the node mirror at the releases mirrorNodeVersions names.
+//     the Java node mirror at the releases mirrorNodePins names.
 //
 // A pom that is not there is "" (Java's null), which platform.MavenContractPins reads as absent.
 func (s *seedPhases) contractPoms(ctx context.Context, pc engine.PhaseContext) ([]string, error) {
@@ -70,14 +70,16 @@ func (s *seedPhases) contractPoms(ctx context.Context, pc engine.PhaseContext) (
 		text, _ := b.Git.FileAt(ctx, b.State.RepoDir("platform-access-monorepo"), version, platform.MavenRootPom)
 		poms = append(poms, text)
 	}
-	// And the node mirror's, built from its tag as well (qits-4827).
-	versions, err := s.mirrorNodeVersions(ctx)
+	// And the Java node mirror's, built from its tag as well (qits-4827). The Go one has no pom.
+	mirrors, err := s.mirrorNodePins(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, version := range versions {
-		text, _ := b.Git.FileAt(ctx, b.State.RepoDir(SeedMirrorNodeDaemon), version, platform.MavenRootPom)
-		poms = append(poms, text)
+	for _, pin := range mirrors {
+		if pin.Java {
+			text, _ := b.Git.FileAt(ctx, b.State.RepoDir(pin.Repository), pin.Version, platform.MavenRootPom)
+			poms = append(poms, text)
+		}
 	}
 	return poms, nil
 }

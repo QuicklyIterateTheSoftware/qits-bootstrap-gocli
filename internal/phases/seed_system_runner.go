@@ -118,26 +118,7 @@ func (s *seedPhases) systemRunnerImage() engine.Phase {
 			}
 			if err := func() error {
 				defer s.removeTree(ctx, SeedSystemRunnerRepo, tree)
-				modules, err := seedGoSeedModules(tree)
-				if err != nil {
-					return err
-				}
-				dockerfile, err := seedSystemRunnerDockerfile(committed, version, modules)
-				if err != nil {
-					return err
-				}
-				if len(modules) > 0 {
-					pc.Status("copying " + model.Repo(SeedSystemRunnerRepo) + "'s platform Go modules into " +
-						SeedSeedRepoVolume)
-					if err := s.goSources(ctx, pc, modules); err != nil {
-						return err
-					}
-				}
-				pc.Status("Go build of " + image)
-				return Must(b.Docker.BuildSeedImage(ctx, image, dockerfile, tree,
-					[]string{"QITS_VERSION=" + version},
-					map[string]string{platform.SeedM2Context: SeedSeedRepoVolume},
-					nil, "", "", pc.Log), "build of "+image+" failed")
+				return s.buildGoDaemon(ctx, pc, SeedSystemRunnerRepo, SeedSystemRunnerImage, version, committed, tree)
 			}(); err != nil {
 				return err
 			}
@@ -149,9 +130,35 @@ func (s *seedPhases) systemRunnerImage() engine.Phase {
 		}}
 }
 
-// seedSystemRunnerDockerfile is the runner's Dockerfile as systemRunnerImage builds it.
-func seedSystemRunnerDockerfile(committed, version string, modules []model.GoModule) (string, error) {
-	origin := model.Repo(SeedSystemRunnerRepo) + "@" + version + "/" + model.DockerfilePath(SeedSystemRunnerRepo)
+// buildGoDaemon is one release of a Go daemon the target runs — the runner or the Go node mirror —
+// built from the tree of its tag: its platform Go modules from the qits-maven-seed volume, the
+// version as a build argument.
+func (s *seedPhases) buildGoDaemon(ctx context.Context, pc engine.PhaseContext,
+	name, repository, version, committed, tree string) error {
+	image := seedImage(repository, version)
+	modules, err := seedGoSeedModules(tree)
+	if err != nil {
+		return err
+	}
+	dockerfile, err := seedGoDaemonDockerfile(name, committed, version, modules)
+	if err != nil {
+		return err
+	}
+	if len(modules) > 0 {
+		pc.Status("copying " + model.Repo(name) + "'s platform Go modules into " + SeedSeedRepoVolume)
+		if err := s.goSources(ctx, pc, modules); err != nil {
+			return err
+		}
+	}
+	pc.Status("Go build of " + image)
+	return Must(s.boot.Docker.BuildSeedImage(ctx, image, dockerfile, tree,
+		[]string{"QITS_VERSION=" + version}, seedVolumeContexts(), nil, "", "", pc.Log),
+		"build of "+image+" failed")
+}
+
+// seedGoDaemonDockerfile is the Dockerfile of a Go daemon's release as buildGoDaemon builds it.
+func seedGoDaemonDockerfile(name, committed, version string, modules []model.GoModule) (string, error) {
+	origin := model.Repo(name) + "@" + version + "/" + model.DockerfilePath(name)
 	local, err := platform.SeedLocalGo(platform.SeedRewrite(committed), origin, modules)
 	if err != nil {
 		return "", err
@@ -188,8 +195,8 @@ func seedPhaseOneBuilds(e *estate.Estate) map[string]string {
 }
 
 // seedNamedBuilds is the part of seedPhaseOneBuilds this program names itself, whatever the wrapper
-// declares. Every one of these has to be a submodule of the wrapper; SeedSiblingsTest checks it
-// against the real one.
+// declares. Every one of these has to be a submodule of the wrapper, less the node mirror
+// qits-system does not pin; SeedSiblingsTest checks it against the real one.
 func seedNamedBuilds() map[string]string {
 	built := map[string]string{}
 	for _, name := range model.Core {
@@ -209,7 +216,9 @@ func seedNamedBuilds() map[string]string {
 	built[SeedSystemRunnerRepo] = SeedSystemRunnerImage
 	built[model.WorkspaceDaemon] = "qits/workspace"
 	built["oci-workspace"] = "qits/workspace-base"
+	// One of the two, whichever qits-system pins (qits-5049).
 	built[SeedMirrorNodeDaemon] = SeedMirrorNodeImage + ", and the musl tarballs it is built with"
+	built[SeedGoMirrorNodeDaemon] = SeedGoMirrorNodeImage
 	built["platform-access-monorepo"] = "the qits binary, qits/qits-platform-access-mcp-service, pacts"
 	// Contract sources only: their pacts at the pinned releases.
 	for _, readOnly := range model.ReadOnlyRepos {

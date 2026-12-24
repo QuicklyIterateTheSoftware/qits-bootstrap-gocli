@@ -16,7 +16,8 @@ import (
 // --- the musl toolchain -------------------------------------------------------------------------
 
 // SeedToolchainDockerfile is the Dockerfile that pins the two toolchain tarballs:
-// qits-mirror-node-daemon's, the last native Java image of the platform (qits-4858).
+// qits-mirror-node-daemon's, the last native Java image of the platform (qits-4858) and gone once
+// qits-system pins the Go mirror (qits-5049).
 const SeedToolchainDockerfile = "docker/Dockerfile"
 
 // SeedToolchainOrigin is what a refusal calls that file.
@@ -29,6 +30,10 @@ var SeedToolchainOrigin = model.Repo(SeedMirrorNodeDaemon) + "/" + SeedToolchain
 // 2026-09-05, and nothing in the estate uploads them, so a fresh host's store has neither. This
 // phase gives the seed's own build of the mirror (mirrorNodeImages) its copy, and store-seed puts
 // the same two in the store, where the mirror's releases read them.
+//
+// ONLY FOR A JAVA BUILD OF THIS BOOT (toolchainWanted). With the Go mirror pinned nothing here reads
+// them, so nothing is downloaded and the store gets none: a later release of the Java mirror on that
+// platform would not build.
 //
 // DOWNLOADED, CHECKED AGAINST THE CONSUMING REPOSITORY'S OWN PIN, AND ONLY THEN DEPLOYED.
 // platform.ReadMuslToolchain reads the size and the sha256 out of the Dockerfile that consumes the
@@ -45,6 +50,14 @@ func (s *seedPhases) toolchainSeed() engine.Phase {
 		Title: "seed the musl toolchain tarballs the node mirror is built with",
 		Action: func(ctx context.Context, pc engine.PhaseContext) error {
 			b := s.boot
+			wanted, err := s.toolchainWanted(ctx)
+			if err != nil {
+				return err
+			}
+			if !wanted {
+				return engine.Skip("nothing this boot builds needs it: qits-system pins no Java node " +
+					"mirror, and no workspace base carries a Java qits")
+			}
 			repo := b.State.RepoDir(SeedMirrorNodeDaemon)
 			content, err := os.ReadFile(filepath.Join(repo, SeedToolchainDockerfile))
 			if err != nil {
@@ -61,7 +74,7 @@ func (s *seedPhases) toolchainSeed() engine.Phase {
 				paths = append(paths, tarball.StorePath())
 			}
 			inFileRegistry := s.fileRegistryHolds(ctx, paths)
-			var wanted []platform.MuslTarball
+			var missing []platform.MuslTarball
 			for _, tarball := range declared {
 				seeded := seedContains(inFileRegistry, tarball.StorePath())
 				state := "to seed"
@@ -70,26 +83,50 @@ func (s *seedPhases) toolchainSeed() engine.Phase {
 				}
 				pc.Log("  " + tarball.StorePath() + " — file registry: " + state)
 				if !seeded {
-					wanted = append(wanted, tarball)
+					missing = append(missing, tarball)
 				}
 			}
-			if len(wanted) == 0 {
+			if len(missing) == 0 {
 				return engine.Skip("the file registry holds both toolchain tarballs")
 			}
-			pc.Status("downloading and seeding " + strconv.Itoa(len(wanted)) + " tarball(s)")
+			pc.Status("downloading and seeding " + strconv.Itoa(len(missing)) + " tarball(s)")
 			cid, err := s.create(ctx, pc, seedTemporary("maven:3.9-eclipse-temurin-25").
 				User("root").Entrypoint("sh").
 				Volume(SeedSeedRepoVolume+":/repo").Volume(SeedMavenCacheMount).
-				Args("-c", seedToolchainScript(wanted)))
+				Args("-c", seedToolchainScript(missing)))
 			if err != nil {
 				return err
 			}
 			if err := s.startAndReap(ctx, pc, cid, "seeding the musl toolchain failed"); err != nil {
 				return err
 			}
-			pc.Note(strconv.Itoa(len(wanted)) + " tarball(s) seeded")
+			pc.Note(strconv.Itoa(len(missing)) + " tarball(s) seeded")
 			return nil
 		}}
+}
+
+// toolchainWanted is whether this boot builds anything with the two tarballs: the Java node mirror,
+// or the Java qits binary of a workspace base with the old pom pin.
+func (s *seedPhases) toolchainWanted(ctx context.Context) (bool, error) {
+	mirrors, err := s.mirrorNodePins(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, pin := range mirrors {
+		if pin.Java {
+			return true, nil
+		}
+	}
+	workspace, err := s.workspaceImages(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, version := range workspace.Cli {
+		if !seedContains(workspace.CliImages, version) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // fileRegistryHolds is which of these paths the file repository already holds. It is a volume

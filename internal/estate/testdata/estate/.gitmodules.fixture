@@ -256,3 +256,9 @@
 	branch = main
 	ignore = all
 	update = merge
+[submodule "qits-mirror-node-godaemon"]
+	path = components/qits-mirror/qits-mirror-node-godaemon
+	url = ../qits-mirror-node-godaemon.git
+	branch = main
+	ignore = all
+	update = merge

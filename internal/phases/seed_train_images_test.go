@@ -118,10 +118,26 @@ func seedWsAnEstateWhoseMainsPinOlderImages(t *testing.T) *seedWsTrain {
 	train.commit(t, "system-runner-godaemon", seedWsOld, map[string]string{"a": "a"})
 	train.commit(t, "mirror-node-daemon", seedWsOld, map[string]string{"pom.xml": "<project><version>" + seedWsOld +
 		"</version></project>\n", "docker/Dockerfile": seedWsMirrorDockerfile()})
-	train.commit(t, "system", seedWsOld, map[string]string{SeedSystemPinsFile: "ARG SYSTEM_RUNNER=" + seedWsRegistry +
-		"qits/qits-system-runner-go:" + seedWsOld + "\nARG MIRROR_NODE=" + seedWsRegistry + "qits/qits-mirror-node:" +
-		seedWsOld + "\n"})
+	train.commit(t, "mirror-node-godaemon", seedWsOld, map[string]string{"go.mod": "module " +
+		"qits.example.com/qits-mirror-node-godaemon\n\nrequire qits.example.com/qits-integrations-golib v0.20261223.101\n",
+		"docker/Dockerfile": seedWsGoMirrorDockerfile()})
+	train.commit(t, "integrations-golib", seedWsOld, map[string]string{"go.mod": "module qits.example.com/qits-integrations-golib\n"})
+	train.pinMirror(t, seedWsOld, "qits/qits-mirror-node:"+seedWsOld)
 	return train
+}
+
+// pinMirror is a release of qits-system whose MIRROR_NODE names image.
+func (w *seedWsTrain) pinMirror(t *testing.T, release, image string) {
+	t.Helper()
+	w.commit(t, "system", release, map[string]string{SeedSystemPinsFile: "ARG SYSTEM_RUNNER=" + seedWsRegistry +
+		"qits/qits-system-runner-go:" + seedWsOld + "\nARG MIRROR_NODE=" + seedWsRegistry + image + "\n"})
+}
+
+// seedWsGoMirrorDockerfile is what the Go mirror's Dockerfile takes from the platform: the modules.
+func seedWsGoMirrorDockerfile() string {
+	return "FROM " + seedWsRegistry + "hub/library/golang:1.27 AS build\nARG QITS_VERSION=dev\n" +
+		"COPY go.mod go.sum ./\nRUN GOPROXY=https://registry.qits.$QITS_DOMAIN/artifacts/go/go go mod download\n" +
+		"COPY . .\nRUN GOPROXY=off go build -o /out/m .\nFROM alpine:3.22 AS image\nCOPY --from=build /out/m /m\n"
 }
 
 // seedWsMirrorDockerfile is what the mirror's Dockerfile takes from the platform: the two
@@ -310,7 +326,7 @@ func TestSeedTrainTheNodeMirrorIsBuiltFromItsTag(t *testing.T) {
 	w.runner.Argv = nil
 	err = seed.mirrorNodeImages().Action(context.Background(), w.pc)
 	reason, skipped := engine.IsSkip(err)
-	if !skipped || !strings.Contains(reason, "held: "+seedWsOld) {
+	if !skipped || !strings.Contains(reason, "held: qits/qits-mirror-node:"+seedWsOld) {
 		t.Fatalf("a held mirror is a skip naming it, not %v", err)
 	}
 	w.buildsNothing(t)
@@ -319,9 +335,7 @@ func TestSeedTrainTheNodeMirrorIsBuiltFromItsTag(t *testing.T) {
 // A pinned mirror release that is not there is named like any other pin.
 func TestSeedTrainAPinnedNodeMirrorWithoutItsReleaseIsNamed(t *testing.T) {
 	w := seedWsAnEstateWhoseMainsPinOlderImages(t)
-	w.commit(t, "system", seedWsNew, map[string]string{SeedSystemPinsFile: "ARG SYSTEM_RUNNER=" + seedWsRegistry +
-		"qits/qits-system-runner-go:" + seedWsOld + "\nARG MIRROR_NODE=" + seedWsRegistry +
-		"qits/qits-mirror-node:2026.1223.999\n"})
+	w.pinMirror(t, seedWsNew, "qits/qits-mirror-node:2026.1223.999")
 
 	unprovided, err := newSeedPhases(w.boot).unprovidedImages(context.Background())
 	if err != nil {

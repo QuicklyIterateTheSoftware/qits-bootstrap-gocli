@@ -75,10 +75,15 @@ func seedPreSubmodule(t *testing.T, b *Boot, repository string, files map[string
 	}
 	for _, arguments := range [][]string{{"init", "-q", "-b", "main"}, {"add", "."},
 		{"-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "x"}, {"tag", seedPreRelease}} {
-		command := exec.Command("git", append([]string{"-C", repo}, arguments...)...)
-		if out, err := command.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", arguments, err, out)
-		}
+		seedPreGit(t, repo, arguments...)
+	}
+}
+
+func seedPreGit(t *testing.T, repo string, arguments ...string) {
+	t.Helper()
+	command := exec.Command("git", append([]string{"-C", repo}, arguments...)...)
+	if out, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", arguments, err, out)
 	}
 }
 

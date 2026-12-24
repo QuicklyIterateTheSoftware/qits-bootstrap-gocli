@@ -156,7 +156,8 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 		// request on, so its image has to exist before the seed stack is up — and only a build
 		// arm can make it: a warm rerun starts the runner from the image the last one left.
 		phases = append(phases, seed.systemRunnerImage())
-		// The two tarballs the mirror's native build reads out of the file repository.
+		// The two tarballs a Java mirror's native build reads out of the file repository. A skip
+		// when qits-system pins the Go mirror (qits-5049).
 		phases = append(phases, seed.toolchainSeed())
 		// The mirror that runner starts on this host once its target offers release memory:
 		// every step of the first release waits for it (qits-4827).

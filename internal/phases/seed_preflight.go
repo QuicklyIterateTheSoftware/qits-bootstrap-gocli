@@ -515,6 +515,9 @@ func (s *seedPhases) sources() engine.Phase {
 				return err
 			}
 			pc.Log("  qits-system pins the runner " + seedImage(SeedSystemRunnerImage, runner))
+			if err := s.checkMirrorNodePins(ctx, pc, sourceRepos); err != nil {
+				return err
+			}
 			names, err := b.SourceNames(ctx)
 			if err != nil {
 				return err

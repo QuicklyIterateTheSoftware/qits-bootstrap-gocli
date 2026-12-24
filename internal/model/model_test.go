@@ -372,6 +372,8 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 		"workspace-godaemon": "qits-workspace-godaemon",
 		// The target's runner, the same shape (qits-4812).
 		"system-runner-godaemon": "qits-system-runner-godaemon",
+		// The Go node mirror, the same shape (qits-5049).
+		"mirror-node-godaemon": "qits-mirror-node-godaemon",
 		// Deployed by the train; egress-goservice (qits-3709) and toggles-goservice (qits-4662)
 		// by the plain derivation.
 		"egress-goservice":  "qits-egress-goservice",
@@ -754,6 +756,18 @@ func TestTheSystemRunnerIsAPushedImagePublisher(t *testing.T) {
 	eq(t, "publishes", e.Publishes("system-runner-godaemon"),
 		[]graph.Coordinate{{Ecosystem: graph.Docker, Name: "qits/qits-system-runner-go"}})
 	eq(t, "path", model.RepoPath("system-runner-godaemon"), "daemons/qits-system-runner-godaemon")
+}
+
+// So is qits-mirror-node-godaemon, the Go node mirror (qits-5049).
+func TestTheGoNodeMirrorIsAPushedImagePublisher(t *testing.T) {
+	e := fixtureEstate(t)
+	hasAll(t, "pushes", e.Order.Pushes, "mirror-node-godaemon")
+	hasAll(t, "cloned", e.SourceRepos(), "mirror-node-godaemon")
+	hasNone(t, "deploys", e.Deploys(), "mirror-node-godaemon")
+	hasNone(t, "replays", e.Order.Replays, "mirror-node-godaemon")
+	eq(t, "publishes", e.Publishes("mirror-node-godaemon"),
+		[]graph.Coordinate{{Ecosystem: graph.Docker, Name: "qits/qits-mirror-node-go"}})
+	eq(t, "path", model.RepoPath("mirror-node-godaemon"), "daemons/qits-mirror-node-godaemon")
 }
 
 // The Java bootstrap, its boot-order library and its docker driver are retired by the Go port

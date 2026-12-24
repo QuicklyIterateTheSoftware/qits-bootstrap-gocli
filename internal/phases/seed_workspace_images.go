@@ -376,12 +376,12 @@ func (s *seedPhases) workspaceStoreImages(ctx context.Context) ([]pipelineStoreI
 	for _, v := range releases {
 		images = append(images, pipelineStoreImage{Repository: SeedReleaseImage, Tag: v})
 	}
-	mirrors, err := s.mirrorNodeVersions(ctx)
+	mirrors, err := s.mirrorNodePins(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, v := range mirrors {
-		images = append(images, pipelineStoreImage{Repository: SeedMirrorNodeImage, Tag: v})
+	for _, pin := range mirrors {
+		images = append(images, pin.storeImage())
 	}
 	return images, nil
 }
@@ -392,22 +392,15 @@ func (s *seedPhases) workspaceStoreImages(ctx context.Context) ([]pipelineStoreI
 // out of it.
 var SeedReleaseImage = "qits/" + model.Application(model.Release)
 
-// SeedMirrorNodeImage is the mirror qits-system has a target's runner start on its node, and
-// SeedMirrorNodeDaemon its repository.
-const (
-	SeedMirrorNodeImage  = "qits/qits-mirror-node"
-	SeedMirrorNodeDaemon = "mirror-node-daemon"
-)
-
 // SeedPinnedImages is the images this boot builds at any release a Dockerfile pins, each with the
-// repository whose tag it is built from.
+// repository whose tag it is built from. The runner and the node mirror are not among them: they
+// are built at the version qits-system pins and at no other (provided).
 var SeedPinnedImages = map[string]string{
 	SeedReleaseImage:       model.Release,
 	SeedCliImage:           "platform-access-monorepo",
 	SeedBrowserBaseImage:   "oci",
 	SeedWorkspaceBaseImage: "oci-workspace",
 	SeedWorkspaceImage:     model.WorkspaceDaemon,
-	SeedMirrorNodeImage:    SeedMirrorNodeDaemon,
 }
 
 // SeedImagePin is the extended regex git grep reads the pins with. Java: SeedPhases.IMAGE_PIN.
@@ -517,6 +510,15 @@ func (s *seedPhases) provided(ctx context.Context, image pipelineStoreImage) (bo
 	if image == (pipelineStoreImage{Repository: SeedSystemRunnerImage, Tag: runner}) {
 		repository, pinned = SeedSystemRunnerRepo, true
 	}
+	mirrors, err := s.mirrorNodePins(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, pin := range mirrors {
+		if image == pin.storeImage() {
+			repository, pinned = pin.Repository, true
+		}
+	}
 	if pinned {
 		return strings.TrimSpace(b.Git.CommitOf(ctx, b.State.RepoDir(repository), "refs/tags/"+image.Tag)) != "", nil
 	}
@@ -546,13 +548,4 @@ func (s *seedPhases) pinnedReleases(ctx context.Context) ([]string, error) {
 		}
 	}
 	return versions, nil
-}
-
-// mirrorNodeVersions is the releases of the node mirror the train pins: qits-system's pin of it.
-func (s *seedPhases) mirrorNodeVersions(ctx context.Context) ([]string, error) {
-	pins, err := s.trainImagePins(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return seedVersions(pins.images(), SeedMirrorNodeImage), nil
 }

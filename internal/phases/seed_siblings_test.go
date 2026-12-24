@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -88,6 +89,10 @@ func TestSeedSiblings(t *testing.T) {
 	r.check(t, "seed-image-release-pinned", model.Release, "the older releases the train pins", r.pinnedReleases)
 	r.check(t, "images-publish", "", "the platform images the train's Dockerfiles pin", r.trainImages)
 	r.check(t, "seed-toolchain", SeedMirrorNodeDaemon, SeedToolchainDockerfile, func() error {
+		wanted, err := r.s.toolchainWanted(r.ctx)
+		if err != nil || !wanted {
+			return err
+		}
 		tarballs, err := r.toolchain()
 		if err != nil {
 			return err
@@ -100,10 +105,21 @@ func TestSeedSiblings(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return r.runnerImage(version)
+		return r.goDaemon(SeedSystemRunnerRepo, version)
 	})
-	r.check(t, "system-runner-image", SeedSystemRunnerRepo, "its newest release", r.newestRunnerImage)
-	r.check(t, "seed-image-mirror-node", SeedMirrorNodeDaemon, "docker/Dockerfile", r.mirrorNode)
+	r.check(t, "system-runner-image", SeedSystemRunnerRepo, "its newest release", func() error {
+		return r.newestGoDaemon(SeedSystemRunnerRepo)
+	})
+	r.check(t, "seed-image-mirror-node", "system", SeedSystemPinsFile, func() error {
+		return r.s.checkMirrorNodePins(r.ctx, &recorder{}, r.b.State.SourceRepos())
+	})
+	r.check(t, "seed-image-mirror-node", "", "the node mirror qits-system pins", r.mirrorNode)
+	r.check(t, "seed-image-mirror-node", SeedGoMirrorNodeDaemon, "its newest release", func() error {
+		if !r.b.State.WrapperDeclares(SeedGoMirrorNodeDaemon) {
+			return nil // The check above fails when qits-system pins it.
+		}
+		return r.newestGoDaemon(SeedGoMirrorNodeDaemon)
+	})
 	r.check(t, "workspace image pin", model.Workspaces, SeedGoWorkspaceImageFile, func() error {
 		file, err := r.read(model.Workspaces, SeedGoWorkspaceImageFile)
 		if err != nil {
@@ -213,6 +229,18 @@ func seedSibKeys[V any](m map[string]V) []string {
 func (r *seedSibRun) declared(name string) error {
 	repository := model.Repo(name)
 	if !r.b.State.WrapperDeclares(name) {
+		// The node mirror qits-system does not pin may be gone, or not there yet (qits-5049).
+		pins, err := r.s.mirrorNodePins(r.ctx)
+		if err != nil {
+			return err
+		}
+		for _, mirror := range seedMirrorNodes {
+			if name == mirror.Repository && !slices.ContainsFunc(pins, func(pin seedMirrorNodePin) bool {
+				return pin.Repository == name
+			}) {
+				return nil
+			}
+		}
 		return errors.New("the wrapper declares no submodule " + repository +
 			", and a bootstrap builds from it: " + seedNamedBuilds()[name])
 	}
@@ -516,9 +544,8 @@ func (r *seedSibRun) mavenContracts() error {
 	return nil
 }
 
-// runnerImage is what the runner's image is built from, at one release.
-func (r *seedSibRun) runnerImage(version string) error {
-	name := SeedSystemRunnerRepo
+// goDaemon is what the image of the runner or of the Go node mirror is built from, at one release.
+func (r *seedSibRun) goDaemon(name, version string) error {
 	goMod, err := r.fileAt(name, version, "go.mod")
 	if err != nil {
 		return err
@@ -531,32 +558,41 @@ func (r *seedSibRun) runnerImage(version string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := seedSystemRunnerDockerfile(dockerfile, version, modules); err != nil {
+	if _, err := seedGoDaemonDockerfile(name, dockerfile, version, modules); err != nil {
 		return err
 	}
 	return r.goSources(modules)
 }
 
-// newestRunnerImage is the runner's newest release, whatever qits-system pins (qits-4812): a change
+// newestGoDaemon is the newest release of one, whatever qits-system pins (qits-4812): a change
 // there that this boot cannot build is found before the pin moves to it.
-func (r *seedSibRun) newestRunnerImage() error {
-	return r.runnerImage(model.NewestRelease(r.b.Git.TagsNewestFirst(r.ctx,
-		r.b.State.RepoDir(SeedSystemRunnerRepo), "main")))
+func (r *seedSibRun) newestGoDaemon(name string) error {
+	return r.goDaemon(name, model.NewestRelease(r.b.Git.TagsNewestFirst(r.ctx,
+		r.b.State.RepoDir(name), "main")))
 }
 
 var seedSibPactConsumer = regexp.MustCompile(`<qits[.]pact-consumer[.]version>([^<]+)<`)
 
 // mirrorNode is the node mirror at the release qits-system pins (qits-4827): a Dockerfile the seed
-// build can rewrite, on the toolchain the volume gets, with the platform jars its pom pins.
+// build can rewrite, and for the Java one the toolchain the volume gets and the platform jars its
+// pom pins.
 func (r *seedSibRun) mirrorNode() error {
-	versions, err := r.s.mirrorNodeVersions(r.ctx)
+	pins, err := r.s.mirrorNodePins(r.ctx)
 	if err != nil {
 		return err
 	}
-	if len(versions) == 0 {
+	if len(pins) == 0 {
 		return errors.New("qits-system pins no node mirror, so none was read")
 	}
-	for _, version := range versions {
+	for _, pin := range pins {
+		fmt.Println("        " + seedImage(pin.Image, pin.Version) + " <- " + model.Repo(pin.Repository))
+		version := pin.Version
+		if !pin.Java {
+			if err := r.goDaemon(pin.Repository, version); err != nil {
+				return err
+			}
+			continue
+		}
 		origin := model.Repo(SeedMirrorNodeDaemon) + "@" + version
 		committed, err := r.fileAt(SeedMirrorNodeDaemon, version, "docker/Dockerfile")
 		if err != nil {

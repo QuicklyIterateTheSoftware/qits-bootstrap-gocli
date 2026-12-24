@@ -52,7 +52,7 @@ func fixtureEstate(t *testing.T) (*CheckoutProjectSource, *graph.ProjectGraph, B
 // OrderCommand.report(Checkouts.fixture(...)) of qits-bootstrap-cli at c5916e0, compiled with
 // qits-bootstrap-javalib at 2704dab, less what the Go port retired since (qits-4295):
 // qits-bootstrap-javalib and qits-containers-javalib are gone from the pushes, and so are both
-// from the repository count (36 to 34). The Java CLI is archived, so the golden is this program's
+// from the repository count (36 to 34). qits-mirror-node-godaemon joined with qits-5049 (35). The Java CLI is archived, so the golden is this program's
 // now: refresh it from `qits-bootstrap order` whenever testdata/estate is refreshed.
 func TestOrderGoldenOnTheEstateFixture(t *testing.T) {
 	want, err := os.ReadFile("testdata/order-fixture.golden")
@@ -138,7 +138,8 @@ func TestBootOrderEstateTheReplaysAreThePushesAnotherRepositoryPinsAtARelease(t 
 	// system-runner-godaemon: pinned by the retired Java services alone (qits-4784, qits-4785);
 	// the Go qits-system pins its runner in a file the reader passes by, and the seed pushes that
 	// image to the store itself.
-	assertAll(t, "pushes", order.Pushes, "oci-workspace-editor", "system-runner-godaemon")
+	// So does it pin its node mirror (qits-5049).
+	assertAll(t, "pushes", order.Pushes, "oci-workspace-editor", "system-runner-godaemon", "mirror-node-godaemon")
 	// Retired (qits-4858, qits-4978, qits-4295): skipped while the wrapper declares them.
 	assertNone(t, "pushes", order.Pushes, "system-runner-daemon", "runner", "runner-javalib",
 		"eventstream", "eventstream-javalib", "userflows", "userflows-javalib",

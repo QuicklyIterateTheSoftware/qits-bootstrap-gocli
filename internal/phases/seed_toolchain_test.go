@@ -63,14 +63,19 @@ func seedToolSystemBoot(t *testing.T, temp string, runner proc.Runner) *Boot {
 	b.deriveEstateFrom(estate.Fixture(seedToolEstate))
 	b.State.SrcDir = filepath.Join(temp, "src")
 	b.State.WrapperDir = temp
+	seedToolPinsFile(t, b, seedToolSystemPins)
+	return b
+}
+
+func seedToolPinsFile(t *testing.T, b *Boot, text string) {
+	t.Helper()
 	pins := filepath.Join(b.State.RepoDir("system"), SeedSystemPinsFile)
 	if err := os.MkdirAll(filepath.Dir(pins), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(pins, []byte(seedToolSystemPins), 0o644); err != nil {
+	if err := os.WriteFile(pins, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return b
 }
 
 // Java: theRunnerIsTheVersionQitsSystemPins.
@@ -248,6 +253,8 @@ func TestSeedTheToolchainIsReadFromTheNodeMirrorsDockerfile(t *testing.T) {
 	})
 	temp := t.TempDir()
 	b := seedToolSystemBoot(t, temp, runner)
+	seedToolPinsFile(t, b, seedToolSystemPins+
+		"ARG MIRROR_NODE=registry.qits.${QITS_DOMAIN}/qits/qits-mirror-node:2026.930.132340\n")
 	dockerfile := filepath.Join(temp, "src/qits-mirror-node-daemon/docker/Dockerfile")
 	content, err := os.ReadFile("testdata/seed-dockerfiles/qits-mirror-node-daemon.Dockerfile")
 	if err != nil {
@@ -432,6 +439,7 @@ func seedToolContractBoot(t *testing.T, runner proc.Runner) *Boot {
 	b.deriveEstateFrom(estate.Fixture(seedToolEstate))
 	b.State.SrcDir = filepath.Join(temp, "src")
 	b.State.WrapperDir = temp
+	seedToolPinsFile(t, b, seedToolSystemPins)
 	// Any Maven build of phase 1 will do: no seed service is one any more (qits-4785).
 	library := b.State.RepoDir("integrations-quarkus")
 	if err := os.MkdirAll(library, 0o755); err != nil {

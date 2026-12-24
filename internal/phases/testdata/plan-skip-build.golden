@@ -65,6 +65,7 @@ push-integrations-angular
 push-spa-idp
 push-integrations-golib
 push-integrations-quarkus
+push-mirror-node-godaemon
 push-system-golib
 push-system-runner-godaemon
 push-oci-workspace

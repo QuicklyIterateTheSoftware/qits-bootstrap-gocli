@@ -1,0 +1,31 @@
+archetype: go-service
+
+artifacts:
+  # THE NODE MIRROR IS AN IMAGE, and only an image: the Go port of qits-mirror-node-daemon
+  # (qits-5049). The system runner starts a container from it on every node whose mirror is on;
+  # nothing deploys it, so there is no deployments.yml beside this file.
+  # It publishes under its OWN name, qits/qits-mirror-node-go, not the Java daemon's
+  # qits/qits-mirror-node: qits-maintenance bumps a pin to the newest version of an image name, so
+  # sharing the name would switch every node to the Go mirror at once.
+  # docker/Dockerfile's last stage is the image.
+  - type: docker
+    name: qits/qits-mirror-node-go
+    sbom: .sbom/sbom.json
+    build:
+      args:
+        QITS_VERSION: "${VERSION}"
+
+# THE CONSUMER PACTS: every request the mirror makes to another qits service on its own account,
+# through its real client code against the providers' golden masters (internal/contracts), flat in
+# pacts/ as qits-mirror-node-godaemon_<provider>.json. The platform packs each as
+# eu.wohlben.qits:qits-mirror-node-godaemon-pacts-<provider> and publishes it only when it changed.
+# Without a pact: the event stream, whose answer has no end, and what the mirror passes on for
+# others (git, Maven, npm, Go, images).
+# No provider and no golden masters: no REST client of the platform calls the mirror.
+contracts:
+  application: qits-mirror-node-godaemon
+  pacts:
+    qits-idp-service: { packages: [maven] }
+    qits-projects-goservice: { packages: [maven] }
+    qits-githost-goservice: { packages: [maven] }
+    qits-artifacts-goservice: { packages: [maven] }

@@ -550,7 +550,8 @@ func SourceNameOf(repository string) (string, bool) {
 // which is exactly what a cold start has.
 func RepoPath(name string) string {
 	switch name {
-	case "workspace-godaemon", "workspaces-runner-daemon", "system-runner-godaemon":
+	case "workspace-godaemon", "workspaces-runner-daemon", "system-runner-godaemon",
+		"mirror-node-godaemon":
 		return "daemons/" + Repo(name)
 	case "oci", "oci-postgresql", "oci-workspace", "oci-workspace-editor":
 		return "images/" + Repo(name)
