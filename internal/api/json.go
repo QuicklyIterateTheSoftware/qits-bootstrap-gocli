@@ -78,6 +78,7 @@ func (n Node) IsNull() bool { return n.present && n.v == nil }
 func (n Node) IsArray() bool  { _, ok := n.v.([]any); return ok }
 func (n Node) IsObject() bool { _, ok := n.v.(map[string]any); return ok }
 func (n Node) IsText() bool   { _, ok := n.v.(string); return ok }
+
 // IsInt is Jackson's isInt: an integral number that fits in 32 bits. A wider one is Jackson's
 // LongNode, and not an int.
 func (n Node) IsInt() bool {
