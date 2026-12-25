@@ -9,7 +9,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	qits.wohlben.eu/qits-artifacts-goservice-golden-masters v0.20261225.104310
 	qits.wohlben.eu/qits-certificates-golden-masters v0.20261225.61051
-	qits.wohlben.eu/qits-deployments-goservice-golden-masters v0.20261225.155709
+	qits.wohlben.eu/qits-deployments-goservice-golden-masters v0.20261225.223029
 	qits.wohlben.eu/qits-events-golden-masters v0.20261223.61331
 	qits.wohlben.eu/qits-githost-golden-masters v0.20261225.55320
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261225.182454
