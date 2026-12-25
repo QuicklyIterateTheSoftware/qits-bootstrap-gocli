@@ -3,6 +3,7 @@ package contracts_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pact-foundation/pact-go/v2/matchers"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 
 	artifactsgm "qits.wohlben.eu/qits-artifacts-goservice-golden-masters"
@@ -189,6 +191,29 @@ func callerPair(op contracts.Operation) (string, string, error) {
 func callerIs(op contracts.Operation, clientID, secret string) error {
 	return want(api.Basic(clientID, secret) == op.Params["authorization"],
 		"the pair the call presents is not the state's authorization")
+}
+
+// softwareReleasedAsk is the body the seed-deploy row states for itself. The recording's
+// idempotencyKey (qits-5297) is optional, and the bootstrap sends none on purpose: it hands the same
+// version over twice and each handover must deploy.
+func softwareReleasedAsk() []byte {
+	masters, err := contracts.ReadGoldenMasters(deployments.fsys, deployments.repository)
+	if err != nil {
+		panic(err)
+	}
+	op, err := masters.Operation("a released version of a deployable repository", "softwareReleased")
+	if err != nil {
+		panic(err)
+	}
+	ask := map[string]any{}
+	for _, k := range []string{"repoId", "projectId", "repoName", "application", "version"} {
+		ask[k] = matchers.FromProviderState(op.Expression("{"+k+"}"), op.Params[k])
+	}
+	body, err := json.Marshal(ask)
+	if err != nil {
+		panic(err)
+	}
+	return body
 }
 
 // --- the rows ------------------------------------------------------------------------------------
@@ -491,6 +516,7 @@ func rows() []row {
 			a, err := pdAPI(base).SoftwareReleased(ctx, p["repoId"], p["projectId"], p["repoName"], p["application"], p["version"])
 			return status(a, err, 202)
 		})
+	out[len(out)-1].Body, out[len(out)-1].BodyType = softwareReleasedAsk(), "application/json"
 	// The door is an upsert, so the recorded overwrite of an existing key is the same request the
 	// bootstrap sends for a new one. The value is the provider's example.
 	add(deployments, phase("deployment-settings"), "an application with settings in an environment", "putSetting", nil, nil, viaHTTP,
