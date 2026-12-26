@@ -232,7 +232,8 @@ func seedInitRefusal(init proc.ProcessResult) string {
 	if strings.Contains(init.Out(), "could not choose an IP address to advertise") {
 		return "docker swarm init could not choose an address to advertise, because this host has " +
 			"more than one. Run it once by hand with the address this machine is reached at — " +
-			"`docker swarm init --advertise-addr <ip>` — and rerun the bootstrap. This run cannot " +
+			"`docker swarm init --advertise-addr <ip> --task-history-limit " + platform.TaskHistoryLimit +
+			"` — and rerun the bootstrap. This run cannot " +
 			"pick it: it is a container, and the routes it sees are docker's rather than the host's"
 	}
 	return "docker swarm init failed (exit " + strconv.Itoa(init.ExitCode) + "): " + init.TailText(3)

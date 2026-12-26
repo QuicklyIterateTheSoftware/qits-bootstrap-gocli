@@ -287,8 +287,14 @@ func (d *Docker) SwarmActive(ctx context.Context) bool { return d.Swarm(ctx).Rea
 // No --advertise-addr: on a host with one route the daemon picks the address itself, and on a
 // host with several this program cannot pick it — see SeedPhases.ensureSwarm.
 func (d *Docker) InitSwarm(ctx context.Context, out func(string)) proc.ProcessResult {
-	return d.run(ctx, dockerArgv.SwarmInit(), out)
+	return d.run(ctx, append(dockerArgv.SwarmInit(), "--task-history-limit", TaskHistoryLimit), out)
 }
+
+// TaskHistoryLimit is how many tasks the swarm keeps per replica: the running one and one stopped
+// one, because the deployer reads the last failed task to explain a failed deploy. Docker's default
+// of 5 keeps the images of old service versions in use, so the image GC could not remove them
+// (qits-5382).
+const TaskHistoryLimit = "2"
 
 // ImageExists is whether an image reference is already on this daemon.
 func (d *Docker) ImageExists(ctx context.Context, reference string) bool {

@@ -69,7 +69,7 @@ func TestSwarmPreflight(t *testing.T) {
 			proctest.Failed("Error response from daemon: could not choose an IP address to advertise " +
 				"since this system has multiple addresses on different interfaces (172.17.0.1 on " +
 				"docker0 and 192.168.1.10 on eth0) - specify one with --advertise-addr")},
-			errHas: []string{"docker swarm init --advertise-addr <ip>"}, initRuns: true},
+			errHas: []string{"`docker swarm init --advertise-addr <ip> --task-history-limit 2`"}, initRuns: true},
 		{name: "anInitThatFailedForAnyOtherReasonSaysDockersOwnWords", answers: []proc.ProcessResult{
 			proctest.OK("inactive false"), proctest.Failed("Error response from daemon: address already in use")},
 			errHas: []string{"address already in use"}, initRuns: true},
@@ -103,8 +103,8 @@ func TestSwarmPreflight(t *testing.T) {
 			} else if seedPreInitCalled(runner) {
 				t.Errorf("swarm init ran: %v", runner.Lines())
 			}
-			if c.name == "aDaemonInNobodysSwarmIsMadeOne" && !seedContains(runner.Lines(), "docker swarm init") {
-				t.Errorf("lines %v lack exactly `docker swarm init`", runner.Lines())
+			if c.name == "aDaemonInNobodysSwarmIsMadeOne" && !seedContains(runner.Lines(), "docker swarm init --task-history-limit 2") {
+				t.Errorf("lines %v lack exactly `docker swarm init --task-history-limit 2`", runner.Lines())
 			}
 		})
 	}

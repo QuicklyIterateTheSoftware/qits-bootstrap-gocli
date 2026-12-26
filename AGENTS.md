@@ -222,9 +222,10 @@ it.
   swarm manager.** A swarm service cannot attach a local bridge — measured — and an attachable
   overlay carries plain `docker run` containers just as well: the ci steps, the workspace and agent
   containers, and this run itself, with DNS answering both ways. So preflight initialises an
-  INACTIVE daemon with `docker swarm init` and stops on every other state with the state named
-  (`pending`, `locked`, a WORKER), because initialising over somebody else's swarm tears a machine
-  out of a cluster. An existing BRIDGE called `qits-net` stops the run too: it cannot be converted
+  INACTIVE daemon with `docker swarm init --task-history-limit 2` and stops on every other state with
+  the state named (`pending`, `locked`, a WORKER), because initialising over somebody else's swarm
+  tears a machine out of a cluster. The limit keeps one stopped task per replica: with Docker's 5 the
+  images of old versions stay in use and the image GC cannot remove them (qits-5382). An existing BRIDGE called `qits-net` stops the run too: it cannot be converted
   in place, and the platform is re-bootstrapped rather than migrated — `unwrap` removes it.
 - **The edge publishes in swarm INGRESS mode, and that is what lets it redeploy itself.** Under
   `mode: host` a cutover is stop-first — the old task gives the port up before the new one takes it
