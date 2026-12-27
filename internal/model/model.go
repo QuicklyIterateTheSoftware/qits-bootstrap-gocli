@@ -294,6 +294,7 @@ var NotBuilt = []Reason{
 	// The web app at the door (qits-4841): the boot reads the repository for its pacts and does
 	// not host it (ReadOnlyRepos), so the train cannot release it.
 	{"landing-app", "the web app at the door — read for its pacts only"},
+	{"onboarding", "the idp connects devices — read for its golden masters only, until qits-5483"},
 	// qits/workspace-editor: no consumer since qits-1152.
 	{"oci-workspace-editor", "qits/workspace-editor — no consumer since qits-1152"},
 }
@@ -397,6 +398,10 @@ const MavenGroupPath = "eu/wohlben/qits"
 //     On 2026-12-24 no pom or go.mod of the wrapper pins one of either (the providers verify
 //     the deployed pacts through qits-maintenance instead), so seed-pacts packs nothing from
 //     them; they are cloned anyway, so a pin that comes back finds its source.
+//   - qits-onboarding-goservice is a PROVIDER whose golden masters the go.mod of
+//     qits-platform-access-monorepo pins. A new platform does not run it (qits-5482): the idp
+//     connects people's devices, and since qits-5481 qits-system declares a target without it.
+//     The entry goes when no go.mod pins the module any more, with qits-5483 at the latest.
 //
 // qits-bootstrap-gocli is this program (qits-4295). It is read only for the same reason the Java
 // CLI it replaces, qits-bootstrap-cli, was: a person runs it from a clone of main, nothing deploys
@@ -416,7 +421,7 @@ const MavenGroupPath = "eu/wohlben/qits"
 // consumer pinned the Go git host's (qits-3299); it is read no more. Kept out of the platform's
 // repositories on purpose: those get a git-host repository, a main push and an inventory row, and
 // none of these is this platform's to host.
-var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app"}
+var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app", "onboarding"}
 
 // ArchivedPrefix names an archived repository (qits-3743). Archiving removes a repository from
 // the wrapper's .gitmodules, which already drops it from the bootstrap's build list; any entry
@@ -466,12 +471,8 @@ func IsArchivedRepository(name string) bool {
 // is qits-bootstrap-cli's, and no seed build pins qits-bootstrap-cli-pacts-<provider> any more.
 // Listed here they are skipped while the wrapper still declares them; archiving then removes them
 // from .gitmodules, or leaves them under ArchivedPrefix, and either is skipped the same way.
-//
-// qits-onboarding-goservice is not brought up by a new platform (qits-5482): the idp connects people's
-// devices, and since qits-5481 qits-system declares a target without it. The platform that runs has it
-// until qits-5483, which archives it.
 var RetiredRepos = map[string]bool{
-	"qits-containers-service": true, "qits-toggles-service": true, "qits-onboarding-goservice": true,
+	"qits-containers-service": true, "qits-toggles-service": true,
 	"qits-docs-service": true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
 	"qits-eventstream-javalib": true, "qits-userflows-javalib": true,
 	"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true,
@@ -677,6 +678,8 @@ var repositories = map[string]string{
 	// And one more (qits-3493): qits-release-service declares the application qits-release, so
 	// without an entry the train waited for qits-release-service.
 	"release": "qits-release-service",
+	// Read only (qits-5482), under the name its golden masters' module has.
+	"onboarding": "qits-onboarding-goservice",
 
 	// What used to be the platform tier. Both halves of the plane have moved: these repositories
 	// dropped the -platform- modifier and their applications dropped the qits-platform- prefix, so

@@ -78,7 +78,7 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"\tpath = components/qits-agents/qits-coding-agents\n" +
 				"\turl = ../qits-coding-agents.git\n",
 			platform: []string{"coding-agents", "spa-idp", "toggles-goservice"},
-			sources:  []string{"coding-agents", "spa-idp", "toggles-goservice", "bootstrap-gocli", "landing-app"}},
+			sources:  []string{"coding-agents", "spa-idp", "toggles-goservice", "bootstrap-gocli", "landing-app", "onboarding"}},
 		// A retired repository the wrapper still declares is skipped (qits-4264, qits-4662,
 		// qits-4628, qits-4858).
 		{name: "retired repositories are excluded from the build list",
@@ -117,7 +117,7 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"\tpath = components/qits-toggles/qits-toggles-goservice\n" +
 				"\turl = ../qits-toggles-goservice.git\n",
 			platform: []string{"toggles-goservice"},
-			sources:  []string{"toggles-goservice", "bootstrap-gocli", "landing-app"}},
+			sources:  []string{"toggles-goservice", "bootstrap-gocli", "landing-app", "onboarding"}},
 		// Defense-in-depth (qits-3743): an archived_ entry still present in .gitmodules is
 		// excluded from PlatformRepos and SourceRepos while normal repositories stay included.
 		{name: "archived repositories in gitmodules are excluded from the build list",
@@ -137,7 +137,7 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"\tpath = components/qits-agents/qits-coding-agents\n" +
 				"\turl = ../qits-coding-agents.git\n",
 			platform: []string{"coding-agents", "toggles-goservice"},
-			sources:  []string{"coding-agents", "toggles-goservice", "bootstrap-gocli", "landing-app"}},
+			sources:  []string{"coding-agents", "toggles-goservice", "bootstrap-gocli", "landing-app", "onboarding"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
