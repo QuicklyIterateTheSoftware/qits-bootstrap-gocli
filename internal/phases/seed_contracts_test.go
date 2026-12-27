@@ -11,12 +11,11 @@ import (
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
-	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
 )
 
-// The ports of SeedPhasesTest's cases for the toolchain, the contract jars, the runner image and
+// The ports of SeedPhasesTest's cases for the contract jars, the runner image and
 // phase 1's builds.
 
 // seedToolEstate is the estate fixture: EstateFixture.checkouts().
@@ -240,43 +239,6 @@ func TestSeedTheRunnerIsBuiltFromItsOwnDockerfileAtThePinnedTag(t *testing.T) {
 		"GOPROXY=https://proxy.golang.org,off go mod download",
 		"-replace=qits.wohlben.eu/qits-system-golib=/qits-m2/go/qits-system-golib@2026.1222.232125")
 	seedToolLacks(t, "the runner's Dockerfile", built[0], "RUN --mount=type=secret")
-}
-
-// Java: theToolchainIsReadFromTheNodeMirrorsDockerfile. The musl tarballs come from the node
-// mirror's Dockerfile (qits-4858), the last native Java image of the platform.
-func TestSeedTheToolchainIsReadFromTheNodeMirrorsDockerfile(t *testing.T) {
-	runner := proctest.NewScripted(func(command []string) proc.ProcessResult {
-		if seedContains(command, "create") {
-			return proctest.OK("cid-7")
-		}
-		return proctest.OK()
-	})
-	temp := t.TempDir()
-	b := seedToolSystemBoot(t, temp, runner)
-	seedToolPinsFile(t, b, seedToolSystemPins+
-		"ARG MIRROR_NODE=registry.qits.${QITS_DOMAIN}/qits/qits-mirror-node:2026.930.132340\n")
-	dockerfile := filepath.Join(temp, "src/qits-mirror-node-daemon/docker/Dockerfile")
-	content, err := os.ReadFile("testdata/seed-dockerfiles/qits-mirror-node-daemon.Dockerfile")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(dockerfile), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(dockerfile, content, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := newSeedPhases(b).toolchainSeed().Action(context.Background(), &recorder{}); err != nil {
-		t.Fatal(err)
-	}
-
-	if !seedToolAny(runner.Lines(), func(l string) bool {
-		return strings.HasPrefix(l, "docker create") && strings.Contains(l, "x86_64-linux-musl-native-11.2.1.tgz") &&
-			strings.Contains(l, "zlib-1.3.1.tar.gz")
-	}) {
-		t.Errorf("no toolchain container: %v", runner.Lines())
-	}
 }
 
 // --- the contract jars: golden masters and pacts (qits-1547, qits-889) ---------------------------
@@ -544,69 +506,6 @@ func TestSeedTheGoldenMastersTheSeedImagesPinArePackedFromTheProvidersTags(t *te
 	}) {
 		t.Errorf("no archive of the provider's tag: %v", runner.Lines())
 	}
-}
-
-// --- the toolchain the node mirror is built with --------------------------------------------------
-
-const seedToolMuslDockerfile = "#   x86_64-linux-musl-native.tgz  89080066 B  sha256 eb1db6f0f3c2bdbdbfb993d7ef7e2eeef82ac1259f6a6e1757c33a97dbcef3ad\n" +
-	"#   zlib-1.3.1.tar.gz              1512791 B  sha256 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23\n" +
-	"#   docker build --build-arg MUSL_URL=https://more.musl.cc/11.2.1/x86_64-linux-musl/x86_64-linux-musl-native.tgz \\\n" +
-	"#                --build-arg ZLIB_URL=https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz \\\n" +
-	"ARG MUSL_URL=http://registry.dev.localhost:8080/artifacts/maven/maven/eu/wohlben/qits/toolchain/x86_64-linux-musl-native/11.2.1/x86_64-linux-musl-native-11.2.1.tgz\n" +
-	"ARG ZLIB_URL=http://registry.dev.localhost:8080/artifacts/maven/maven/eu/wohlben/qits/toolchain/zlib/1.3.1/zlib-1.3.1.tar.gz\n"
-
-func seedToolBothTarballs(t *testing.T) []platform.MuslTarball {
-	t.Helper()
-	tarballs, err := platform.ReadMuslToolchain(seedToolMuslDockerfile, SeedToolchainOrigin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tarballs
-}
-
-// Java: theToolchainSeedVerifiesEachTarballBeforeItPublishesIt. Downloaded, CHECKED, and only then
-// published.
-func TestSeedTheToolchainSeedVerifiesEachTarballBeforeItPublishesIt(t *testing.T) {
-	script := seedToolchainScript(seedToolBothTarballs(t))
-
-	if !strings.HasPrefix(script, "set -eu\n") {
-		t.Errorf("script starts %q", script)
-	}
-	seedToolContains(t, "the script", script,
-		"curl -fsSL --retry 3 --retry-delay 5 -o /tmp/x86_64-linux-musl-native-11.2.1.tgz"+
-			" 'https://more.musl.cc/11.2.1/x86_64-linux-musl/x86_64-linux-musl-native.tgz'",
-		"echo \"eb1db6f0f3c2bdbdbfb993d7ef7e2eeef82ac1259f6a6e1757c33a97dbcef3ad  "+
-			"/tmp/x86_64-linux-musl-native-11.2.1.tgz\" | sha256sum -c -")
-	// The check is BEFORE the deploy for every tarball, not once at the end.
-	if strings.Index(script, "sha256sum -c -") >= strings.Index(script, "deploy-file") {
-		t.Errorf("the check is not before the deploy:\n%s", script)
-	}
-}
-
-// Java: theToolchainReachesTheFileRegistryAndNothingElse.
-func TestSeedTheToolchainReachesTheFileRegistryAndNothingElse(t *testing.T) {
-	script := seedToolchainScript(seedToolBothTarballs(t))
-
-	seedToolContains(t, "the script", script, "-DrepositoryId=seed -Durl=file:///repo")
-	seedToolLacks(t, "the script", script, "-DrepositoryId=qits", "settings.xml", "prod-qits-artifacts")
-	// And the mount that line needs is the one the library seed writes through.
-	if SeedSeedRepoVolume != "qits-maven-seed" {
-		t.Errorf("the volume is %s", SeedSeedRepoVolume)
-	}
-	// Nothing missing is an empty script — the phase skips before it gets here.
-	seedToolLacks(t, "the empty script", seedToolchainScript(nil), "curl")
-}
-
-// Java: theToolchainIsDeployedAtTheCoordinateTheDockerfileReads.
-func TestSeedTheToolchainIsDeployedAtTheCoordinateTheDockerfileReads(t *testing.T) {
-	script := seedToolchainScript(seedToolBothTarballs(t))
-
-	seedToolContains(t, "the script", script,
-		"org.apache.maven.plugins:maven-deploy-plugin:3.1.2:deploy-file",
-		"-DgroupId=eu.wohlben.qits.toolchain",
-		"-DartifactId=x86_64-linux-musl-native -Dversion=11.2.1 -Dpackaging=tgz",
-		"-DartifactId=zlib -Dversion=1.3.1 -Dpackaging=tar.gz",
-		"-Dmaven.repo.local=/cache/repository")
 }
 
 // --- what phase 1 builds ---------------------------------------------------------------------------

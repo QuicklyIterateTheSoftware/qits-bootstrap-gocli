@@ -71,8 +71,7 @@ That second build proves the bootstrap.
 
 The local build fetches external dependencies from the internet: base images from Docker Hub,
 quay.io and registry.access.redhat.com, jars from Maven Central, npm packages from
-registry.npmjs.org, Go modules from proxy.golang.org, and the musl and zlib tarballs from their
-upstream addresses. It does not have to work offline.
+registry.npmjs.org and Go modules from proxy.golang.org. It does not have to work offline.
 
 What a seed build may not use is the platform's own servers: qits-artifacts, qits-mirror and the
 git host. They do not exist yet. So the platform's own artifacts (jars, `@qits` npm packages, Go
@@ -295,21 +294,18 @@ it.
 - **A seed build resolves the platform's own jars from the `qits-maven-seed` VOLUME, and from no
   server.** That volume is a file-layout Maven repository: `maven-seed` (`internal/phases/seed_maven.go`) deploys every seed library
   into it with `mvn deploy … file:///repo`, `seed-golden-masters`/`seed-pacts` (`internal/phases/seed_contracts.go`) pack the contract
-  jars into it, and `seed-toolchain` (`internal/phases/seed_toolchain.go`) puts the musl
-  tarballs in it; after the idp, `store-seed` uploads its `eu/wohlben/qits` subtree into the store.
+  jars into it; after the idp, `store-seed` uploads its `eu/wohlben/qits` subtree into the store.
   No mirror runs: the rest comes from Maven Central direct. The buildctl client mounts
-  it read-only as the named context `qits-m2` for every seed service image and the node mirror's
-  image. The committed Dockerfiles cannot know that: each service's build `RUN` derives
+  it read-only as the named context `qits-m2` for every seed service image, the runner's and the
+  node mirror's. The committed Dockerfiles cannot know that: each service's build `RUN` derives
   `https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven` and
   `https://mirror.qits.$QITS_DOMAIN/mirror/maven/central` from `ARG QITS_DOMAIN=wohlben.eu`, which
-  during a bootstrap is the LIVE platform, and the node mirror's `ADD`s `$MUSL_URL`/`$ZLIB_URL` from
-  the same registry. So `platform.SeedLocalMaven` (`internal/platform/seed_dockerfile.go`) bind-mounts the volume into that `RUN`
+  during a bootstrap is the LIVE platform. So `platform.SeedLocalMaven` (`internal/platform/seed_dockerfile.go`) bind-mounts the volume into that `RUN`
   (`--mount=type=bind,from=qits-m2,target=/qits-m2`) and replaces the two urls with
-  `file:///qits-m2` and `https://repo.maven.apache.org/maven2`, and `platform.SeedLocalToolchain`
-  turns each `ADD $<NAME>_URL <dest>` into `COPY --from=qits-m2 /<maven path> <dest>`. A Go stage
+  `file:///qits-m2` and `https://repo.maven.apache.org/maven2`. A Go stage
   beside a Maven build (qits-network-access's helpers) has its `go mod download` replaced by
-  per-directory downloads from proxy.golang.org (`platform.SeedLocalGo`). The `qits` CLI's Go
-  stage (qits-4482) pins platform modules: `(*seedPhases).qitsCliSeed` (`internal/phases/seed_train_images.go`)
+  per-directory downloads from proxy.golang.org (`platform.SeedLocalGo`). The `qits` CLI
+  pins platform modules: `(*seedPhases).qitsCliSeed` (`internal/phases/seed_train_images.go`)
   copies their sources into the volume before
   the build, as a Go seed image does, and passes `QITS_DOMAIN`, which that Dockerfile requires. **Both
   refuse rather than guess** (`platform.SeedRefuseServers`): a Dockerfile with no line they match, or with `registry.qits.` or
@@ -317,14 +313,16 @@ it.
   Teach the rewrite the new shape; never let a seed build fall back to a server. A seed build
   passes no `qits-client-*` secret: the Dockerfiles' secret mounts then mount nothing, their
   `|| true` reads an empty credential, and a file repository asks for none.
-- **Which node mirror is built is what qits-system's `MIRROR_NODE` line names** (qits-5049;
-  `internal/phases/seed_mirror_node.go`). `qits/qits-mirror-node` is the Java one, from
-  qits-mirror-node-daemon: jars and the musl toolchain out of the volume. `qits/qits-mirror-node-go` is
-  the Go one, from qits-mirror-node-godaemon: built as the target's runner is (`buildGoDaemon`). Any other
-  name, or a mirror whose repository the wrapper does not declare, stops the boot in `sources`. The
-  repository of the mirror that is not pinned may be missing. `seed-toolchain` skips unless this boot
-  builds something with it (`toolchainWanted`): the Java mirror, or the Java `qits` of an old workspace
-  base. While main of qits-system pins another mirror than the release the seed runs, both are built.
+- **The node mirror is the release qits-system's `MIRROR_NODE` line names** (qits-5049;
+  `internal/phases/seed_mirror_node.go`): `qits/qits-mirror-node-go`, from qits-mirror-node-godaemon, built
+  as the target's runner is (`buildGoDaemon`). Any other name, or a wrapper that does not declare that
+  repository, stops the boot in `sources`. That includes `qits/qits-mirror-node`, the retired Java mirror:
+  an older estate whose qits-system still pins it cannot be booted with this version. A wrapper that
+  still declares qits-mirror-node-daemon can: the repository is skipped (`model.RetiredRepos`). While main
+  of qits-system pins another release than the one the seed runs, both are built.
+- **The `qits` of a workspace base comes from the image its `QITS_CLI_IMAGE` names** (qits-4393), which
+  `seed-qits-cli` builds. A base from before that argument carries the retired Java `qits`, and `sources`
+  refuses it (`seedCliPinOf`, `internal/phases/seed_workspace_images.go`).
 - **Everything a seed service's poms pin is PRODUCED into that volume before its image, and the
   image's preflight proves it** (qits-889). `-DskipTests` resolves test scope, so that is more than
   the libraries: `seed-golden-masters` and `seed-pacts` (before `maven-seed`; no platform
@@ -600,7 +598,7 @@ it.
   Adding a pattern is how this changes; removing one is not.
 - **A volume is data, config or CACHE, and the three sweeps differ.** `--with-data-volumes` starts
   this platform's state from nothing, so it takes `qits-*-data`, `qits-maven-seed` (the run's
-  file repository of seed-built qits jars and the musl tarballs), `qits-npm-seed` (the `@qits`
+  file repository of seed-built qits jars and Go module sources), `qits-npm-seed` (the `@qits`
   tarballs and seed client bundles) and `qits-oci-seed` (the platform-built bases as OCI layouts)
   and keeps
   `qits-*-config` and `qits-maven-cache`; `--with-volumes` takes every `qits-*` volume. The cache

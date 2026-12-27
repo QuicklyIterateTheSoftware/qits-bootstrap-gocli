@@ -130,7 +130,7 @@ func (s *seedPhases) systemRunnerImage() engine.Phase {
 		}}
 }
 
-// buildGoDaemon is one release of a Go daemon the target runs — the runner or the Go node mirror —
+// buildGoDaemon is one release of a Go daemon the target runs — the runner or the node mirror —
 // built from the tree of its tag: its platform Go modules from the qits-maven-seed volume, the
 // version as a build argument.
 func (s *seedPhases) buildGoDaemon(ctx context.Context, pc engine.PhaseContext,
@@ -195,8 +195,8 @@ func seedPhaseOneBuilds(e *estate.Estate) map[string]string {
 }
 
 // seedNamedBuilds is the part of seedPhaseOneBuilds this program names itself, whatever the wrapper
-// declares. Every one of these has to be a submodule of the wrapper, less the node mirror
-// qits-system does not pin; SeedSiblingsTest checks it against the real one.
+// declares. Every one of these has to be a submodule of the wrapper; SeedSiblingsTest checks it
+// against the real one.
 func seedNamedBuilds() map[string]string {
 	built := map[string]string{}
 	for _, name := range model.Core {
@@ -216,9 +216,7 @@ func seedNamedBuilds() map[string]string {
 	built[SeedSystemRunnerRepo] = SeedSystemRunnerImage
 	built[model.WorkspaceDaemon] = "qits/workspace"
 	built["oci-workspace"] = "qits/workspace-base"
-	// One of the two, whichever qits-system pins (qits-5049).
-	built[SeedMirrorNodeDaemon] = SeedMirrorNodeImage + ", and the musl tarballs it is built with"
-	built[SeedGoMirrorNodeDaemon] = SeedGoMirrorNodeImage
+	built[SeedMirrorNodeRepo] = SeedMirrorNodeImage
 	built["platform-access-monorepo"] = "the qits binary, qits/qits-platform-access-mcp-service, pacts"
 	// Contract sources only: their pacts at the pinned releases.
 	for _, readOnly := range model.ReadOnlyRepos {

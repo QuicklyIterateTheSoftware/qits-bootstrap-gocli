@@ -225,12 +225,13 @@ func TestBootstrapPlanABootstrapFromNothingHasEveryPhaseAndEachOneOnlyOnce(t *te
 	}
 }
 
-// The node mirror's image is in the store before the host's runner pulls it (qits-4827), and built
-// after the toolchain and the contract jars its build takes from the seed volume.
+// The node mirror's image is in the store before the host's runner pulls it (qits-4827), and no
+// toolchain is seeded for it (qits-5049).
 func TestBootstrapPlanTheNodeMirrorIsBuiltAndPushedBeforeTheTargetNeedsIt(t *testing.T) {
-	planSubsequence(t, planIDs(t, nil), "seed-golden-masters", "maven-seed",
-		"seed-toolchain", "seed-image-mirror-node", "images-publish", "target-localhost",
+	ids := planIDs(t, nil)
+	planSubsequence(t, ids, "seed-image-mirror-node", "images-publish", "target-localhost",
 		"target-mirrors", "plan-train")
+	planLacks(t, ids, "seed-toolchain")
 }
 
 // THE CONTRACT JARS ARE IN THE FILE REPOSITORY BEFORE ANYTHING IS BUILT (qits-889): the seed
@@ -836,7 +837,7 @@ func TestBootstrapPlanSkipBuildDropsTheSeedBuildsAndSaysSo(t *testing.T) {
 
 	planContains(t, warm, "seed-skipped")
 	planLacks(t, warm, "seed-image-edge", "seed-image-oci-postgresql", "seed-image-events",
-		"seed-image-containers", "seed-toolchain", "maven-seed")
+		"seed-image-containers", "seed-image-mirror-node", "maven-seed")
 	if len(warm) >= len(cold) {
 		t.Errorf("warm %d phases, cold %d", len(warm), len(cold))
 	}
@@ -893,13 +894,13 @@ func TestBootstrapPlanWorkspacesIsASeedImageAndConfigurationIsNone(t *testing.T)
 }
 
 // THE IMAGES THE PLATFORM STARTS WORKSPACES AND AGENTS FROM ARE BUILT IN PHASE 1, EACH PRODUCER
-// BEFORE ITS CONSUMER (qits-889): the qits binary after the toolchain it compiles on, the browser
-// base before the workspace bases, those before the workspace and agent images — and all of it
+// BEFORE ITS CONSUMER (qits-889): the qits binary and the browser base before the
+// workspace bases, those before the workspace and agent images — and all of it
 // before the idp, so nothing is published before there is a credential to publish with.
 // images-publish pushes them after the idp.
 func TestBootstrapPlanTheWorkspaceImagesAreBuiltProducersFirstBeforeTheIdp(t *testing.T) {
 	ids := planIDs(t, nil)
-	planSubsequence(t, ids, "seed-toolchain", "seed-qits-cli", "seed-node-browser-base", "seed-workspace-base",
+	planSubsequence(t, ids, "seed-qits-cli", "seed-node-browser-base", "seed-workspace-base",
 		"seed-workspace", "idp-bootstrap-client", "seed-idp", "store-seed",
 		"images-publish", "daemon-publish", "publish-credential-release")
 	planLacks(t, ids, "seed-project-agent")

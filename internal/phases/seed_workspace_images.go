@@ -360,8 +360,8 @@ func (s *seedPhases) workspaceStoreImages(ctx context.Context) ([]pipelineStoreI
 	if err != nil {
 		return nil, err
 	}
-	for _, pin := range mirrors {
-		images = append(images, pin.storeImage())
+	for _, v := range mirrors {
+		images = append(images, pipelineStoreImage{Repository: SeedMirrorNodeImage, Tag: v})
 	}
 	return images, nil
 }
@@ -494,10 +494,8 @@ func (s *seedPhases) provided(ctx context.Context, image pipelineStoreImage) (bo
 	if err != nil {
 		return false, err
 	}
-	for _, pin := range mirrors {
-		if image == pin.storeImage() {
-			repository, pinned = pin.Repository, true
-		}
+	if image.Repository == SeedMirrorNodeImage && seedContains(mirrors, image.Tag) {
+		repository, pinned = SeedMirrorNodeRepo, true
 	}
 	if pinned {
 		return strings.TrimSpace(b.Git.CommitOf(ctx, b.State.RepoDir(repository), "refs/tags/"+image.Tag)) != "", nil

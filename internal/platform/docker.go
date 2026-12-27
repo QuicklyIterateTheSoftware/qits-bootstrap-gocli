@@ -858,7 +858,7 @@ func (d *Docker) LayoutDigest(ctx context.Context, layout string) string {
 // how it reaches the daemon's loopback address.
 //
 // NO BUILD ARGUMENT AND NO SECRET RIDES ALONG THAT THE CALLER DID NOT NAME. A seed build resolves
-// the platform's own jars and the musl toolchain out of the qits-maven-seed volume, handed in as a
+// the platform's own jars and Go modules out of the qits-maven-seed volume, handed in as a
 // named context, so there is no server address to pass and no credential to present.
 //
 // --output type=docker PLUS `docker load` IS WHAT REPLACES BUILDX'S --load. The image lands in the
@@ -966,7 +966,7 @@ func (d *Docker) BuildOnHostDaemon(ctx context.Context, tag, dockerfile, buildCo
 // It is host-network because the buildctl client above reaches the daemon on the host's loopback,
 // and because a build's RUN and ADD reach the internet through the host's own network — upstream
 // base layers, Maven Central and nodejs.org. Nothing of this platform is reached over the network
-// by a seed build: its own jars and the musl toolchain arrive as named contexts (see
+// by a seed build: its own jars and Go modules arrive as named contexts (see
 // BuildFromStdin). --privileged is what BuildKit's own container needs to run builds; the memory
 // and cpu bounds are the ones the buildx driver-opts carried, spelled as docker run flags now that
 // there is no driver to hold them.

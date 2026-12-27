@@ -475,11 +475,15 @@ func IsArchivedRepository(name string) bool {
 // is qits-bootstrap-cli's, and no seed build pins qits-bootstrap-cli-pacts-<provider> any more.
 // Listed here they are skipped while the wrapper still declares them; archiving then removes them
 // from .gitmodules, or leaves them under ArchivedPrefix, and either is skipped the same way.
+//
+// qits-mirror-node-daemon, the Java node mirror, is retired the same way (qits-5049): the nodes run
+// qits-mirror-node-godaemon, and a qits-system that still pins the Java image stops the boot.
 var RetiredRepos = map[string]bool{
 	"qits-containers-service": true, "qits-toggles-service": true,
 	"qits-docs-service": true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
 	"qits-eventstream-javalib": true, "qits-userflows-javalib": true,
 	"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true,
+	"qits-mirror-node-daemon": true,
 }
 
 // IsRetiredRepository is whether a repository name (or the last segment of a submodule path) is

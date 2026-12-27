@@ -758,8 +758,9 @@ func TestTheSystemRunnerIsAPushedImagePublisher(t *testing.T) {
 	eq(t, "path", model.RepoPath("system-runner-godaemon"), "daemons/qits-system-runner-godaemon")
 }
 
-// So is qits-mirror-node-godaemon, the Go node mirror (qits-5049).
-func TestTheGoNodeMirrorIsAPushedImagePublisher(t *testing.T) {
+// So is qits-mirror-node-godaemon, the node mirror. The Java one it replaced is retired (qits-5049):
+// the boot skips it while a wrapper still declares it, or keeps it under the archived_ prefix.
+func TestTheNodeMirrorIsAPushedImagePublisher(t *testing.T) {
 	e := fixtureEstate(t)
 	hasAll(t, "pushes", e.Order.Pushes, "mirror-node-godaemon")
 	hasAll(t, "cloned", e.SourceRepos(), "mirror-node-godaemon")
@@ -768,6 +769,13 @@ func TestTheGoNodeMirrorIsAPushedImagePublisher(t *testing.T) {
 	eq(t, "publishes", e.Publishes("mirror-node-godaemon"),
 		[]graph.Coordinate{{Ecosystem: graph.Docker, Name: "qits/qits-mirror-node-go"}})
 	eq(t, "path", model.RepoPath("mirror-node-godaemon"), "daemons/qits-mirror-node-godaemon")
+
+	const java, path = "qits-mirror-node-daemon", "components/qits-mirror/qits-mirror-node-daemon"
+	eq(t, "java excluded", model.IsExcludedFromBuild(java), true)
+	eq(t, "java declared", model.IsArchivedSubmodule(java, path, java), true)
+	archived := model.ArchivedPrefix + java
+	eq(t, "java archived", model.IsArchivedSubmodule(archived, "components/qits-mirror/"+archived, archived), true)
+	eq(t, "go excluded", model.IsExcludedFromBuild("qits-mirror-node-godaemon"), false)
 }
 
 // The Java bootstrap, its boot-order library and its docker driver are retired by the Go port

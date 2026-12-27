@@ -175,7 +175,7 @@ func TestSeedDockerfileLeavesARetiredMirrorSpellingAlone(t *testing.T) {
 	}
 }
 
-// --- the local stores: jars and toolchain out of the qits-maven-seed volume ---------------
+// --- the local stores: jars and Go modules out of the qits-maven-seed volume ---------------
 
 // seedTestFixture is the real Dockerfiles, copied from their repositories at the time of writing.
 // A repository that changes the shape of its build RUN makes SeedLocalMaven refuse at boot;
@@ -521,7 +521,7 @@ func TestSeedDockerfilePerDirectoryDownloadsWithPlatformModulesAreRefused(t *tes
 // Cutting a file into instructions loses nothing: the pieces are the file again.
 func TestSeedDockerfileTheInstructionsAreTheWholeFile(t *testing.T) {
 	for _, name := range []string{"qits-network-access-service.Dockerfile",
-		"qits-containers-service.Dockerfile", "qits-mirror-node-daemon.Dockerfile"} {
+		"qits-containers-service.Dockerfile", "qits-gateway-service.Dockerfile"} {
 		dockerfile := seedTestFixture(t, name)
 		if got := strings.Join(seedInstructions(dockerfile), ""); got != dockerfile {
 			t.Errorf("%s does not come back whole", name)
@@ -577,56 +577,6 @@ func TestSeedDockerfileAMissingExportStageStopsTheBuild(t *testing.T) {
 	}
 	_, err := SeedRequireStage("FROM a AS b\n", "x/Dockerfile", "c")
 	seedTestRefused(t, err, "x/Dockerfile has no `FROM … AS c` stage")
-}
-
-const seedTestToolchainOrigin = "qits-mirror-node-daemon/docker/Dockerfile"
-
-// The toolchain stage of a native build: each ADD $<NAME>_URL becomes a copy out of the volume,
-// at the Maven path seed-toolchain deployed the tarball under. The ARG defaults stay and go
-// unread.
-func TestSeedDockerfileTheNativeBuildCopiesItsTarballsOutOfTheLocalRepository(t *testing.T) {
-	committed := seedTestFixture(t, "qits-mirror-node-daemon.Dockerfile")
-	tarballs, err := ReadMuslToolchain(committed, seedTestToolchainOrigin)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	maven := seedTestOK(t)(SeedLocalMaven(SeedRewrite(committed), seedTestToolchainOrigin))
-	rewritten := seedTestOK(t)(SeedLocalToolchain(maven, seedTestToolchainOrigin, tarballs))
-
-	seedTestContains(t, rewritten,
-		"\nCOPY --from=qits-m2 /eu/wohlben/qits/toolchain/x86_64-linux-musl-native/"+
-			"11.2.1/x86_64-linux-musl-native-11.2.1.tgz /musl.tgz\n",
-		"\nCOPY --from=qits-m2 /eu/wohlben/qits/toolchain/zlib/1.3.1/"+
-			"zlib-1.3.1.tar.gz /zlib.tar.gz\n")
-	for _, line := range seedTestBuildLines(rewritten) {
-		if strings.HasPrefix(line, "ADD ") {
-			t.Errorf("an ADD is left: %s", line)
-		}
-	}
-	// The base is quay.io's, through the ARG the FROM reads.
-	seedTestContains(t, rewritten, "\nARG TOOLCHAIN_BASE=quay.io/quarkus/")
-	if got := seedTestOK(t)(SeedRefusePlatformBases(rewritten, seedTestToolchainOrigin)); got != rewritten {
-		t.Error("refusePlatformBases changed the file")
-	}
-}
-
-// A tarball whose ADD is gone, or an ADD of a URL the rewrite does not know, is a refusal.
-func TestSeedDockerfileAToolchainStageTheRewriteCannotMatchStopsTheBuild(t *testing.T) {
-	committed := seedTestFixture(t, "qits-mirror-node-daemon.Dockerfile")
-	tarballs, err := ReadMuslToolchain(committed, seedTestToolchainOrigin)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	noZlibAdd := strings.ReplaceAll(committed, "ADD $ZLIB_URL /zlib.tar.gz\n", "")
-	_, err = SeedLocalToolchain(noZlibAdd, seedTestToolchainOrigin, tarballs)
-	seedTestRefused(t, err, seedTestToolchainOrigin, "ADD $ZLIB_URL")
-
-	extraAdd := strings.ReplaceAll(committed, "ADD $ZLIB_URL /zlib.tar.gz\n",
-		"ADD $ZLIB_URL /zlib.tar.gz\nADD ${LIBFFI_URL} /libffi.tar.gz\n")
-	_, err = SeedLocalToolchain(extraAdd, seedTestToolchainOrigin, tarballs)
-	seedTestRefused(t, err, "LIBFFI_URL")
 }
 
 // --- platform-built bases (qits-889) -------------------------------------------------------

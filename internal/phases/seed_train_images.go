@@ -218,53 +218,6 @@ func seedRegularFile(file string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// requireToolchain is that the musl tarballs the Java mirror's Dockerfile ADDs are in the volume, or
-// the phase stops.
-func (s *seedPhases) requireToolchain(ctx context.Context, committed, origin string) error {
-	references, err := platform.MuslToolchainReferences(committed, origin)
-	if err != nil {
-		return err
-	}
-	tarballs := make([]string, 0, len(references))
-	for _, tarball := range references {
-		tarballs = append(tarballs, tarball.StorePath())
-	}
-	held, err := s.fileRegistryProbe(ctx, tarballs)
-	if err != nil {
-		return err
-	}
-	var missing []string
-	for _, path := range tarballs {
-		if !seedContains(held, path) {
-			missing = append(missing, path)
-		}
-	}
-	if len(missing) > 0 {
-		return errors.New(origin + " ADDs " + strings.Join(missing, ", ") + ", which the " +
-			SeedSeedRepoVolume + " volume does not hold. seed-toolchain seeds what " + SeedToolchainOrigin +
-			" pins at the checkout, and this release names another toolchain — teach seed-toolchain " +
-			"the second pin")
-	}
-	return nil
-}
-
-// seedQitsCliDockerfile is the Java node mirror's Dockerfile as mirrorNodeImages builds it: jars and
-// tarballs out of the volume.
-func seedQitsCliDockerfile(committed, origin string) (string, error) {
-	local, err := platform.SeedLocalMaven(platform.SeedRewrite(committed), origin)
-	if err != nil {
-		return "", err
-	}
-	tarballs, err := platform.MuslToolchainReferences(committed, origin)
-	if err != nil {
-		return "", err
-	}
-	if local, err = platform.SeedLocalToolchain(local, origin, tarballs); err != nil {
-		return "", err
-	}
-	return platform.SeedRefusePlatformBases(local, origin)
-}
-
 // seedQitsGoCliDockerfile is the CLI's Dockerfile as qitsCliSeed builds it.
 func seedQitsGoCliDockerfile(committed, origin string, modules []model.GoModule) (string, error) {
 	// The two stages qitsCliSeed exports: the file for the store, the image for the bases.

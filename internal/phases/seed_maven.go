@@ -166,6 +166,29 @@ func seedPreflightRefusal(name string, pinned []platform.MavenCoordinate, held [
 		"make yet:\n" + strings.Join(missing, "\n"), true
 }
 
+// fileRegistryHolds is which of these paths the file repository already holds. It is a volume
+// rather than a server, so the question is a `test -f` in ONE throwaway container for every path,
+// on the image the phase is about to use anyway. A probe that fails answers "none", which costs a
+// rebuild.
+func (s *seedPhases) fileRegistryHolds(ctx context.Context, storePaths []string) []string {
+	command, err := seedFileRegistryProbeCommand(storePaths)
+	if err != nil {
+		return nil
+	}
+	result := s.boot.Docker.Run(ctx, proc.CmdOf(command).
+		WithCaptureLimit(len(storePaths)+100), nil)
+	if !result.OK() {
+		return nil
+	}
+	var held []string
+	for _, line := range result.Captured {
+		if line = strings.TrimSpace(line); line != "" {
+			held = append(held, line)
+		}
+	}
+	return held
+}
+
 // fileRegistryProbe is which of these paths the file repository holds — fileRegistryHolds, except
 // that a probe that could not run stops the phase instead of answering "none": a preflight that
 // read a docker failure as every jar missing would name the wrong problem.

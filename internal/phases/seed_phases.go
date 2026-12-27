@@ -21,10 +21,9 @@ import (
 
 // SeedSeedRepoVolume is THE RUN'S LOCAL FILE REPOSITORY, AND WHAT EVERY SEED BUILD RESOLVES THE
 // PLATFORM'S OWN JARS THROUGH. maven-seed deploys every SeedSeedLibraries entry into it with
-// `mvn deploy … file:///repo`, the protocol, golden-master, pact and runner seeds write it, and
-// seed-toolchain puts the musl tarballs in it. No server fronts it: a seed image build reads it as
-// the named context platform.SeedM2Context (see platform.SeedLocalMaven), and the probes ask the
-// bytes with a `test -f` in a throwaway container.
+// `mvn deploy … file:///repo`, and the golden-master and pact seeds write it. No server fronts it: a
+// seed image build reads it as the named context platform.SeedM2Context (see
+// platform.SeedLocalMaven), and the probes ask the bytes with a `test -f` in a throwaway container.
 //
 // IT IS ALSO WHERE THE STORE'S FIRST CONTENTS COME FROM. Phase 1 publishes nothing (qits-889);
 // storeSeed uploads its eu/wohlben/qits subtree into the registry once the idp exists to

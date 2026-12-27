@@ -156,9 +156,6 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 		// request on, so its image has to exist before the seed stack is up — and only a build
 		// arm can make it: a warm rerun starts the runner from the image the last one left.
 		phases = append(phases, seed.systemRunnerImage())
-		// The two tarballs a Java mirror's native build reads out of the file repository. A skip
-		// when qits-system pins the Go mirror (qits-5049).
-		phases = append(phases, seed.toolchainSeed())
 		// The mirror that runner starts on this host once its target offers release memory:
 		// every step of the first release waits for it (qits-4827).
 		phases = append(phases, seed.mirrorNodeImages())
@@ -217,10 +214,10 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	// THE STORE IS FILLED HERE, ONCE, AND NOT A PHASE EARLIER (qits-889). Phase 1 put every
 	// eu.wohlben.qits artifact it built or packed into the qits-maven-seed file repository and
 	// published nothing; this uploads that subtree whole into the stack's registry —
-	// the libraries at every pinned version, golden masters, pacts, protocols, the runner, the
-	// toolchain tarballs — for phase 4's release requests to resolve. It is the first publish of
-	// the boot, so it is where the bootstrap-publish credential is commissioned: the idp is up
-	// and healthy by now, which is the one thing a commission needs.
+	// the libraries at every pinned version, golden masters and pacts — for phase 4's release
+	// requests to resolve. It is the first publish of the boot, so it is where the
+	// bootstrap-publish credential is commissioned: the idp is up and healthy by now, which is the
+	// one thing a commission needs.
 	phases = append(phases, seed.storeSeed())
 	// THE PUBLIC REGISTRY NAME HAS ITS REAL CERTIFICATE BEFORE THE FIRST PUSH, and every push
 	// below is held until it does (owner ruling 2026-11-05): names-ready's proof, for the
