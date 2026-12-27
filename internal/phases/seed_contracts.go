@@ -28,8 +28,7 @@ import (
 //   - every SeedSeedLibraries root pom at every version maven-seed builds: a contracts kit
 //     COMPILES against its provider's golden masters, and a consumer resolving the kit resolves
 //     those transitively;
-//   - the root pom of qits-platform-access-monorepo at the releases workspaceImages names, and of
-//     the Java node mirror at the releases mirrorNodePins names.
+//   - the root pom of the Java node mirror at the releases mirrorNodePins names.
 //
 // A pom that is not there is "" (Java's null), which platform.MavenContractPins reads as absent.
 func (s *seedPhases) contractPoms(ctx context.Context, pc engine.PhaseContext) ([]string, error) {
@@ -59,18 +58,8 @@ func (s *seedPhases) contractPoms(ctx context.Context, pc engine.PhaseContext) (
 			poms = append(poms, text)
 		}
 	}
-	// THE WORKSPACE-SIDE NATIVE BUILD (qits-889): the qits binary at the tags workspaceImages
-	// names. Its suite's pacts and golden masters are pinned in its root pom like everyone else's.
-	// qits-workspace-godaemon (qits-4214) is a Go module and has no pom.xml.
-	workspace, err := s.workspaceImages(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, version := range workspace.Cli {
-		text, _ := b.Git.FileAt(ctx, b.State.RepoDir("platform-access-monorepo"), version, platform.MavenRootPom)
-		poms = append(poms, text)
-	}
-	// And the Java node mirror's, built from its tag as well (qits-4827). The Go one has no pom.
+	// The Java node mirror's, built from its tag (qits-4827). The Go one has no pom, and neither
+	// has the qits binary.
 	mirrors, err := s.mirrorNodePins(ctx)
 	if err != nil {
 		return nil, err

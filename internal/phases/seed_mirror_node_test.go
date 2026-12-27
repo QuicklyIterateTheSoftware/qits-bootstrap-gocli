@@ -152,7 +152,7 @@ func TestSeedMirrorNodeAMainAheadOfTheReleaseNeedsBoth(t *testing.T) {
 }
 
 // With the Go mirror the toolchain is not downloaded, and its Dockerfile is not even read: the
-// repository may be gone. An old workspace base with a Java qits still needs it.
+// repository may be gone.
 func TestSeedMirrorNodeTheToolchainIsForAJavaBuildOnly(t *testing.T) {
 	w := seedWsAnEstateWhoseMainsPinOlderImages(t)
 	seed := newSeedPhases(w.boot)
@@ -179,23 +179,6 @@ func TestSeedMirrorNodeTheToolchainIsForAJavaBuildOnly(t *testing.T) {
 	}
 	if seedWsAnyLine(w.runner.Lines(), func(line string) bool { return strings.HasPrefix(line, "docker") }) {
 		t.Errorf("docker was asked: %v", w.runner.Lines())
-	}
-
-	// A base release from before qits-4393: no QITS_CLI_IMAGE, the CLI's version in its pom.
-	repo := w.boot.State.RepoDir("oci-workspace")
-	w.commit(t, "oci-workspace", "2026.1223.103", map[string]string{
-		"Dockerfile": "ARG BROWSER_BASE=" + seedWsRegistry + SeedBrowserBaseImage + ":" + seedWsOld + "\n",
-		"pom.xml": "<project><properties><" + SeedCliPin + ">2026.1101.1</" + SeedCliPin +
-			"></properties></project>\n"})
-	w.commit(t, model.WorkspaceDaemon, seedWsNew, map[string]string{"docker/Dockerfile": "ARG WORKSPACE_BASE=" +
-		seedWsRegistry + "qits/workspace-base:2026.1223.103\n"})
-	w.commit(t, model.Workspaces, seedWsNew, map[string]string{"docker/Dockerfile": "ARG WORKSPACE_IMAGE=" +
-		seedWsRegistry + "qits/workspace:" + seedWsNew + "\n"})
-	if _, err := os.Stat(filepath.Join(repo, "pom.xml")); err != nil {
-		t.Fatal(err)
-	}
-	if !wanted() {
-		t.Error("a workspace base with a Java qits needs the toolchain")
 	}
 }
 

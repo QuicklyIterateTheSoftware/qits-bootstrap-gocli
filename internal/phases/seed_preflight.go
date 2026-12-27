@@ -519,6 +519,11 @@ func (s *seedPhases) sources() engine.Phase {
 			if err := s.checkMirrorNodePins(ctx, pc, sourceRepos); err != nil {
 				return err
 			}
+			// The same for the workspace side: a base that carries the retired Java qits, or a pinned
+			// release that is not there.
+			if _, err := s.workspaceImages(ctx); err != nil {
+				return err
+			}
 			names, err := b.SourceNames(ctx)
 			if err != nil {
 				return err

@@ -598,7 +598,7 @@ func (r *seedSibRun) mirrorNode() error {
 		if err != nil {
 			return err
 		}
-		if _, err := seedQitsCliDockerfile(committed, origin, nil); err != nil {
+		if _, err := seedQitsCliDockerfile(committed, origin); err != nil {
 			return err
 		}
 		tarballs, err := r.toolchain()
@@ -661,12 +661,7 @@ func (r *seedSibRun) qitsCli() error {
 		if err != nil {
 			return err
 		}
-		if seedContains(closure.CliImages, version) {
-			_, err = seedQitsGoCliDockerfile(committed, origin, modules)
-		} else {
-			_, err = seedQitsCliDockerfile(committed, origin, modules)
-		}
-		if err != nil {
+		if _, err := seedQitsGoCliDockerfile(committed, origin, modules); err != nil {
 			return err
 		}
 	}
@@ -690,11 +685,11 @@ func (r *seedSibRun) qitsCliModules() error {
 	return nil
 }
 
-// cliModules is the CLI's platform Go modules at a release. A Java CLI may have no go.mod.
+// cliModules is the CLI's platform Go modules at a release.
 func (r *seedSibRun) cliModules(version string) ([]model.GoModule, error) {
-	goMod, ok := r.b.Git.FileAt(r.ctx, r.b.State.RepoDir("platform-access-monorepo"), version, "go.mod")
-	if !ok {
-		return nil, nil
+	goMod, err := r.fileAt("platform-access-monorepo", version, "go.mod")
+	if err != nil {
+		return nil, err
 	}
 	return model.GoModules(goMod)
 }
@@ -727,8 +722,7 @@ func (r *seedSibRun) workspaceBases() error {
 		if err != nil {
 			return err
 		}
-		pom, _ := r.b.Git.FileAt(r.ctx, r.b.State.RepoDir("oci-workspace"), version, platform.MavenRootPom)
-		cli, err := seedCliPinOf(committed, pom, origin)
+		cli, err := seedCliPinOf(committed, origin)
 		if err != nil {
 			return err
 		}

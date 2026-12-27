@@ -142,3 +142,34 @@ func TestSourcesAPinOfTheJavaRunnerStopsTheBootBeforeAnythingIsBuilt(t *testing.
 		}
 	}
 }
+
+// A workspace image whose base is from before qits-4393 carries the Java qits, which nothing builds
+// any more (qits-5049). sources refuses it, not the build of the base an hour later.
+func TestSourcesAWorkspaceBaseWithTheJavaQitsStopsTheBootBeforeAnythingIsBuilt(t *testing.T) {
+	const browser = "ARG BROWSER_BASE=registry.qits.${QITS_DOMAIN}/" + SeedBrowserBaseImage + ":" + seedPreRelease + "\n"
+	for _, test := range []struct {
+		name, base string
+		refused    bool
+	}{
+		{"the Java qits", browser, true},
+		{"the qits of an image", browser + "ARG QITS_CLI_IMAGE=registry.qits.${QITS_DOMAIN}/" + SeedCliImage +
+			":" + seedPreRelease + "\n", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			b := seedPreWrapper(t, false, "qits/qits-system-runner-go")
+			seedPreSubmodule(t, b, "qits-workspaces-goservice", map[string]string{SeedGoWorkspaceImageFile: "ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:" + seedPreRelease + "\n"})
+			seedPreSubmodule(t, b, "qits-workspace-godaemon", map[string]string{SeedWorkspaceDockerfile: "ARG WORKSPACE_BASE=registry.qits.${QITS_DOMAIN}/qits/workspace-base:" + seedPreRelease + "\n"})
+			seedPreSubmodule(t, b, "qits-workspace-oci", map[string]string{"Dockerfile": test.base})
+
+			err := newSeedPhases(b).sources().Action(context.Background(), &recorder{})
+			if !test.refused {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			seedWsRefused(t, err, "qits-workspace-oci@"+seedPreRelease+" has no `ARG QITS_CLI_IMAGE`",
+				"retired Java qits")
+		})
+	}
+}

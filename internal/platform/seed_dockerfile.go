@@ -152,10 +152,6 @@ const (
 	// itself, the upstream qits-mirror caches, as Maven Central is for a Maven seed build. off
 	// after it, as in the committed Dockerfiles: nothing else is asked.
 	seedUpstreamGoproxy = "https://proxy.golang.org,off"
-
-	// seedCliDownload is the path of the store's qits binaries, which only a download of one
-	// names.
-	seedCliDownload = "/artifacts/daemons/qits-platform-access-cli/"
 )
 
 var (
@@ -232,13 +228,11 @@ func seedRemoveExampleHosts(line string) string {
 // A Go stage beside the Maven build gets the Go rewrite too (qits-2830): qits-network-access
 // builds its node and companion helpers in a golang stage of the same Dockerfile, whose download
 // RUN fetches through the two platform hosts. It pins no platform Go module, so that RUN is
-// replaced by downloads from proxy.golang.org alone. The qits CLI's Go stage pins some
-// (qits-4726): SeedLocalGo points them at the volume.
+// replaced by downloads from proxy.golang.org alone.
 //
-// modules is the platform Go modules of the repository's go.mod; none without one. origin is what
-// to name in a refusal — the Dockerfile's path. It is an error when no RUN names the hosted Maven,
-// or when one still names a platform host after the rewrite.
-func SeedLocalMaven(dockerfile, origin string, modules []model.GoModule) (string, error) {
+// origin is what to name in a refusal — the Dockerfile's path. It is an error when no RUN names the
+// hosted Maven, or when one still names a platform host after the rewrite.
+func SeedLocalMaven(dockerfile, origin string) (string, error) {
 	var out []string
 	rewritten := 0
 	for _, instruction := range seedInstructions(dockerfile) {
@@ -263,7 +257,7 @@ func SeedLocalMaven(dockerfile, origin string, modules []model.GoModule) (string
 	result := strings.Join(out, "")
 	for _, instruction := range seedInstructions(result) {
 		if seedIsInstruction(instruction, "RUN") && strings.Contains(instruction, "go mod download") {
-			return SeedLocalGo(result, origin, modules)
+			return SeedLocalGo(result, origin, nil)
 		}
 	}
 	if _, err := SeedRefuseServers(result, origin); err != nil {
@@ -508,32 +502,6 @@ func SeedLocalBase(dockerfile, origin, arg, localRef string) (string, error) {
 			"registry", origin, arg, localRef)
 	}
 	return declared.ReplaceAllLiteralString(dockerfile, match[1]+"="+localRef), nil
-}
-
-// SeedLocalCli is the qits binary of a qits-workspace-oci release before qits-4393, from the build
-// context. Its RUN downloads the binary from the registry, at the version in the pom. A seed build
-// has no registry, so a copy of qits takes the place of that RUN. Releases before qits-3748 copy
-// qits themselves and stay as they are.
-func SeedLocalCli(dockerfile, origin, version string) (string, error) {
-	var out []string
-	copied := false
-	for _, instruction := range seedInstructions(dockerfile) {
-		if seedIsInstruction(instruction, "RUN") && strings.Contains(instruction, seedCliDownload) {
-			out = append(out, instruction[:seedKeywordAt(instruction)]+
-				"COPY --chmod=0755 qits /usr/local/bin/qits\n"+
-				"RUN qits --help >/dev/null && echo \"qits="+version+"\" > /etc/qits-cli-version\n")
-			copied = true
-		} else {
-			out = append(out, instruction)
-			copied = copied || (seedIsInstruction(instruction, "COPY") &&
-				strings.Contains(instruction, "qits /usr/local/bin/qits"))
-		}
-	}
-	if !copied {
-		return "", fmt.Errorf("%s neither downloads nor copies the qits binary in a way this boot "+
-			"knows. The Dockerfile changed shape: teach SeedDockerfile.localCli the new one", origin)
-	}
-	return strings.Join(out, ""), nil
 }
 
 // SeedLocalBaseUnset is SeedLocalBase for a base argument declared WITHOUT a default

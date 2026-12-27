@@ -445,7 +445,7 @@ func TestSeedDockerfileAGoDockerfileWithoutADownloadIsRefused(t *testing.T) {
 // is left alone. (This was qits-ci-service's fixture until qits-ci left the seed, qits-4058.)
 func TestSeedDockerfileTheExportFormResolvesFromTheLocalRepositoryAndCentral(t *testing.T) {
 	rewritten := seedTestOK(t)(SeedLocalMaven(SeedRewrite(seedTestFixture(t, "qits-network-access-service.Dockerfile")),
-		"qits-network-access-service/docker/Dockerfile", nil))
+		"qits-network-access-service/docker/Dockerfile"))
 
 	seedTestContains(t, rewritten,
 		"RUN --mount=type=bind,from=qits-m2,target=/qits-m2 \\\n"+
@@ -465,7 +465,7 @@ func TestSeedDockerfileTheExportFormResolvesFromTheLocalRepositoryAndCentral(t *
 // local.
 func TestSeedDockerfileTheContainersServiceInlineFormIsRewrittenToo(t *testing.T) {
 	rewritten := seedTestOK(t)(SeedLocalMaven(SeedRewrite(seedTestFixture(t, "qits-containers-service.Dockerfile")),
-		"qits-containers-service/docker/Dockerfile", nil))
+		"qits-containers-service/docker/Dockerfile"))
 
 	seedTestContains(t, rewritten,
 		"RUN --mount=type=bind,from=qits-m2,target=/qits-m2 \\\n"+
@@ -484,7 +484,7 @@ func TestSeedDockerfileLocalMavenRewritesUnifiedCentralUrlToo(t *testing.T) {
 	rewritten := seedTestOK(t)(SeedLocalMaven(SeedRewrite(`RUN QITS_MAVEN_REPOSITORY_URL="https://registry.qits.${QITS_DOMAIN}/artifacts/maven/maven" \
     QITS_MAVEN_CENTRAL_URL="https://registry.qits.${QITS_DOMAIN}/artifacts/maven/central" \
     ./mvnw package
-`), "x/docker/Dockerfile", nil))
+`), "x/docker/Dockerfile"))
 
 	seedTestContains(t, rewritten, "QITS_MAVEN_REPOSITORY_URL=\"file:///qits-m2\"",
 		"QITS_MAVEN_CENTRAL_URL=\"https://repo.maven.apache.org/maven2\"")
@@ -497,7 +497,7 @@ func TestSeedDockerfileLocalMavenRewritesUnifiedCentralUrlToo(t *testing.T) {
 // platform Go module, so no build RUN needs the volume.
 func TestSeedDockerfileTheNetworkAccessServicesGoStageDownloadsFromUpstream(t *testing.T) {
 	rewritten := seedTestOK(t)(SeedLocalMaven(SeedRewrite(seedTestFixture(t, "qits-network-access-service.Dockerfile")),
-		"qits-network-access-service/docker/Dockerfile", nil))
+		"qits-network-access-service/docker/Dockerfile"))
 
 	seedTestContains(t, rewritten, "export QITS_MAVEN_REPOSITORY_URL=\"file:///qits-m2\"; \\",
 		"RUN set -eu; \\\n    (cd access-client && GOPROXY=https://proxy.golang.org,off"+
@@ -536,7 +536,7 @@ func TestSeedDockerfileAServiceDockerfileWithNoRegistryUrlStopsTheBuild(t *testi
 	_, err := SeedLocalMaven(`FROM quay.io/quarkus/ubi9-quarkus-mandrel-builder-image:jdk-25 AS build
 RUN ./mvnw -B -ntp -s .qits-maven-settings.xml package -Dnative \
       -Dqits.maven.repository.url="$SOMEWHERE_ELSE"
-`, "qits-x/docker/Dockerfile", nil)
+`, "qits-x/docker/Dockerfile")
 	seedTestRefused(t, err, "qits-x/docker/Dockerfile", "https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven")
 }
 
@@ -546,12 +546,12 @@ func TestSeedDockerfileAPlatformHostLeftInABuildStepStopsTheBuild(t *testing.T) 
 	_, err := SeedLocalMaven(`RUN export QITS_MAVEN_REPOSITORY_URL="https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven"; \
     ./mvnw package
 RUN curl -fsS https://registry.qits.$QITS_DOMAIN/artifacts/npm/npm/x.tgz
-`, "qits-x/docker/Dockerfile", nil)
+`, "qits-x/docker/Dockerfile")
 	seedTestRefused(t, err, "qits-x/docker/Dockerfile", "registry.qits.", "artifacts/npm/npm")
 
 	_, err = SeedLocalMaven(`RUN QITS_MAVEN_REPOSITORY_URL="https://registry.qits.${QITS_DOMAIN}/artifacts/maven/maven" ./mvnw package
 ADD https://mirror.qits.${QITS_DOMAIN}/mirror/x.tgz /x.tgz
-`, "qits-y/docker/Dockerfile", nil)
+`, "qits-y/docker/Dockerfile")
 	seedTestRefused(t, err, "mirror.qits.")
 }
 
@@ -591,7 +591,7 @@ func TestSeedDockerfileTheNativeBuildCopiesItsTarballsOutOfTheLocalRepository(t 
 		t.Fatal(err)
 	}
 
-	maven := seedTestOK(t)(SeedLocalMaven(SeedRewrite(committed), seedTestToolchainOrigin, nil))
+	maven := seedTestOK(t)(SeedLocalMaven(SeedRewrite(committed), seedTestToolchainOrigin))
 	rewritten := seedTestOK(t)(SeedLocalToolchain(maven, seedTestToolchainOrigin, tarballs))
 
 	seedTestContains(t, rewritten,
@@ -717,19 +717,6 @@ func TestSeedDockerfileOnlyAnExampleHostMayStayInABuildStep(t *testing.T) {
 			t.Errorf("%s passed", host)
 		}
 	}
-}
-
-// SeedLocalCli replaces the RUN that downloads the qits binary (qits-4393); a file that neither
-// downloads nor copies it is refused. (No Java case of its own: SeedPhasesTest drives it.)
-func TestSeedDockerfileTheCliIsCopiedFromTheBuildContext(t *testing.T) {
-	got := seedTestOK(t)(SeedLocalCli("FROM x\nRUN curl -fsS https://registry.qits.${QITS_DOMAIN}"+
-		"/artifacts/daemons/qits-platform-access-cli/1/qits -o /usr/local/bin/qits\n", "w", "2026.1.2"))
-	if want := "FROM x\nCOPY --chmod=0755 qits /usr/local/bin/qits\n" +
-		"RUN qits --help >/dev/null && echo \"qits=2026.1.2\" > /etc/qits-cli-version\n"; got != want {
-		t.Errorf("got %q", got)
-	}
-	_, err := SeedLocalCli("FROM x\n", "w", "1")
-	seedTestRefused(t, err, "w neither downloads nor copies the qits binary")
 }
 
 func goseedSeen(module model.GoModule) string {

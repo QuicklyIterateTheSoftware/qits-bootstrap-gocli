@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -55,8 +56,7 @@ func (s *seedPhases) toolchainSeed() engine.Phase {
 				return err
 			}
 			if !wanted {
-				return engine.Skip("nothing this boot builds needs it: qits-system pins no Java node " +
-					"mirror, and no workspace base carries a Java qits")
+				return engine.Skip("nothing this boot builds needs it: qits-system pins no Java node mirror")
 			}
 			repo := b.State.RepoDir(SeedMirrorNodeDaemon)
 			content, err := os.ReadFile(filepath.Join(repo, SeedToolchainDockerfile))
@@ -105,28 +105,13 @@ func (s *seedPhases) toolchainSeed() engine.Phase {
 		}}
 }
 
-// toolchainWanted is whether this boot builds anything with the two tarballs: the Java node mirror,
-// or the Java qits binary of a workspace base with the old pom pin.
+// toolchainWanted is whether this boot builds the Java node mirror, which needs the two tarballs.
 func (s *seedPhases) toolchainWanted(ctx context.Context) (bool, error) {
 	mirrors, err := s.mirrorNodePins(ctx)
 	if err != nil {
 		return false, err
 	}
-	for _, pin := range mirrors {
-		if pin.Java {
-			return true, nil
-		}
-	}
-	workspace, err := s.workspaceImages(ctx)
-	if err != nil {
-		return false, err
-	}
-	for _, version := range workspace.Cli {
-		if !seedContains(workspace.CliImages, version) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return slices.ContainsFunc(mirrors, func(pin seedMirrorNodePin) bool { return pin.Java }), nil
 }
 
 // fileRegistryHolds is which of these paths the file repository already holds. It is a volume

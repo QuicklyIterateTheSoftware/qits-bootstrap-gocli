@@ -147,7 +147,7 @@ func seedSeedImageDockerfile(name, repo string) (string, error) {
 	if path == "Dockerfile" {
 		return platform.SeedRefuseServers(dockerfile, origin)
 	}
-	return platform.SeedLocalMaven(dockerfile, origin, nil)
+	return platform.SeedLocalMaven(dockerfile, origin)
 }
 
 // SeedGoSource is where one platform Go module's source is: a repository this boot clones, and a

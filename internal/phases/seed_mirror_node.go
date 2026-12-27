@@ -185,7 +185,7 @@ func (s *seedPhases) buildJavaMirrorNode(ctx context.Context, pc engine.PhaseCon
 		return err
 	}
 	pc.Status("cold musl native build of " + image)
-	dockerfile, err := seedQitsCliDockerfile(committed, origin, nil)
+	dockerfile, err := seedQitsCliDockerfile(committed, origin)
 	if err != nil {
 		return err
 	}
