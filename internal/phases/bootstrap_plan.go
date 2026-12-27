@@ -128,9 +128,6 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 		// A pure Go build (qits-network-access-goservice): its platform libraries come from their
 		// seeded Go module sources and the rest from proxy.golang.org.
 		phases = append(phases, seed.seedImage(model.NetworkAccess))
-		// THE INSTALL LINE'S TOKENS (qits-4784): qits-system asks it for one when target-localhost
-		// declares this host's target. A Go build like the projects'.
-		phases = append(phases, seed.seedImage("onboarding"))
 		// THE TUNNEL'S NEXT HOLDER (qits-3284), seed-deployed between qits-network-access and
 		// the edge. A Go build with no platform module: its production code imports none, so
 		// every module comes from proxy.golang.org. Passed by while it has no release.

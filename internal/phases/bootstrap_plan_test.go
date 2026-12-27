@@ -478,10 +478,9 @@ func TestBootstrapPlanTheHostJoinsAfterTheTargetAndBeforeAnyPrivatePull(t *testi
 			if networkAccess < 0 {
 				t.Fatal("no seed-deploy-network-access-goservice")
 			}
-			// qits-onboarding before the target it mints for (qits-4784), and the gateway after the
-			// peers' source (qits-3284).
-			planExactly(t, ids[networkAccess+1:networkAccess+4],
-				"seed-deploy-onboarding", "seed-deploy-gateway", "target-localhost")
+			// The gateway after the peers' source (qits-3284).
+			planExactly(t, ids[networkAccess+1:networkAccess+3],
+				"seed-deploy-gateway", "target-localhost")
 			join := slices.Index(ids, "host-join")
 			if join <= slices.Index(ids, "target-localhost") {
 				t.Error("host-join is not after target-localhost")
@@ -533,7 +532,7 @@ func TestBootstrapPlanTheSeedImagesAreDeployedAfterTheRepositoriesAndBeforeTheTa
 				"seed-deploy-projects-goservice", "seed-deploy-workspaces-goservice", "seed-deploy-events-goservice",
 				"seed-deploy-dns", "seed-deploy-githost-goservice",
 				"seed-deploy-system",
-				"seed-deploy-network-access-goservice", "seed-deploy-onboarding", "seed-deploy-gateway",
+				"seed-deploy-network-access-goservice", "seed-deploy-gateway",
 				"seed-deploy-artifacts-goservice",
 				"seed-deploy-maintenance-goservice", "seed-deploy-release")
 			// Contiguous but the last three: nothing builds, publishes or pushes in the middle of
@@ -579,7 +578,7 @@ func TestBootstrapPlanTheSeedOrderIsTheOneTheDependenciesForce(t *testing.T) {
 		"seed-image-events-goservice", "seed-postgres",
 		"seed-image-deployments-goservice", "seed-image-idp",
 		"seed-image-projects-goservice",
-		"seed-image-system", "seed-image-onboarding", "step-image-ci-base",
+		"seed-image-system", "step-image-ci-base",
 		"step-image-ci-slot", "system-runner-image")
 	// The system image consumes the jars maven-seed builds, and the store holds them by then,
 	// from store-seed. No qits-ci image (qits-4058).

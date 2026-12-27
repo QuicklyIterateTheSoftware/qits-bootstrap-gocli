@@ -25,7 +25,6 @@ seed-image-projects-goservice
 seed-image-system
 seed-image-workspaces-goservice
 seed-image-network-access-goservice
-seed-image-onboarding
 seed-image-gateway
 seed-image-dns
 seed-image-maintenance-goservice
@@ -77,7 +76,6 @@ seed-deploy-dns
 seed-deploy-githost-goservice
 seed-deploy-system
 seed-deploy-network-access-goservice
-seed-deploy-onboarding
 seed-deploy-gateway
 target-localhost
 host-join
@@ -122,7 +120,6 @@ deploy-gateway
 deploy-githost-goservice
 deploy-network-access-goservice
 deploy-observability-goservice
-deploy-onboarding
 deploy-orchestrator-goservice
 deploy-platform-access-monorepo
 deploy-projects-goservice
