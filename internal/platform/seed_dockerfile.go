@@ -153,6 +153,10 @@ const (
 	// after it, as in the committed Dockerfiles: nothing else is asked.
 	seedUpstreamGoproxy = "https://proxy.golang.org,off"
 
+	// seedOfflineBuild begins the build in a step that downloads the modules and then
+	// builds: from there on nothing is fetched.
+	seedOfflineBuild = "GOPROXY=off go build"
+
 	// seedCliDownload is the path of the store's qits binaries, which only a download of one
 	// names.
 	seedCliDownload = "/artifacts/daemons/qits-platform-access-cli/"
@@ -280,6 +284,7 @@ func SeedLocalMaven(dockerfile, origin string, modules []model.GoModule) (string
 // turn the build's credential into a netrc and fetch through the two platform hosts; a seed build
 // has neither a credential nor the hosts. The replacement points every platform module at its
 // directory in the volume with go mod edit -replace and downloads the rest from proxy.golang.org.
+// A build in the same RUN, after the download, stays, with the RUN's cache mounts.
 // Every later RUN that runs a Go build gets the volume and the same edit again, because COPY . .
 // puts the committed go.mod back.
 //
@@ -316,7 +321,13 @@ func SeedLocalGo(dockerfile, origin string, modules []model.GoModule) (string, e
 				if editText != "" {
 					line += "    " + editText + "; \\\n"
 				}
-				out = append(out, line+"    GOPROXY="+seedUpstreamGoproxy+" go mod download\n")
+				line += "    GOPROXY=" + seedUpstreamGoproxy + " go mod download"
+				// The step may build too, from a cache mount that both share.
+				if build := strings.Index(instruction, seedOfflineBuild); build >= 0 {
+					line = strings.Replace(line, seedM2Mount, seedM2Mount+seedCacheMounts(instruction[run:]), 1) +
+						"; \\\n    " + strings.TrimRight(instruction[build:], "\r\n")
+				}
+				out = append(out, line+"\n")
 			} else {
 				// Several modules, each downloaded in its own directory — qits-network-access's
 				// helpers and its SBOM tool. The edit would have to run in each of them and in
@@ -368,6 +379,18 @@ func SeedLocalGo(dockerfile, origin string, modules []model.GoModule) (string, e
 		return "", err
 	}
 	return result, nil
+}
+
+// seedCacheMounts is the cache mounts of a RUN, each on a line of its own: the only
+// flags of a download step a seed build keeps, as it has no secrets.
+func seedCacheMounts(run string) string {
+	var out strings.Builder
+	for _, flag := range strings.Fields(seedRunFlags.FindString(run)) {
+		if strings.HasPrefix(flag, "--mount=type=cache,") {
+			out.WriteString(" \\\n    " + flag)
+		}
+	}
+	return out.String()
 }
 
 // seedDownloadDirs is the directories a download RUN changes into first, in order; empty for
