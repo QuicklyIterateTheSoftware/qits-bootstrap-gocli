@@ -292,6 +292,30 @@ func TestSeedDockerfileTheGoGitHostResolvesThePlatformsModulesFromTheVolume(t *t
 	seedTestContains(t, seed, "COPY go.mod go.sum ./", "COPY . .", "microdnf install")
 }
 
+// A build with a cache mount (qits-5469): the edit goes behind the RUN's flags, or docker would run
+// the flag as a command.
+func TestSeedDockerfileTheEditGoesBehindTheFlagsOfAGoBuild(t *testing.T) {
+	const cache = "--mount=type=cache,target=/root/.cache/go-build"
+	file := func(run string) string {
+		return "FROM golang:1 AS build\nCOPY go.mod go.sum ./\nRUN go mod download\nCOPY . .\n" + run + "\n"
+	}
+	for name, run := range map[string]string{
+		"on its own line": "RUN " + cache + " \\\n    GOPROXY=off go build -o /out/x .",
+		"on one line":     "RUN " + cache + " GOPROXY=off go build -o /out/x .",
+	} {
+		seed := seedTestOK(t)(SeedLocalGo(file(run), "x/docker/Dockerfile", seedTestGoModules(t)))
+		_, build, _ := strings.Cut(seed, "COPY . .\n")
+		if !strings.HasPrefix(build, "RUN --mount=type=bind,from=qits-m2,target=/qits-m2 "+cache+" \\\n    go mod edit -replace=") ||
+			!strings.HasSuffix(build, " && \\\n    GOPROXY=off go build -o /out/x .\n") {
+			t.Errorf("%s: %s", name, build)
+		}
+	}
+	if _, err := SeedLocalGo(file("RUN "+cache+` ["/bin/sh", "-c", "go build ."]`), "x/docker/Dockerfile", seedTestGoModules(t)); err == nil ||
+		!strings.Contains(err.Error(), "exec form") {
+		t.Errorf("an exec form behind a flag: %v", err)
+	}
+}
+
 // seedTestGoService is the shape every Go service's case asserts: every platform module it pins
 // points at the volume, in the download and in the build, and nothing a build runs names a
 // platform host.

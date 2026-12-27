@@ -177,6 +177,10 @@ var (
 	// seedGoBuild is a Go command that builds, and so resolves modules.
 	seedGoBuild = regexp.MustCompile(`\bgo\s+(build|install|vet|test|generate|list|run)\b`)
 
+	// seedRunFlags is a RUN's own flags (--mount=type=cache,…), with the line breaks between them:
+	// docker reads them only before the command.
+	seedRunFlags = regexp.MustCompile(`^(?:(?:[ \t]|\\\r?\n)+--[a-z]+=\S+)+`)
+
 	// seedDownloadInDir is (cd <dir> && go mod download): a download made in a module's own
 	// directory.
 	seedDownloadInDir = regexp.MustCompile(`cd\s+([^\s&;()]+)\s*&&\s*go mod download`)
@@ -332,7 +336,13 @@ func SeedLocalGo(dockerfile, origin string, modules []model.GoModule) (string, e
 			}
 			downloads++
 		case seedGoBuild.MatchString(instruction[run:]):
-			if strings.HasPrefix(strings.TrimSpace(instruction[run:]), "[") {
+			flags := seedRunFlags.FindString(instruction[run:])
+			command := instruction[run+len(flags):]
+			if flags != "" {
+				// The flags end in a line break of the file's; the edit brings its own.
+				command = " " + strings.TrimLeft(command, " \t\r\n\\")
+			}
+			if strings.HasPrefix(strings.TrimSpace(command), "[") {
 				return "", fmt.Errorf("%s runs a Go build in exec form (%s), which the seed "+
 					"rewrite cannot prefix with its go mod edit. Teach SeedDockerfile.localGo about it",
 					origin, strings.TrimSpace(instruction))
@@ -340,8 +350,8 @@ func SeedLocalGo(dockerfile, origin string, modules []model.GoModule) (string, e
 			if editText == "" {
 				out = append(out, instruction)
 			} else {
-				out = append(out, instruction[:run]+" "+seedM2Mount+" \\\n    "+editText+
-					" && \\\n   "+instruction[run:])
+				out = append(out, instruction[:run]+" "+seedM2Mount+flags+" \\\n    "+editText+
+					" && \\\n   "+command)
 			}
 		default:
 			out = append(out, instruction)
