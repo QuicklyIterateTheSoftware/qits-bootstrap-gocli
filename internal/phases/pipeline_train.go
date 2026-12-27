@@ -710,7 +710,7 @@ func pipelineRequestHelp(request api.Node, url, envName, stateFile, server strin
 		lines = append(lines, "Only a person or an agent lifts the hold. Then start the bootstrap again.")
 	case request.Path("approvalRequired").AsBool(false) && approval != "APPROVED":
 		lines = append(lines, "Only a signed-in person or an agent approves it. Without an account yet, run this on "+
-			"your own computer and open the link it prints:",
+			"your own computer, with a user of this server who may use docker for <user>, and open the link it prints:",
 			"  "+pipelineConnectDevice(server, envName))
 		lines = append(lines, "Then: qits release-request approve --project="+model.Project+
 			" --request="+id+", and start the bootstrap again.")

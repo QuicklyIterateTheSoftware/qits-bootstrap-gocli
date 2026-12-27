@@ -32,7 +32,8 @@ import (
 func pipelineRegisterLines(connect, door string) []string {
 	return []string{
 		"register:  THE FIRST ACCOUNT, and the way back for whoever lost every device. On your own " +
-			"computer, run:",
+			"computer, run",
+		"           this, with a user of this server who may use docker for <user>:",
 		"             " + connect,
 		"           It prints a link that is good for one hour and one device, and how to open it. The " +
 			"page connects",
@@ -47,9 +48,10 @@ func pipelineRegisterLines(connect, door string) []string {
 }
 
 // pipelineConnectDevice is that one command. It is in the README of qits-idp-goservice too. Two
-// containers run while the idp is being replaced: docker lists the newest first.
+// containers run while the idp is being replaced: docker lists the newest first. The bootstrap does not
+// know who may sign in to this host, so the person puts their user in.
 func pipelineConnectDevice(server, envName string) string {
-	return "ssh -t -D 1080 root@" + server + " 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=" +
+	return "ssh -t -D 1080 <user>@" + server + " 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=" +
 		model.WireAlias("idp", envName) + " | head -n1) /work/qits-idp-goservice connect-device && sleep 1h'"
 }
 
