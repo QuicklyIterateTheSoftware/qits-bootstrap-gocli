@@ -207,7 +207,7 @@ func TestPipelineAFullyDeployedPlatformDeploysNothing(t *testing.T) {
 func TestPipelineTheReportHasOneCommandForTheFirstAccountAndTheWayBack(t *testing.T) {
 	command := pipelineConnectDevice("203.0.113.7", "prod")
 	report := strings.Join(pipelineRegisterLines(command, "https://qits.qits-dev.eu"), "\n")
-	pipelineTestSeedContainsAll(t, "report", report, command, "good for one hour", "lost every device", "--user <username>")
+	pipelineTestSeedContainsAll(t, "report", report, command, "good for one hour", "lost every device", "who may use docker", "--user <username>")
 	pipelineTestSeedContainsNone(t, "report", report, "onboarding", "IDP_REGISTER_TOKEN", "curl")
 	if n := strings.Count(report, "ssh "); n != 1 {
 		t.Errorf("%d commands in\n%s", n, report)
@@ -222,8 +222,9 @@ func TestPipelineTheCommandRunsTheIdpsOwnBinaryInItsNewestContainer(t *testing.T
 sleep() { echo "sleep $*"; }
 ssh() { echo "ssh $1 $2 $3 $4"; eval "$5"; }
 `
+	command = strings.Replace(command, "<user>", "ada", 1)
 	got := pipelineTestSeedShell(t, "ends=0\n"+docker+command)
-	want := "ssh -t -D 1080 root@203.0.113.7\n" +
+	want := "ssh -t -D 1080 ada@203.0.113.7\n" +
 		"ps -q -f label=com.docker.swarm.service.name=prod-qits-idp-goservice\n" +
 		"docker exec new1 /work/qits-idp-goservice connect-device\nsleep 1h\n"
 	if got != want {
