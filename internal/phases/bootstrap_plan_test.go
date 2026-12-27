@@ -298,7 +298,7 @@ func TestBootstrapPlanNoPhaseBeforeTheIdpPublishesOrStartsAStore(t *testing.T) {
 }
 
 // STORE-SEED FILLS THE STORE ONCE, AFTER THE IDP AND THE STACK, AND IS THE FIRST PUBLISH OF THE
-// BOOT: after register-token — the seed stack is healthy and the idp answers, so the publishing
+// BOOT: after seed-health — the seed stack is healthy and the idp answers, so the publishing
 // credential can be commissioned — and before images-publish, inside the publish half that
 // publish-credential-release closes. In both arms: a warm rerun uploads what the volume still holds
 // that the store lacks.
@@ -307,7 +307,7 @@ func TestBootstrapPlanTheStoreIsSeededAfterTheIdpAndBeforeTheImagesArePublished(
 		t.Run(arm.name, func(t *testing.T) {
 			ids := planIDs(t, arm.env)
 			planSubsequence(t, ids, "seed-idp", "seed-stack", "seed-health",
-				"register-token", "store-seed", "registry-ready", "images-publish",
+				"store-seed", "registry-ready", "images-publish",
 				"seed-images-publish", "daemon-publish", "publish-credential-release")
 			planBefore(t, ids, "images-publish", "registry-ready")
 			planBefore(t, ids, "registry-ready", "docker-anchor")
@@ -414,7 +414,7 @@ func TestBootstrapPlanTheImagesArePushedBetweenTheStackAndTheCredentialsReturn(t
 	for _, arm := range planArms {
 		t.Run(arm.name, func(t *testing.T) {
 			ids := planIDs(t, arm.env)
-			planSubsequence(t, ids, "seed-stack", "seed-health", "register-token",
+			planSubsequence(t, ids, "seed-stack", "seed-health",
 				"registry-ready", "images-publish", "seed-images-publish", "daemon-publish",
 				"publish-credential-release", "qits-project")
 			at := slices.Index(ids, "images-publish")
@@ -593,7 +593,7 @@ func TestBootstrapPlanTheSeedOrderIsTheOneTheDependenciesForce(t *testing.T) {
 	// makes — and compose-file is BELOW all three, because the secrets it renders do not exist
 	// until the idp has issued them.
 	planSubsequence(t, ids, "system-runner-image", "idp-bootstrap-client", "seed-idp",
-		"idp-clients", "compose-file", "seed-stack", "seed-health", "register-token")
+		"idp-clients", "compose-file", "seed-stack", "seed-health")
 	// The deployer's extras file and the two phases that moved it into qits-configuration are
 	// gone with that service (qits-765): the settings go to the deployer's own store.
 	planLacks(t, ids, "pd-extras", "configuration-import", "configuration-flip",
@@ -780,14 +780,6 @@ func TestBootstrapPlanTheWorkspaceBaseIsReplayedBeforeEverythingThatLayersOnIt(t
 	// Still before the deployables: the workspaces service and qits-projects pin this image, and a
 	// pin with nothing behind it fails at the first workspace launch rather than at deploy.
 	planSubsequence(t, ids, "release-workspace-godaemon", "deploy-workspaces-goservice")
-}
-
-// The register token is minted at the first point the idp answers, and on every path. The row it
-// writes is in postgres, so it outlives the redeploys that follow — there is nothing to be gained by
-// waiting for them, and a warm rerun deserves the same first account as a bootstrap from nothing.
-func TestBootstrapPlanTheRegisterTokenIsMintedAsSoonAsTheIdpAnswers(t *testing.T) {
-	planSubsequence(t, planIDs(t, nil), "seed-health", "register-token", "git-repos")
-	planContains(t, planIDs(t, planWarm), "register-token")
 }
 
 // THE PUBLISHING IDENTITY GOES BACK IMMEDIATELY AFTER THE LAST PUBLISH. Only CI may publish to

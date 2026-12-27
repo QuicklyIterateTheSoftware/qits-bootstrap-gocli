@@ -662,7 +662,7 @@ func (p *pipelinePhases) requestHelp(request api.Node, repoID string) string {
 	b := p.boot
 	return pipelineRequestHelp(request, b.Config.ReleaseURL()+"/release/api/repositories/"+repoID+
 		"/release-requests/"+api.Text(request, "qualifiedId"), b.Config.EnvName,
-		filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName))
+		filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName), b.Config.PublicIP)
 }
 
 // pipelineRequestHelp is WHAT A PERSON ON THIS SERVER CAN DO ABOUT A REQUEST THAT STOPPED THE BOOT
@@ -670,8 +670,8 @@ func (p *pipelinePhases) requestHelp(request api.Node, repoID string) string {
 // bootstrap's own client (pipelineClientCurl). It holds no role that approves or lifts a hold, so
 // for those this names who does.
 //
-// url is the request at qits-release.
-func pipelineRequestHelp(request api.Node, url, envName, stateFile string) string {
+// url is the request at qits-release, server the address of this one.
+func pipelineRequestHelp(request api.Node, url, envName, stateFile, server string) string {
 	id := api.Text(request, "qualifiedId")
 	lines := []string{"", "To look into it on this server, without the web app and the qits CLI:"}
 	lines = append(lines, "  the request:")
@@ -709,8 +709,9 @@ func pipelineRequestHelp(request api.Node, url, envName, stateFile string) strin
 	case request.Path("deployHold").AsBool(false):
 		lines = append(lines, "Only a person or an agent lifts the hold. Then start the bootstrap again.")
 	case request.Path("approvalRequired").AsBool(false) && approval != "APPROVED":
-		lines = append(lines, "Only a signed-in person or an agent approves it. For the first login "+
-			"see README, \"The first login\"; its token is IDP_REGISTER_TOKEN in "+stateFile+".")
+		lines = append(lines, "Only a signed-in person or an agent approves it. Without an account yet, run this on "+
+			"your own computer and open the link it prints:",
+			"  "+pipelineConnectDevice(server, envName))
 		lines = append(lines, "Then: qits release-request approve --project="+model.Project+
 			" --request="+id+", and start the bootstrap again.")
 	case PipelineStopStates[state]:

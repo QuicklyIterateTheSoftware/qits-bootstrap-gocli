@@ -568,18 +568,6 @@ func rows() []row {
 			}
 			return want(token.Value != "", "no token")
 		})
-	add(idp, phase("register-token"), "a service client with the system role", "mintRegisterToken",
-		[]string{"$.token"}, caller, viaHTTP,
-		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			if err := callerIs(op, op.Params["callerClientId"], op.Params["clientSecret"]); err != nil {
-				return err
-			}
-			a := idpAPI(base).MintRegisterToken(ctx, op.Params["callerClientId"], op.Params["clientSecret"])
-			return want(api.Text(api.Parse(a.Body), "token") != "", "no token in %s", a.Describe())
-		})
-	// Stated here, for the recording has no body: the ttl is optional. expiresAt is read when it is
-	// there, and an idp from before qits-5478 names none, so it is not in the row.
-	out[len(out)-1].Body, out[len(out)-1].BodyType = []byte(api.RegisterTokenAsk), "application/json"
 	serviceClients := func(base string, op contracts.Operation) (*api.ServiceClientsAPI, error) {
 		id, secret, err := callerPair(op)
 		return api.NewServiceClientsAPI(api.NewHTTP(), base+"/idp", id, secret), err

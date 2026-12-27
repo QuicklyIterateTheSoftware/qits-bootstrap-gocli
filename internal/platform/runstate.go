@@ -42,15 +42,6 @@ type RunState struct {
 	// the row is written the moment the idp issues one, and a rerun reads them back from there
 	// rather than from anything this run remembered.
 	ServiceClientSecrets map[string]string
-	// RegisterToken is the register token THIS run minted, and "" on every other run. The closing
-	// report prints a value only when it is this one: a token is printed on the run that made it,
-	// and after that it lives in .qits-bootstrap.env where the report points.
-	RegisterToken string
-	// RegisterTokenRecorded is an earlier run having already minted one, so this run mints
-	// nothing.
-	RegisterTokenRecorded bool
-	// RegisterTokenEnds is when either one ends, "" when the idp did not say.
-	RegisterTokenEnds string
 	// Certificate is WHICH CERTIFICATE THE EDGE IS SERVING WHEN THIS RUN ENDS: staging,
 	// production, or "" for the self-signed placeholder.
 	//

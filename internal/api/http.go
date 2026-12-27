@@ -83,7 +83,7 @@ type Requester interface {
 }
 
 // Post is a body-less POST, the shape of every door that takes its whole input from the path: a
-// runner's token rotation and greenlight, a register-token mint, a secret rotation. Each used to
+// runner's token rotation and greenlight, a secret rotation. Each used to
 // be sent {}, which none of them declares — the providers record these calls without a body
 // (qits-1149), and a pact sends exactly what was recorded.
 func Post(ctx context.Context, h Requester, url string, headers map[string]string) Response {

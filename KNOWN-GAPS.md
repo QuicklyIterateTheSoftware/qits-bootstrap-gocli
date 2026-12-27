@@ -51,9 +51,6 @@ Functions are named rather than lines, because lines move.
 - **store-seed, images-publish and daemon-publish run on every rerun**, even after the train and the
   garbage collection, and reopen the publish window each time. Where: `(*seedPhases).storeSeed`
   (`internal/phases/seed_store.go`), `(*pipelinePhases).imagesPublish`. Shows in: any rerun.
-- **register-token: the token is minted, then written.** A failed write loses a token the idp has
-  already issued, and the next run mints another. Where: `(*pipelinePhases).registerToken`
-  (`internal/phases/pipeline_first_account.go`). Shows in: C after a failed write.
 - **A hold row left Open holds nothing back.** If an earlier run left the bumps or cleanup row
   Open, the next train runs with nothing held. Where: `(*pipelinePhases).holdBack`
   (`internal/phases/pipeline_settings.go`). Shows in: C after a failure between the train and

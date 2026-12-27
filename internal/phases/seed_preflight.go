@@ -616,10 +616,6 @@ func (s *seedPhases) recordedState() engine.Phase {
 				b.State.BootstrapClientID = bootstrapClient
 				b.State.BootstrapSecret = secret
 			}
-			// A token this file holds is a token an earlier run minted, and the mint phase mints
-			// once per installation: every call makes another key to the first admin account.
-			_, b.State.RegisterTokenRecorded = state.RegisterToken()
-			b.State.RegisterTokenEnds = state.RegisterTokenEnds()
 			// WHICH STORAGE ID EACH REPOSITORY'S BARE IS UNDER, read here for the reason every other
 			// recorded value is: a rerun that decided this afresh would address a bare it had not
 			// created and leave the platform's whole history in the one it had.
@@ -660,11 +656,6 @@ func (s *seedPhases) recordedState() engine.Phase {
 			pc.Log("  recorded bootstrap client secret: " + secret)
 			pc.Log("  recorded repository storage ids: " + strconv.Itoa(len(b.State.RepositoryIDs)) +
 				" of " + strconv.Itoa(len(b.State.PlatformRepos())))
-			register := "none yet"
-			if b.State.RegisterTokenRecorded {
-				register = "minted by an earlier run"
-			}
-			pc.Log("  register token: " + register)
 			if b.State.BootstrapSecret == "" {
 				pc.Note("no bootstrap secret yet")
 			} else {
