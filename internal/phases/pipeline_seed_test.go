@@ -204,11 +204,11 @@ func TestPipelineAFullyDeployedPlatformDeploysNothing(t *testing.T) {
 
 const pipelineTestSeedState = "/home/me/code/qits-qits/.qits-bootstrap.env"
 
-func pipelineTestSeedRegister(minted string, recorded bool) string {
+func pipelineTestSeedRegister(minted string, recorded bool, ends string) string {
 	return strings.Join(pipelineRegisterLines(
 		"https://idp.qits.qits-dev.eu/idp/register", "https://qits.qits-dev.eu",
 		"https://public.qits.qits-dev.eu/onboarding", "203.0.113.7", minted, recorded,
-		pipelineTestSeedState, pipelineDeviceTokenLines("http://prod-qits-idp-goservice:8080/idp",
+		ends, pipelineTestSeedState, pipelineDeviceTokenLines("http://prod-qits-idp-goservice:8080/idp",
 			"http://prod-qits-onboarding:8080/onboarding", "prod", pipelineTestSeedState),
 		pipelineMintLines("http://prod-qits-idp-goservice:8080/idp", "prod", pipelineTestSeedState)), "\n")
 }
@@ -216,8 +216,8 @@ func pipelineTestSeedRegister(minted string, recorded bool) string {
 // EVERY RUN ENDS WITH THE WHOLE WAY IN (qits-4837): the login page is private, so the address and
 // a token alone lead nowhere. A run that minted nothing says so and how to mint.
 func TestPipelineEveryReportSaysHowTheFirstPersonReachesTheLoginPage(t *testing.T) {
-	for i, report := range []string{pipelineTestSeedRegister("rt-0123456789", false),
-		pipelineTestSeedRegister("", true), pipelineTestSeedRegister("", false)} {
+	for i, report := range []string{pipelineTestSeedRegister("rt-0123456789", false, ""),
+		pipelineTestSeedRegister("", true, ""), pipelineTestSeedRegister("", false, "")} {
 		label := "report " + strconv.Itoa(i)
 		pipelineTestSeedContainsAll(t, label, report, "ssh -N -D 1080 <user>@203.0.113.7",
 			"--proxy-server=socks5://127.0.0.1:1080",
@@ -230,11 +230,11 @@ func TestPipelineEveryReportSaysHowTheFirstPersonReachesTheLoginPage(t *testing.
 		// is redeemed on the public host.
 		pipelineTestSeedContainsNone(t, label, report, "https://qits.qits-dev.eu/onboarding")
 	}
-	pipelineTestSeedContainsAll(t, "none minted", pipelineTestSeedRegister("", false), "NO token")
+	pipelineTestSeedContainsAll(t, "none minted", pipelineTestSeedRegister("", false, ""), "NO token")
 }
 
 func TestPipelineTheRunThatMintedTheTokenPrintsIt(t *testing.T) {
-	pipelineTestSeedContainsAll(t, "minted", pipelineTestSeedRegister("rt-0123456789", false),
+	pipelineTestSeedContainsAll(t, "minted", pipelineTestSeedRegister("rt-0123456789", false, ""),
 		"rt-0123456789", "ONE-TIME", pipelineTestSeedState)
 }
 
@@ -242,8 +242,54 @@ func TestPipelineTheRunThatMintedTheTokenPrintsIt(t *testing.T) {
 // every run log for the life of the platform is worse than one line saying where it is — and the
 // run that made it already printed it once.
 func TestPipelineARerunPointsAtTheStateFileRatherThanReprintingTheToken(t *testing.T) {
-	pipelineTestSeedContainsAll(t, "rerun", pipelineTestSeedRegister("", true),
+	pipelineTestSeedContainsAll(t, "rerun", pipelineTestSeedRegister("", true, ""),
 		"IDP_REGISTER_TOKEN in "+pipelineTestSeedState)
+}
+
+// The first person may come days after the boot, and a rerun mints no other token (qits-5478).
+func TestPipelineTheReportSaysWhenTheRegisterTokenEnds(t *testing.T) {
+	const ends = "2027-01-03T09:00:00Z"
+	pipelineTestSeedContainsAll(t, "minted", pipelineTestSeedRegister("rt-0123456789", false, ends), "ends at "+ends)
+	pipelineTestSeedContainsAll(t, "rerun", pipelineTestSeedRegister("", true, ends), "ends at "+ends, "mint another")
+	pipelineTestSeedContainsNone(t, "minted by an older idp", pipelineTestSeedRegister("rt-0123456789", false, ""), "ends at")
+	pipelineTestSeedContainsAll(t, "rerun, no end recorded", pipelineTestSeedRegister("", true, ""), "may have ended", "mint another")
+}
+
+// The mint asks for 7 days, and what the idp says of the end is recorded. An idp from before qits-5478
+// ignores the wish and says nothing, which is no failure.
+func TestPipelineTheRegisterTokenIsAskedForSevenDaysAndItsEndIsRecorded(t *testing.T) {
+	for name, c := range map[string]struct{ answer, ends string }{
+		"an idp that ends its tokens": {`{"id":"1","token":"rt-1","createdAt":"2026-12-27T09:00:00Z","expiresAt":"2027-01-03T09:00:00Z"}`, "2027-01-03T09:00:00Z"},
+		"an older idp":                {`{"id":"1","token":"rt-1","createdAt":"2026-12-27T09:00:00Z"}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			http := apitest.New()
+			b, _ := pipelineTestEnvRunnerBoot(t, nil, http, nil)
+			b.State.WrapperDir = t.TempDir()
+			mint := "POST " + b.Config.IdpDialURL() + "/api/register-tokens"
+			http.Answer(mint, 201, c.answer)
+			file := filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName)
+			// The end of a token that a person deleted from the file.
+			if err := os.WriteFile(file, []byte("IDP_REGISTER_TOKEN_ENDS=2020-01-01T00:00:00Z\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := newPipelinePhases(b).registerToken().Action(context.Background(), &recorder{}); err != nil {
+				t.Fatal(err)
+			}
+
+			if asked := http.Bodies[mint]; asked != `{"ttl":"168h"}` {
+				t.Errorf("asked %q, want a ttl of 168h", asked)
+			}
+			state := platform.NewBootstrapState(file)
+			if err := state.Read(); err != nil {
+				t.Fatal(err)
+			}
+			if token, _ := state.RegisterToken(); token != "rt-1" || state.RegisterTokenEnds() != c.ends || b.State.RegisterTokenEnds != c.ends {
+				t.Errorf("recorded %q until %q, in the run until %q; want until %q", token, state.RegisterTokenEnds(), b.State.RegisterTokenEnds, c.ends)
+			}
+		})
+	}
 }
 
 func pipelineTestSeedShell(t *testing.T, script string) string {

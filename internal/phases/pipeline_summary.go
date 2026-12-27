@@ -126,7 +126,7 @@ func (p *pipelinePhases) summary() engine.Phase {
 			add(pipelineRegisterLines(idp+"/idp/register", door,
 				"https://"+api.EdgeHost("public", apex)+"/onboarding",
 				publicIP, b.State.RegisterToken,
-				b.State.RegisterTokenRecorded, stateFile,
+				b.State.RegisterTokenRecorded, b.State.RegisterTokenEnds, stateFile,
 				pipelineDeviceTokenLines(b.Config.IdpDialURL(), "http://"+
 					model.WireAlias("onboarding", env)+":8080/onboarding", env,
 					stateFile),

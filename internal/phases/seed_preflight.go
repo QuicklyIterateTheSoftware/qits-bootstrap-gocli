@@ -619,6 +619,7 @@ func (s *seedPhases) recordedState() engine.Phase {
 			// A token this file holds is a token an earlier run minted, and the mint phase mints
 			// once per installation: every call makes another key to the first admin account.
 			_, b.State.RegisterTokenRecorded = state.RegisterToken()
+			b.State.RegisterTokenEnds = state.RegisterTokenEnds()
 			// WHICH STORAGE ID EACH REPOSITORY'S BARE IS UNDER, read here for the reason every other
 			// recorded value is: a rerun that decided this afresh would address a bare it had not
 			// created and leave the platform's whole history in the one it had.
