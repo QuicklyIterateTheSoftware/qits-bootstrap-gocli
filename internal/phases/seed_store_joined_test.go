@@ -153,6 +153,10 @@ func seedStoreLock(name, version, integrity string) string {
 		`","integrity":"` + integrity + `"}}}`
 }
 
+func seedStorePnpmLock(name, version, integrity string) string {
+	return "lockfileVersion: '9.0'\n\npackages:\n\n  '@qits/" + name + "@" + version + "':\n    resolution: {integrity: " + integrity + "}\n"
+}
+
 // submodule is a checkout whose main records a submodule at webui.
 func (r *seedStoreRun) submodule(name, submodule, commit string) {
 	r.repository(name, "2026.1222.100", map[string]string{".gitmodules": "[submodule \"" + submodule +
@@ -221,6 +225,28 @@ func TestStoreSeedEveryPinnedPackageIsSentWithTheIntegrityOfItsLocks(t *testing.
 	}
 	if _, err := os.Stat(filepath.Join(r.boot.State.SrcDir, ".exports/npm-packages")); !os.IsNotExist(err) {
 		t.Fatalf("the staged packages are left behind: %v", err)
+	}
+}
+
+// A repository that locks with pnpm pins its packages too (qits-5494). Beside a package-lock.json
+// its pnpm-lock.yaml counts for nothing.
+func TestStoreSeedAPackageAPnpmLockPinsIsSent(t *testing.T) {
+	r := seedStoreBoot(t)
+	good := r.angular("2026.1222.1")
+	r.angular("2026.1222.2")
+	r.repository("idp-frontend", "2026.1222.4", map[string]string{
+		"pnpm-lock.yaml":      seedStorePnpmLock("angular", "2026.1222.1", good),
+		"a/package-lock.json": seedStoreLock("angular", "2026.1222.1", good),
+		"a/pnpm-lock.yaml":    seedStorePnpmLock("gone", "2026.1222.1", good),
+		"b/pnpm-lock.yaml":    seedStorePnpmLock("angular", "2026.1222.2", "sha512-other")})
+
+	r.seed()
+
+	if got := r.sentKeys(); !reflect.DeepEqual(got, []string{"@qits/angular/-/angular-2026.1222.1.tgz"}) {
+		t.Fatalf("sent %v\n%s", got, strings.Join(r.rec.logs, "\n"))
+	}
+	if warned := r.warned(); len(warned) != 1 || !seedStoreAny(warned, "qits-idp-frontend/b/pnpm-lock.yaml wants sha512-other") {
+		t.Errorf("warned %v", warned)
 	}
 }
 

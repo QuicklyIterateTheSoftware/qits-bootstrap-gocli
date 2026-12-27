@@ -86,6 +86,8 @@ var (
 	npmGoldenMasters = regexp.MustCompile(`^@qits/([a-z0-9][a-z0-9.-]*)-golden-masters$`)
 	// npmPnpmKey is a packages: key of a pnpm lock that names a @qits package: name, version.
 	npmPnpmKey = regexp.MustCompile(`^ {2}'?(@qits/[^@'\s]+)@([^'(\s:]+)'?:\s*$`)
+	// npmPnpmIntegrity is the integrity of such a package's resolution.
+	npmPnpmIntegrity = regexp.MustCompile(`^ {4}resolution: \{(?:.*, )?integrity: ([^,}\s]+)`)
 )
 
 // NpmPkg is one @qits package at one version. Both halves are checked: they reach a shell. Make
@@ -231,24 +233,46 @@ func npmInstalledName(key string) string {
 
 // NpmPnpmLockPins is every @qits package a pnpm-lock.yaml installs — its packages: keys.
 func NpmPnpmLockPins(lock string) ([]NpmPkg, error) {
-	var pins []NpmPkg
-	seen := map[NpmPkg]bool{}
-	section := ""
+	pins, err := NpmPnpmLockIntegrities(lock)
+	if err != nil {
+		return nil, err
+	}
+	var pkgs []NpmPkg
+	for _, pin := range pins {
+		pkgs = append(pkgs, pin.Pkg)
+	}
+	return pkgs, nil
+}
+
+// NpmPnpmLockIntegrities is the same packages, each with the integrity the lock names, or empty
+// without one.
+func NpmPnpmLockIntegrities(lock string) ([]NpmPin, error) {
+	var pins []NpmPin
+	index := map[NpmPkg]int{}
+	section, at := "", -1 // at is the package whose lines these are
 	for _, line := range strings.Split(lock, "\n") {
 		if line != "" && !npmIsJavaWhitespace(line[0]) && strings.Contains(line, ":") {
-			section = line[:strings.IndexByte(line, ':')]
+			section, at = line[:strings.IndexByte(line, ':')], -1
 			continue
 		}
-		key := npmPnpmKey.FindStringSubmatch(line)
-		if section == "packages" && key != nil {
+		if section != "packages" {
+			continue
+		}
+		if key := npmPnpmKey.FindStringSubmatch(line); key != nil {
 			pkg, err := NewNpmPkg(key[1], key[2])
 			if err != nil {
 				return nil, err
 			}
-			if !seen[pkg] {
-				seen[pkg] = true
-				pins = append(pins, pkg)
+			known := false
+			if at, known = index[pkg]; !known {
+				at = len(pins)
+				index[pkg] = at
+				pins = append(pins, NpmPin{Pkg: pkg})
 			}
+		} else if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") {
+			at = -1 // another package's key
+		} else if found := npmPnpmIntegrity.FindStringSubmatch(line); found != nil && at >= 0 {
+			pins[at].Integrity = found[1]
 		}
 	}
 	return pins, nil

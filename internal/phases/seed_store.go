@@ -330,7 +330,7 @@ func seedSortedKeys[V any](entries map[string]V) []string {
 	return keys
 }
 
-// npmPins is EVERY @qits PACKAGE VERSION A package-lock.json OF THE TRAIN INSTALLS, with the
+// npmPins is EVERY @qits PACKAGE VERSION A package-lock.json OR pnpm-lock.yaml OF THE TRAIN INSTALLS, with the
 // integrity each such lock names: the locks on each hosted repository's main, and those of its
 // submodules at the commits main records. A release builds both.
 //
@@ -369,10 +369,20 @@ func (s *seedPhases) npmPinsAt(ctx context.Context, name, ref, origin string, pi
 		*lost = append(*lost, "the @qits packages "+origin+" pins: "+err.Error())
 		return
 	}
-	for _, path := range paths {
+	pnpm, err := b.Git.PnpmLocksAt(ctx, repo, ref)
+	if err != nil {
+		*lost = append(*lost, "the @qits packages "+origin+" pins: "+err.Error())
+		return
+	}
+	for i, path := range append(paths, pnpm...) {
 		lock := origin + "/" + path
 		text, _ := b.Git.FileAtLines(ctx, repo, ref, path, 200_000)
-		integrities, err := platform.NpmPackageLockIntegrities(text, lock)
+		var integrities []platform.NpmPin
+		if i < len(paths) {
+			integrities, err = platform.NpmPackageLockIntegrities(text, lock)
+		} else {
+			integrities, err = platform.NpmPnpmLockIntegrities(text)
+		}
 		if err != nil {
 			*lost = append(*lost, "the @qits packages "+lock+" pins: "+err.Error())
 			continue

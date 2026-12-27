@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -368,6 +369,19 @@ func (g *Git) GoModsAt(ctx context.Context, repo, ref string) ([]string, error) 
 // PackageLocksAt is the same for every package-lock.json.
 func (g *Git) PackageLocksAt(ctx context.Context, repo, ref string) ([]string, error) {
 	return g.filesNamed(ctx, repo, ref, "package-lock.json")
+}
+
+// PnpmLocksAt is the same for every pnpm-lock.yaml with no package-lock.json beside it, which would
+// win.
+func (g *Git) PnpmLocksAt(ctx context.Context, repo, ref string) ([]string, error) {
+	npm, err := g.PackageLocksAt(ctx, repo, ref)
+	if err != nil {
+		return nil, err
+	}
+	locks, err := g.filesNamed(ctx, repo, ref, "pnpm-lock.yaml")
+	return slices.DeleteFunc(locks, func(lock string) bool {
+		return slices.Contains(npm, strings.TrimSuffix(lock, "pnpm-lock.yaml")+"package-lock.json")
+	}), err
 }
 
 func (g *Git) filesNamed(ctx context.Context, repo, ref, name string) ([]string, error) {

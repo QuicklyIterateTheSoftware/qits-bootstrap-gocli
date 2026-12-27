@@ -193,6 +193,10 @@ func TestNpmSeedAPnpmLockPinsItsPackagesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	npmSeedSameSet(t, pins, []NpmPkg{npmSeedAngular, {"@qits/ci-golden-masters", "2026.1018.180637"}})
+	integrities, err := NpmPnpmLockIntegrities(npmSeedPnpmLock)
+	if err != nil || len(integrities) != 2 || integrities[0].Integrity != "sha512-ja1h" || integrities[1].Integrity != "sha512-8MT+" {
+		t.Errorf("integrities %v %v", integrities, err)
+	}
 }
 
 // Golden masters first, then each jslib after what its own lock installs: ui-components builds
