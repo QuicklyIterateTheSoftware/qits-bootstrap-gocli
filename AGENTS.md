@@ -178,6 +178,9 @@ it.
   reruns it once, never in a loop, and never one that happened in the same run.
   A rerun's FINALIZED request skips a deployable only while docker shows it serving that release
   or a newer one; otherwise the release goes to the deployer's manual door again (qits-5129).
+  That door answers 202 before the deployer has read the release. A version it then refuses gets a
+  deployment request with the reason and no deployment row, so every wait reads both
+  (`(*pipelinePhases).handOver` and `refusal`, qits-5531).
   The consumer's owed pin bump is qits-maintenance's to join to the open request (qits-4064), not
   this program's. Older pinned versions are not rebuilt.
 - **After `edge-ready`, the bearer-only APIs go through the edge, latched** (qits-1430, epic

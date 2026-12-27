@@ -110,8 +110,7 @@ func (p *pipelinePhases) seedDeploy(name string) engine.Phase {
 				return err
 			}
 			pc.Status("handing " + application + " " + version + " to the deployer")
-			answer, err := b.Pd.SoftwareReleased(ctx, b.StorageID(name), b.ProjectSlug(), repo,
-				application, version)
+			answer, handed, err := p.handOver(ctx, b.StorageID(name), repo, application, version)
 			if err != nil {
 				return err
 			}
@@ -123,7 +122,7 @@ func (p *pipelinePhases) seedDeploy(name string) engine.Phase {
 				"image, until the train replaces it with its release run's")
 			// Not awaitDeployment, which only warns: every phase after this one needs the service,
 			// and would stop for a reason of its own that says nothing of this.
-			missed, err := p.missedDeployment(ctx, pc, application, version, baseline)
+			missed, err := p.missedDeployment(ctx, pc, handed, baseline)
 			if err != nil {
 				return err
 			}
@@ -599,10 +598,10 @@ func pipelineDeploymentVerdict(status, containerName, detail string) string {
 
 // awaitDeployment is missedDeployment where a deployment that does not land is a warning on an
 // otherwise finished boot. It answers whether the deployment landed ACTIVE; every other ending has
-// been warned here.
-func (p *pipelinePhases) awaitDeployment(ctx context.Context, pc engine.PhaseContext, application,
-	version string, baseline deploymentBaseline) (bool, error) {
-	missed, err := p.missedDeployment(ctx, pc, application, version, baseline)
+// been warned here, but for a refusal, which is the caller's *deploymentRefused.
+func (p *pipelinePhases) awaitDeployment(ctx context.Context, pc engine.PhaseContext, handed handedOver,
+	baseline deploymentBaseline) (bool, error) {
+	missed, err := p.missedDeployment(ctx, pc, handed, baseline)
 	if err != nil {
 		return false, err
 	}
@@ -623,14 +622,97 @@ type deploymentBaseline struct {
 // is whether a row of this id is the baseline's.
 func (b deploymentBaseline) is(id string) bool { return b.held && id == b.id }
 
+// handedOver is a version given to the deployer at its manual door.
+type handedOver struct {
+	repoID, application, version string
+	// before is the newest deployment request of this version before the hand-over, by its id, or ""
+	// when there was none. It belongs to an earlier hand-over and says nothing of this one.
+	before string
+}
+
+// handOver hands a version over at the manual door. The door answers before the deployer has read
+// the release, so a 202 is no promise: a refusal comes as a deployment request (refusal).
+func (p *pipelinePhases) handOver(ctx context.Context, repoID, repo, application, version string) (
+	api.Response, handedOver, error) {
+	pd := p.boot.Pd
+	handed := handedOver{repoID: repoID, application: application, version: version}
+	before, found, err := pd.NewestRequest(ctx, repoID, application, version)
+	if err != nil {
+		return api.Response{}, handed, err
+	}
+	if found {
+		handed.before = api.Text(before, "id")
+	}
+	answer, err := pd.SoftwareReleased(ctx, repoID, p.boot.ProjectSlug(), repo, application, version)
+	return answer, handed, err
+}
+
+// deploymentRefused is THE DEPLOYER REFUSING A VERSION AFTER IT TOOK IT (qits-5531). It refuses for
+// what it finds in the release or at the git host, such as a deployments.yml it cannot read or a
+// missing tag. So the same version is refused again, and no caller may just advise a rerun.
+type deploymentRefused struct {
+	release, reason string
+	// declined is that a person declined it, which the next hand-over does not repeat.
+	declined bool
+}
+
+// what is the refusal without the way on.
+func (r *deploymentRefused) what() string {
+	if r.declined {
+		return "the deployment of " + r.release + " was " + r.reason
+	}
+	return "the deployer refused " + r.release + ": " + r.reason
+}
+
+func (r *deploymentRefused) Error() string {
+	if r.declined {
+		return r.what() + "\nStart the bootstrap again to hand it over again."
+	}
+	return r.what() + "\nA start of the bootstrap hands the same version over and is refused again. So " +
+		"correct the cause first. If it is in the release's own files, it takes a newer release of " +
+		"the repository."
+}
+
+// refusal reads what became of the hand-over: a *deploymentRefused when the deployer refused it, or
+// else what its request waits for, "" for nothing. A request that is held is no refusal: a person
+// starts or declines it, so the wait goes on and says so.
+func (p *pipelinePhases) refusal(ctx context.Context, handed handedOver) (string, error) {
+	request, found, err := p.boot.Pd.NewestRequest(ctx, handed.repoID, handed.application, handed.version)
+	if api.IllegalState(err) {
+		return "", nil // the deployer or the idp restarts; the next poll asks again
+	}
+	if err != nil || !found || api.Text(request, "id") == handed.before {
+		return "", err
+	}
+	if api.Text(request, "qualityGate") != "UNMET" {
+		return "", nil // its deployment row says the rest
+	}
+	declined := api.Text(request, "declinedBy") != ""
+	reason := api.Text(request, "gateDetail")
+	switch {
+	case strings.TrimSpace(reason) != "":
+	case declined:
+		reason = "declined by " + api.Text(request, "declinedBy")
+	default:
+		reason = "it names no reason"
+	}
+	if api.Text(request, "gateSettledAt") == "" {
+		return "its deployment request " + api.Text(request, "id") + " is held: " + reason, nil
+	}
+	return "", &deploymentRefused{release: handed.application + " " + handed.version, reason: reason,
+		declined: declined}
+}
+
 // missedDeployment is the wait for the deployer's row of this version: ACTIVE, or another terminal
 // word. baseline is the newest row before the hand-over, which belongs to an earlier
 // deployment and never ends the wait.
 //
-// It answers "" once the deployment is ACTIVE, or how it ended otherwise.
-func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseContext, application,
-	version string, baseline deploymentBaseline) (string, error) {
+// It answers "" once the deployment is ACTIVE, or how it ended otherwise. A version the deployer
+// refused has no row, and is a *deploymentRefused.
+func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseContext, handed handedOver,
+	baseline deploymentBaseline) (string, error) {
 	b := p.boot
+	application, version := handed.application, handed.version
 	env := b.Config.EnvName
 	pdLog := newDeployLogStream(b.Docker, pc, application, model.WireAlias(model.Deployments, env),
 		model.PdNamePrefix(model.Deployments, env))
@@ -642,6 +724,7 @@ func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseCo
 			// "what is it doing" is answered in the same breath as "is it done".
 			pdLog.follow(ctx)
 			deploymentState := "no row yet"
+			verdict := ""
 			row, ok, err := b.Pd.NewestDeployment(ctx, env, application)
 			// The Java's catch (IllegalStateException): a listing the deployer did not answer, or
 			// no bearer to ask it with — the idp refusing a mint across a seed restart.
@@ -659,11 +742,11 @@ func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseCo
 				}
 				stale := baseline.is(api.Text(row, "id"))
 				if version == api.Text(row, "version") && !stale {
-					verdict := pipelineDeploymentVerdict(status, api.Text(row, "containerName"),
+					verdict = pipelineDeploymentVerdict(status, api.Text(row, "containerName"),
 						api.Text(row, "detail"))
-					if verdict != "" {
-						return engine.PollDone(verdict, status), nil
-					}
+				}
+				if status == "ACTIVE" && verdict != "" {
+					return engine.PollDone(verdict, status), nil
 				}
 				if stale {
 					// A stale row is told apart by its ID, not its status, so no
@@ -671,12 +754,28 @@ func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseCo
 					deploymentState = "stale " + deploymentState + " row from an earlier run"
 				}
 			}
+			// Before a row that failed: a release that waited for its file has a row too, which the
+			// refusal ends, and only the refusal says that a rerun does not help.
+			held, err := p.refusal(ctx, handed)
+			if err != nil {
+				return engine.Poll[string]{}, err
+			}
+			if verdict != "" {
+				return engine.PollDone(verdict, deploymentState), nil
+			}
+			if held != "" {
+				deploymentState += ", " + held
+			}
 			return engine.PollPending[string]("deployment " + deploymentState), nil
 		})
 	var timeout *engine.TimeoutError
 	if errors.As(err, &timeout) {
 		return fmt.Sprintf("%s %s did not end in %ds (QITS_DEPLOY_TIMEOUT). %s", application, version,
 			int64(b.Config.DeployTimeout.Seconds()), timeout.Error()), nil
+	}
+	var refused *deploymentRefused
+	if errors.As(err, &refused) {
+		return "", refused
 	}
 	if err != nil {
 		return "", fmt.Errorf("waiting for %s failed: %w", application, err)

@@ -164,8 +164,9 @@ func (p *pipelinePhases) releaseRequest(idPrefix, name, application string) engi
 		// Read before the wait: only a failure an earlier run left behind is rerun. One that
 		// happens from here on stops the run.
 		rerunOf := ""
+		var handed *handedOver
 		if found {
-			rerunOf, err = p.rerunFailed(ctx, pc, name, repoID, request, application)
+			rerunOf, handed, err = p.rerunFailed(ctx, pc, name, repoID, request, application)
 			if err != nil {
 				return err
 			}
@@ -182,6 +183,13 @@ func (p *pipelinePhases) releaseRequest(idPrefix, name, application string) engi
 			func(ctx context.Context) (engine.Poll[string], error) {
 				if pdLog != nil {
 					pdLog.follow(ctx)
+				}
+				if handed != nil {
+					// qits-release may have read the refusal before the rerun began, and would then
+					// wait for a verdict that does not come.
+					if _, err := p.refusal(ctx, *handed); err != nil {
+						return engine.Poll[string]{}, err
+					}
 				}
 				answer, err := b.Release.Request(ctx, repoID, requestID)
 				if err != nil {
@@ -306,15 +314,15 @@ func (p *pipelinePhases) deployAgain(ctx context.Context, pc engine.PhaseContext
 	}
 	pc.Log("  " + application + " " + version + " is released but not running — handing it to " +
 		"the deployer again")
-	handed, err := b.Pd.SoftwareReleased(ctx, repoID, b.ProjectSlug(), repo, application, version)
+	answer, handed, err := p.handOver(ctx, repoID, repo, application, version)
 	if err != nil {
 		return err
 	}
-	if !handed.OK() {
+	if !answer.OK() {
 		return errors.New("the deployer refused " + application + " " + version +
-			" at its manual door: " + handed.Describe())
+			" at its manual door: " + answer.Describe())
 	}
-	missed, err := p.missedDeployment(ctx, pc, application, version, baseline)
+	missed, err := p.missedDeployment(ctx, pc, handed, baseline)
 	if err != nil {
 		return err
 	}
@@ -598,29 +606,32 @@ const PipelineRerunWait = 2 * time.Minute
 // at the deployer's manual door, as a seed's is, and BEFORE the rerun: a run that stops between the
 // two then leaves a failed request that the next one takes up again.
 //
-// It answers pipelineFailure of what was rerun, or "" when there was nothing to rerun.
+// It answers pipelineFailure of what was rerun, or "" when there was nothing to rerun, and what it
+// handed to the deployer, if it did.
 func (p *pipelinePhases) rerunFailed(ctx context.Context, pc engine.PhaseContext, name, repoID string,
-	request api.Node, application string) (string, error) {
+	request api.Node, application string) (string, *handedOver, error) {
 	b := p.boot
 	phase := pipelineRerunPhase(request)
 	if phase == "" {
-		return "", nil
+		return "", nil, nil
 	}
 	repo := model.Repo(name)
 	id := api.Text(request, "qualifiedId")
 	failed := pipelineFailure(request)
 	pc.Log("  " + id + " was " + api.Text(request, "state") + " before this run" +
 		pipelineWords(request) + " — its " + string(phase) + " phase is rerun, once")
+	var handed *handedOver
 	if phase == api.RerunDeploy && application != "" {
 		version := api.Text(request, "version")
-		handed, err := b.Pd.SoftwareReleased(ctx, repoID, b.ProjectSlug(), repo, application, version)
+		answer, to, err := p.handOver(ctx, repoID, repo, application, version)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
-		if !handed.OK() {
-			return "", errors.New("the deployer refused " + application + " " + version +
-				" at its manual door: " + handed.Describe())
+		if !answer.OK() {
+			return "", nil, errors.New("the deployer refused " + application + " " + version +
+				" at its manual door: " + answer.Describe())
 		}
+		handed = &to
 	}
 	requestID := api.Text(request, "qualifiedId")
 	_, err := engine.Await(ctx, pc, "qits-release to rerun "+string(phase)+" of "+id, PipelineRerunWait,
@@ -648,13 +659,13 @@ func (p *pipelinePhases) rerunFailed(ctx context.Context, pc engine.PhaseContext
 		})
 	var timeout *engine.TimeoutError
 	if errors.As(err, &timeout) {
-		return "", errors.New(repo + ": qits-release did not take the " + string(phase) +
+		return "", nil, errors.New(repo + ": qits-release did not take the " + string(phase) +
 			" rerun of " + id + ". " + timeout.Error() + p.requestHelp(request, repoID))
 	}
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return failed, nil
+	return failed, handed, nil
 }
 
 // requestHelp is pipelineRequestHelp for this installation.

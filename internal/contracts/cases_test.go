@@ -553,6 +553,19 @@ func rows() []row {
 			}
 			return want(found, "no deployment of %s", op.Params["applicationName"])
 		})
+	// A refused version's request (qits-5531). gateDetail and declinedBy are read too, but the recording
+	// holds them null: its request is one that deployed.
+	add(deployments, phase("deploy-<application>, seed-deploy-<application>, bumps-on"), "an application deployed in an environment", "listDeploymentRequests",
+		[]string{"$.deploymentRequests[*].id", "$.deploymentRequests[*].applicationName", "$.deploymentRequests[*].qualityGate",
+			"$.deploymentRequests[*].gateSettledAt"}, nil, viaHTTP,
+		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
+			p := op.Params
+			_, found, err := pdAPI(base).NewestRequest(ctx, p["repoId"], p["applicationName"], p["version"])
+			if err != nil {
+				return err
+			}
+			return want(found, "no deployment request of %s", p["applicationName"])
+		})
 
 	// qits-idp ------------------------------------------------------------------------------------
 	add(idp, phase("every phase that presents a machine token"), "a service client calling its peers", "issueToken",
