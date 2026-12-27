@@ -26,8 +26,8 @@ import (
 // and every one of them creates an admin, so a boot that minted on each rerun would leave a pile
 // of live keys to this platform behind it. A rerun that finds IDP_REGISTER_TOKEN in
 // .qits-bootstrap.env mints nothing — whether the first account exists yet or not, which is the
-// same answer for both and needs no question asked of the idp. A lost token is replaced by hand,
-// with the closing report's command.
+// same answer for both and needs no question asked of the idp. A lost or ended token is replaced by
+// hand, with the closing report's command.
 //
 // HERE BECAUSE THIS IS THE FIRST POINT THE IDP ANSWERS, and a row it writes outlives every
 // redeploy after it — the store is postgres, not the container. It is dialled with the
@@ -55,7 +55,8 @@ func (p *pipelinePhases) registerToken() engine.Phase {
 				"closing report has the command.")
 			return nil
 		}
-		token := api.Text(api.Parse(response.Body), "token")
+		answer := api.Parse(response.Body)
+		token, ends := api.Text(answer, "token"), api.Text(answer, "expiresAt")
 		if strings.TrimSpace(token) == "" {
 			pc.Warn("no register token: " + url + " answered " + strconv.Itoa(response.Status) +
 				" with no 'token' field. The closing report has the command to mint one.")
@@ -65,10 +66,11 @@ func (p *pipelinePhases) registerToken() engine.Phase {
 		// lost to a closed terminal, and the next run would mint a second one.
 		state := platform.NewBootstrapState(filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName))
 		state.Put(platform.BootstrapRegisterTokenKey, token)
+		state.Put(platform.BootstrapRegisterTokenEndsKey, ends) // blank too: not the end of an older token
 		if err := state.Write(); err != nil {
 			return err
 		}
-		b.State.RegisterToken = token
+		b.State.RegisterToken, b.State.RegisterTokenEnds = token, ends
 		// Not logged here. The closing report prints it once, where a person is reading.
 		pc.Log("  minted and recorded in " + state.File())
 		pc.Note("minted")
@@ -93,11 +95,13 @@ func (p *pipelinePhases) registerToken() engine.Phase {
 // boot is on every screen and in every run log. After that the state file holds it, and a run with
 // none says how to mint one, because its phase only warned.
 //
+// ends is when the token ends, as the idp said it; "" is an older idp, which names no end.
+//
 // door is the project's door, where the landing app would be; onboarding the public page that
 // redeems an onboarding token; deviceToken the commands of pipelineDeviceTokenLines; mint the
 // commands of pipelineMintLines.
 func pipelineRegisterLines(registerURL, door, onboarding, publicIP, minted string, recorded bool,
-	stateFile string, deviceToken, mint []string) []string {
+	ends, stateFile string, deviceToken, mint []string) []string {
 	fresh := strings.TrimSpace(minted) != ""
 	lines := []string{
 		"register:  THE FIRST LOGIN. The login page is private, so go through this server " +
@@ -121,10 +125,20 @@ func pipelineRegisterLines(registerURL, door, onboarding, publicIP, minted strin
 			"              The ONE-TIME token makes one user, an admin:",
 			"                "+minted,
 			"              It is printed only here and kept in "+stateFile+".")
+		if ends != "" {
+			lines = append(lines, "              It ends at "+ends+", used or not.")
+		}
 	} else if recorded {
 		lines = append(lines,
 			"              The ONE-TIME token is IDP_REGISTER_TOKEN in "+stateFile+".",
 			"              It is spent once an account exists.")
+		if ends != "" {
+			lines = append(lines, "              It ends at "+ends+", used or not. After that, mint another "+
+				"with the last command below.")
+		} else {
+			lines = append(lines, "              It may have ended. If it is refused, mint another with the "+
+				"last command below.")
+		}
 	} else {
 		lines = append(lines, "              This run minted NO token. Mint one with the command below.")
 	}
@@ -145,8 +159,8 @@ func pipelineRegisterLines(registerURL, door, onboarding, publicIP, minted strin
 		"              After that you need neither SSH nor its proxy. Once signed in, "+
 			"`qits onboarding tokens",
 		"              mint` makes the next token.",
-		"           Another register token, when this one is lost. Run on this server; each "+
-			"one makes an admin:")
+		"           Another register token, when this one is lost or has ended. Run on this "+
+			"server; each one makes an admin and lasts 7 days:")
 	lines = append(lines, mint...)
 	return lines
 }
@@ -177,7 +191,8 @@ func pipelineRegistryLoginLines(idpURL, registry, envName, stateFile string) []s
 
 // pipelineMintLines is the mint registerToken makes, for a person on this host.
 func pipelineMintLines(idpURL, envName, stateFile string) []string {
-	return pipelineClientCurl(envName, stateFile, "-X POST "+idpURL+"/api/register-tokens")
+	return pipelineClientCurl(envName, stateFile, "-H 'Content-Type: application/json' \\",
+		"-d '"+api.RegisterTokenAsk+"' \\", idpURL+"/api/register-tokens")
 }
 
 // pipelineDeviceTokenLines is the mint of a DEVICE onboarding token at qits-onboarding. A service

@@ -49,6 +49,8 @@ type RunState struct {
 	// RegisterTokenRecorded is an earlier run having already minted one, so this run mints
 	// nothing.
 	RegisterTokenRecorded bool
+	// RegisterTokenEnds is when either one ends, "" when the idp did not say.
+	RegisterTokenEnds string
 	// Certificate is WHICH CERTIFICATE THE EDGE IS SERVING WHEN THIS RUN ENDS: staging,
 	// production, or "" for the self-signed placeholder.
 	//

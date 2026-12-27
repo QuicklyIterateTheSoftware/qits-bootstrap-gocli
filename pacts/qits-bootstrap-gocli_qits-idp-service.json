@@ -667,6 +667,13 @@
         }
       ],
       "request": {
+        "body": {
+          "content": {
+            "ttl": "168h"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
         "generators": {
           "header": {
             "Authorization": {
@@ -678,6 +685,9 @@
         "headers": {
           "Authorization": [
             "Basic dGVzdC1icm9hZDp0ZXN0LWJyb2FkLXNlY3JldA=="
+          ],
+          "Content-Type": [
+            "application/json"
           ]
         },
         "matchingRules": {

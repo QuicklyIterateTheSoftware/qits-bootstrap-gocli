@@ -72,6 +72,10 @@ const (
 	// before anyone used it.
 	BootstrapRegisterTokenKey = "IDP_REGISTER_TOKEN"
 
+	// BootstrapRegisterTokenEndsKey is when that token ends, as the idp said it (qits-5478). Blank or
+	// missing: the idp was older and named no end.
+	BootstrapRegisterTokenEndsKey = "IDP_REGISTER_TOKEN_ENDS"
+
 	// BootstrapLocalhostTargetIDKey is THE ID OF THE TARGET THIS INSTALLATION DECLARED FOR ITS OWN
 	// HOST. It is what makes a target in qits-system ours, whatever its name is (qits-4999; the
 	// key keeps the name every target of a bootstrap had before, because installations carry
@@ -228,6 +232,12 @@ func (s *BootstrapState) ReleaseSealingKey(random io.Reader) (string, error) {
 
 // RegisterToken is what a previous run minted, if it minted one.
 func (s *BootstrapState) RegisterToken() (string, bool) { return s.Value(BootstrapRegisterTokenKey) }
+
+// RegisterTokenEnds is when the recorded register token ends, "" when that is not known.
+func (s *BootstrapState) RegisterTokenEnds() string {
+	ends, _ := s.Value(BootstrapRegisterTokenEndsKey)
+	return ends
+}
 
 // BootstrapSecret is THE ONE CLIENT SECRET THIS FILE STILL HOLDS, under the unchanged
 // IDP_SECRET_<clientKey> spelling — IDP_SECRET_PROD_QITS_BOOTSTRAP for a platform called prod.
