@@ -57,8 +57,7 @@ func (s *SystemAPI) Health(ctx context.Context) (Response, error) {
 // CreateTarget is POST /system/api/targets: DECLARE A TARGET. 201 answers the target under target,
 // its registrationToken and the installLine carrying it — the only time either value is ever
 // answered. 409 is a name already taken; 503 a qits-system that commissions nothing, knows no
-// public domain to address a runner by, or pins no runner — and ONBOARDING_UNAVAILABLE: the target
-// is declared, and qits-onboarding minted no token.
+// public domain to address a runner by, or pins no runner.
 //
 // A MACHINE WRITE, WITH THIS RUN'S OWN TOKEN — the create takes qits:system.
 //
@@ -145,16 +144,6 @@ func TargetsIn(listing Response) []Node {
 		return nil
 	}
 	return answer.Elements()
-}
-
-// TargetNamed is the one target of this name in a Targets answer, if it is there.
-func TargetNamed(listing Response, name string) (Node, bool) {
-	for _, t := range TargetsIn(listing) {
-		if Text(t, "name") == name {
-			return t, true
-		}
-	}
-	return Missing, false
 }
 
 // TargetWithID is the target with this id in a Targets answer, whatever its name is now.

@@ -757,48 +757,30 @@ func (p *pipelinePhases) localhostTarget() engine.Phase {
 				if err != nil {
 					return err
 				}
-				declared, found, err := p.declaredWithoutLine(ctx, created, name)
-				if err != nil {
-					return err
-				}
-				switch {
-				case found:
-					// Declared, and no token yet: target-runner asks for a new one, after
-					// names-ready, as it does for a target an earlier run declared.
-					if id, err = pipelineRequireTargetId(api.Text(declared, "id")); err != nil {
-						return err
-					}
-					if err := pipelineRecordTarget(recorded, id); err != nil {
-						return err
-					}
-					pc.Log("  declared target " + name + " (" + id + "), and " +
-						"qits-onboarding did not answer qits-system yet — recorded in " +
-						recorded.File())
-				case created.Status != 201:
+				if created.Status != 201 {
 					// Only a refusal is described: a 2xx body carries the token.
 					said := created.Describe()
 					if created.OK() {
 						said = strconv.Itoa(created.Status)
 					}
 					return errors.New("declaring target " + name + " answered " + said)
-				default:
-					answer := api.Parse(created.Body)
-					if id, err = pipelineRequireTargetId(api.Text(api.TargetOf(answer), "id")); err != nil {
-						return err
-					}
-					// RECORDED BEFORE ANYTHING ELSE IS DONE WITH IT: from here on a rerun has to know
-					// this target is ours, whatever happens to this process.
-					if err := pipelineRecordTarget(recorded, id); err != nil {
-						return err
-					}
-					if issued, err = pipelineTargetIssued(answer, "the create"); err != nil {
-						return err
-					}
-					pc.Log("  declared target " + name + " (" + id + "): reservations " +
-						"workspace " + strconv.Itoa(PipelineTargetMinWorkspace) + ", desk " +
-						strconv.Itoa(PipelineTargetMinDesk) + "; " + strconv.Itoa(slots) +
-						" slots — recorded in " + recorded.File())
 				}
+				answer := api.Parse(created.Body)
+				if id, err = pipelineRequireTargetId(api.Text(api.TargetOf(answer), "id")); err != nil {
+					return err
+				}
+				// RECORDED BEFORE ANYTHING ELSE IS DONE WITH IT: from here on a rerun has to know
+				// this target is ours, whatever happens to this process.
+				if err := pipelineRecordTarget(recorded, id); err != nil {
+					return err
+				}
+				if issued, err = pipelineTargetIssued(answer, "the create"); err != nil {
+					return err
+				}
+				pc.Log("  declared target " + name + " (" + id + "): reservations " +
+					"workspace " + strconv.Itoa(PipelineTargetMinWorkspace) + ", desk " +
+					strconv.Itoa(PipelineTargetMinDesk) + "; " + strconv.Itoa(slots) +
+					" slots — recorded in " + recorded.File())
 			} else {
 				if id, err = pipelineRequireTargetId(api.Text(decision.Row, "id")); err != nil {
 					return err
@@ -857,28 +839,6 @@ func (p *pipelinePhases) offerReleaseMemory(ctx context.Context, pc engine.Phase
 		platform.DescribeHostMemory(hostMemory) +
 		"), and with it the node's git and artifacts mirrors")
 	return nil
-}
-
-// pipelineOnboardingUnavailable is qits-system's 503 code for a target it declared and got no
-// install line for.
-const pipelineOnboardingUnavailable = "ONBOARDING_UNAVAILABLE"
-
-// declaredWithoutLine is the target a create declared though it answered 503 (qits-4784):
-// qits-system stores it before it asks qits-onboarding for the install line's token, so it is there
-// to be adopted, and a second create would be a 409. qits-onboarding was deployed moments ago, and
-// its name may not have reached qits-dns yet.
-func (p *pipelinePhases) declaredWithoutLine(ctx context.Context, created api.Response,
-	name string) (api.Node, bool, error) {
-	if created.Status != 503 ||
-		api.Text(api.Parse(created.Body), "code") != pipelineOnboardingUnavailable {
-		return api.Missing, false, nil
-	}
-	listing, err := p.boot.System.Targets(ctx)
-	if err != nil {
-		return api.Missing, false, err
-	}
-	target, ok := api.TargetNamed(listing, name)
-	return target, ok, nil
 }
 
 // pipelinePendingTarget is what target-localhost settled and target-runner starts. Held in memory

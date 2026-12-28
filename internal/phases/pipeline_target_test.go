@@ -1043,45 +1043,16 @@ func TestPipelineATargetRunnerImageTheStoreDoesNotHoldStopsThePhaseNamingIt(t *t
 	}
 }
 
-// Declared, and no install line yet (qits-4784): qits-system answers 503 when it cannot reach
-// qits-onboarding for the line's token, and the target is declared all the same. It is recorded as
-// ours, and the runner phase asks for a token again. A 503 without a target stays a failure.
-func TestPipelineATargetDeclaredWithoutAnInstallLineIsRecordedAndGivenItsTokenLater(t *testing.T) {
+// A create that is refused declares nothing, whatever its code (qits-5481): the phase fails at once,
+// and looks for no target of that name.
+func TestPipelineARefusedCreateFailsThePhase(t *testing.T) {
 	f := pipelineTestTargetNew(t)
-	runner := pipelineTestTargetDocker(nil, true, true)
-	rotate := "POST " + pipelineTestTargetTargets + "/" + pipelineTestTargetRunnerID + "/registration-token"
-	listings := 0
-	http := apitest.New().
-		AnswerWith("GET "+pipelineTestTargetTargets, func() api.Response {
-			listings++
-			if listings == 1 {
-				return api.Response{Status: 200, Body: pipelineTestTargetListing()}
-			}
-			return api.Response{Status: 200, Body: pipelineTestTargetListing(pipelineTestTargetRow(
-				pipelineTestTargetRunnerID, pipelineTestTargetHostName, false, false, "", ""))}
-		}).
-		Answer("POST "+pipelineTestTargetTargets, 503, `{"code":"ONBOARDING_UNAVAILABLE",`+
-			`"message":"declared, and qits-onboarding did not answer"}`).
-		Answer(rotate, 200, pipelineTestTargetRegistration(pipelineTestTargetRunnerID, "qits_tok_rotated789"))
-
-	pipelineTestTargetNoErr(t, pipelineTestTargetStart(f.tgBoot(runner, http), &recorder{}))
-
-	pipelineTestTargetEqual(t, "calls", pipelineTestTargetCalls(http), []string{"GET " + pipelineTestTargetTargets,
-		"POST " + pipelineTestTargetTargets, "GET " + pipelineTestTargetTargets, pipelineTestTargetOffer, rotate})
-	if !strings.Contains(f.state(), "LOCALHOST_TARGET_ID="+pipelineTestTargetRunnerID+"\n") {
-		t.Errorf("state %q", f.state())
-	}
-	if pipelineTestTargetRunOf(runner) == nil {
-		t.Error("no runner")
-	}
-
-	if err := os.Remove(f.stateFile()); err != nil {
-		t.Fatal(err)
-	}
-	none := apitest.New().Answer("GET "+pipelineTestTargetTargets, 200, pipelineTestTargetListing()).
-		Answer("POST "+pipelineTestTargetTargets, 503, `{"code":"IDP_UNAVAILABLE"}`)
-	pipelineTestTargetErr(t, pipelineTestTargetStart(f.tgBoot(pipelineTestTargetDocker(nil, true, true), none),
+	http := apitest.New().Answer("GET "+pipelineTestTargetTargets, 200, pipelineTestTargetListing()).
+		Answer("POST "+pipelineTestTargetTargets, 503, `{"code":"ONBOARDING_UNAVAILABLE"}`)
+	pipelineTestTargetErr(t, pipelineTestTargetStart(f.tgBoot(pipelineTestTargetDocker(nil, true, true), http),
 		&recorder{}), "declaring target platform-host answered")
+	pipelineTestTargetEqual(t, "calls", pipelineTestTargetCalls(http), []string{"GET " + pipelineTestTargetTargets,
+		"POST " + pipelineTestTargetTargets})
 }
 
 // No qits-dns, no runner — and nothing declared for one (qits-2811): the lookup is awaited,
