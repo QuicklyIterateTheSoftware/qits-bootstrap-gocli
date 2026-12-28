@@ -231,14 +231,10 @@ const (
 // qits-maintenance and qits-release joined on 2026-12-17 (qits-4061): the train opens one
 // qits-release request per repository, and a consumer's request waits until qits-maintenance knows
 // what its producers released. Both have no block in the seed STACK.
-//
-// qits-onboarding joined with the Go qits-system (qits-4784), which asked it for a token of the
-// install line. It does so no more (qits-5481), so nothing of the boot needs it, and it leaves with
-// the service (qits-5477). It has no block in the seed STACK either.
 var Core = []string{
 	Artifacts, Githost, Projects,
 	Deployments, "idp", Certificates, Events, "system",
-	Workspaces, NetworkAccess, "onboarding", "gateway", "dns", Maintenance, Release,
+	Workspaces, NetworkAccess, "gateway", "dns", Maintenance, Release,
 	"oci-postgresql",
 }
 
@@ -247,14 +243,13 @@ var Core = []string{
 // deployer creates each fresh at its seed-deploy- phase. qits-certificates was the first
 // (qits-2524, qits-2645), qits-network-access the second (qits-2830), qits-gateway the third
 // (qits-3284), qits-dns the fourth (qits-3256), qits-maintenance and qits-release the fifth and
-// sixth (qits-4061), qits-onboarding the seventh (qits-4784); see Core.
+// sixth (qits-4061); see Core.
 //
 // A member with no release yet is passed by: its seed image is not built (SeedPhases.seedImage),
 // and its seed deploy has no version to hand over. Nothing else reads its image, and a repository
 // that has never released may hold no Dockerfile at all.
 var SeedDeployOnly = map[string]bool{
-	NetworkAccess: true, "onboarding": true, "gateway": true, "dns": true, Maintenance: true,
-	Release: true,
+	NetworkAccess: true, "gateway": true, "dns": true, Maintenance: true, Release: true,
 }
 
 // Reason is a model name with the reason it is listed.
@@ -299,6 +294,7 @@ var NotBuilt = []Reason{
 	// The web app at the door (qits-4841): the boot reads the repository for its pacts and does
 	// not host it (ReadOnlyRepos), so the train cannot release it.
 	{"landing-app", "the web app at the door — read for its pacts only"},
+	{"onboarding", "the idp connects devices — read for its golden masters only, until qits-5483"},
 	// qits/workspace-editor: no consumer since qits-1152.
 	{"oci-workspace-editor", "qits/workspace-editor — no consumer since qits-1152"},
 }
@@ -338,9 +334,6 @@ func ReasonOf(list []Reason, name string) (string, bool) {
 // to give this host its qits0 tunnel. Like qits-certificates it has no hand-started container to
 // adopt: the deployer creates it fresh.
 //
-// qits-onboarding sits after qits-system (qits-4784), which asks it for a token when
-// target-localhost declares this host's target.
-//
 // qits-gateway sits after qits-network-access (qits-3284): it takes its peers from it, and it
 // holds UDP 47812, the tunnel host-join joins.
 //
@@ -353,7 +346,7 @@ func ReasonOf(list []Reason, name string) (string, bool) {
 // records, but deployed apart: see SeedDeployedForTheTrain.
 var SeedDeployed = []string{
 	"idp", Certificates, Projects, Workspaces, Events, "dns",
-	Githost, "system", NetworkAccess, "onboarding", "gateway", Maintenance, Release,
+	Githost, "system", NetworkAccess, "gateway", Maintenance, Release,
 	Artifacts,
 }
 
@@ -405,6 +398,10 @@ const MavenGroupPath = "eu/wohlben/qits"
 //     On 2026-12-24 no pom or go.mod of the wrapper pins one of either (the providers verify
 //     the deployed pacts through qits-maintenance instead), so seed-pacts packs nothing from
 //     them; they are cloned anyway, so a pin that comes back finds its source.
+//   - qits-onboarding-goservice is a PROVIDER whose golden masters the go.mod of
+//     qits-platform-access-monorepo pins. A new platform does not run it (qits-5482): the idp
+//     connects people's devices, and since qits-5481 qits-system declares a target without it.
+//     The entry goes when no go.mod pins the module any more, with qits-5483 at the latest.
 //
 // qits-bootstrap-gocli is this program (qits-4295). It is read only for the same reason the Java
 // CLI it replaces, qits-bootstrap-cli, was: a person runs it from a clone of main, nothing deploys
@@ -424,7 +421,7 @@ const MavenGroupPath = "eu/wohlben/qits"
 // consumer pinned the Go git host's (qits-3299); it is read no more. Kept out of the platform's
 // repositories on purpose: those get a git-host repository, a main push and an inventory row, and
 // none of these is this platform's to host.
-var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app"}
+var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app", "onboarding"}
 
 // ArchivedPrefix names an archived repository (qits-3743). Archiving removes a repository from
 // the wrapper's .gitmodules, which already drops it from the bootstrap's build list; any entry
@@ -577,7 +574,7 @@ func RepoPath(name string) string {
 var GoSeedImages = map[string]bool{
 	Githost: true, Workspaces: true, Artifacts: true, Events: true, Certificates: true,
 	Projects: true, Deployments: true, "idp": true, "system": true, NetworkAccess: true,
-	"onboarding": true, "gateway": true, "dns": true, Maintenance: true, Release: true,
+	"gateway": true, "dns": true, Maintenance: true, Release: true,
 }
 
 // GoSeedImage is whether this seed image is built with Go — see GoSeedImages.
@@ -681,7 +678,7 @@ var repositories = map[string]string{
 	// And one more (qits-3493): qits-release-service declares the application qits-release, so
 	// without an entry the train waited for qits-release-service.
 	"release": "qits-release-service",
-	// So does qits-onboarding-goservice, with qits-onboarding (qits-4789).
+	// Read only (qits-5482), under the name its golden masters' module has.
 	"onboarding": "qits-onboarding-goservice",
 
 	// What used to be the platform tier. Both halves of the plane have moved: these repositories
@@ -891,7 +888,7 @@ const PrivateNetwork = "qits-private"
 var PrivateExposureApps = map[string]bool{
 	"idp": true, Certificates: true, Projects: true, Workspaces: true, Events: true,
 	Artifacts: true, Githost: true, "system": true, Deployments: true, NetworkAccess: true,
-	"onboarding": true, "gateway": true, "dns": true, Maintenance: true, Release: true,
+	"gateway": true, "dns": true, Maintenance: true, Release: true,
 }
 
 // PrivateExposure is whether the application named is exposure: private — see

@@ -3,6 +3,7 @@ package estate
 import (
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 
@@ -153,7 +154,7 @@ func TestEstateOverTheFixture(t *testing.T) {
 		t.Error("a frontend carries no version identity")
 	}
 	sources := estate.SourceRepos()
-	if sources[len(sources)-2] != "bootstrap-gocli" || sources[len(sources)-1] != "landing-app" {
+	if !slices.Equal(sources[len(sources)-3:], []string{"bootstrap-gocli", "landing-app", "onboarding"}) {
 		t.Errorf("the read-only repositories come last: %v", sources)
 	}
 	if producer := estate.Producers(graph.Go)["qits-integrations-golib"]; producer != "integrations-golib" {

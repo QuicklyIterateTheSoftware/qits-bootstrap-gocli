@@ -222,9 +222,9 @@ services:
       # moved — a credential asserts on the rp id AND its children — and the closing
       # report is still what tells a person which host theirs is bound to.
       #
-      # QITS_ENVIRONMENT names the clients it treats specially: qits-egress, which may
-      # exchange a token, and qits-onboarding, which may mint a register token. Unset it
-      # is `dev`, so on any other tier those two would be refused.
+      # QITS_ENVIRONMENT names the client it treats specially: qits-egress, which may
+      # exchange a token. Unset it
+      # is `dev`, so on any other tier it would be refused.
       #
       # No telemetry address: the Go service derives it from QITS_DOMAIN.${SEED_DOMAIN}${TIER_ENV_IDP}
     # No volume: /data held the H2 and nothing else, and the image has no mount point for it
@@ -716,8 +716,8 @@ services:
       #
       # QITS_DOMAIN (the SEED_DOMAIN fragment) is what the targets module composes every
       # public address a target is told from — system.qits.<domain>, registry.qits.<domain>
-      # — and QITS_ENVIRONMENT is the tier it belongs to. The addresses of qits-projects,
-      # qits-egress and qits-onboarding stay derived from the domain: only the deployed
+      # — and QITS_ENVIRONMENT is the tier it belongs to. The addresses of qits-projects
+      # and qits-egress stay derived from the domain: only the deployed
       # service has targets, and it resolves those names.${SEED_DOMAIN}${TIER_ENV_SYSTEM}${SOURCE_NAMES_SYSTEM}
     # Both `binds:` of its deployments.yml. The cgroup tree is what it samples every
     # service container's memory from.

@@ -52,7 +52,8 @@ func fixtureEstate(t *testing.T) (*CheckoutProjectSource, *graph.ProjectGraph, B
 // OrderCommand.report(Checkouts.fixture(...)) of qits-bootstrap-cli at c5916e0, compiled with
 // qits-bootstrap-javalib at 2704dab, less what the Go port retired since (qits-4295):
 // qits-bootstrap-javalib and qits-containers-javalib are gone from the pushes, and so are both
-// from the repository count (36 to 34). qits-mirror-node-godaemon joined with qits-5049 (35). The Java CLI is archived, so the golden is this program's
+// from the repository count (36 to 34). qits-mirror-node-godaemon joined with qits-5049 (35), and
+// qits-onboarding-goservice left with qits-5482 (34). The Java CLI is archived, so the golden is this program's
 // now: refresh it from `qits-bootstrap order` whenever testdata/estate is refreshed.
 func TestOrderGoldenOnTheEstateFixture(t *testing.T) {
 	want, err := os.ReadFile("testdata/order-fixture.golden")
@@ -103,16 +104,15 @@ func TestBootOrderEstateTheDeploysAreTheRepositoriesThatDeclareADeployment(t *te
 		"platform-access-monorepo",
 		// As release, the application qits-release, not as release-service (qits-3493).
 		"release",
-		// As onboarding, the application qits-onboarding (qits-4789).
-		"onboarding",
 	})
 	// The retired container orchestrator is skipped while the wrapper still declares it
 	// (qits-4264): nothing deploys or pushes it. The Go toggles service replaced the Java one
 	// (qits-4662). qits-docs is retired (qits-4628): the registry serves the docs bundles. The
 	// retired edge left the estate (qits-3261): nothing deploys or pushes it.
 	assertNone(t, "deploys", order.Deploys, "containers", "containers-service", "toggles", "toggles-service",
-		"docs", "docs-service", "edge")
-	assertNone(t, "pushes", order.Pushes, "containers", "containers-service", "docs", "docs-service", "edge")
+		"docs", "docs-service", "edge", "onboarding", "onboarding-goservice")
+	assertNone(t, "pushes", order.Pushes, "containers", "containers-service", "docs", "docs-service", "edge",
+		"onboarding", "onboarding-goservice")
 	// postgresql is the seed's: its provider declares a deployment and is no deploy.
 	assertNone(t, "deploys", order.Deploys, "oci-postgresql")
 }

@@ -233,9 +233,9 @@ services:
       # moved — a credential asserts on the rp id AND its children — and the closing
       # report is still what tells a person which host theirs is bound to.
       #
-      # QITS_ENVIRONMENT names the clients it treats specially: qits-egress, which may
-      # exchange a token, and qits-onboarding, which may mint a register token. Unset it
-      # is `dev`, so on any other tier those two would be refused.
+      # QITS_ENVIRONMENT names the client it treats specially: qits-egress, which may
+      # exchange a token. Unset it
+      # is `dev`, so on any other tier it would be refused.
       #
       # No telemetry address: the Go service derives it from QITS_DOMAIN.
       # THE PLATFORM'S DOMAIN, STATED ONCE AND DERIVED FROM EVERYWHERE — origins,
@@ -757,7 +757,7 @@ services:
       # refuses it. DERIVED, NOT WRITTEN: PlatformModel.reservedSlugs builds it from
       # the deployables' own labels, environment first, then the labels sorted, so a
       # rerun writes what the last run wrote.
-      QITS_PROJECTS_RESERVED_SLUGS: prod,access-mcp-service,artifacts-goservice,certificates,certificates-goservice,deployments,deployments-goservice,dns,edge,egress,egress-goservice,events,events-goservice,gateway,githost,githost-goservice,idp,idp-goservice,maintenance,maintenance-goservice,mcp,network-access,network-access-goservice,observability,observability-goservice,onboarding,orchestrator,orchestrator-goservice,projects,projects-goservice,public,registry,release,stt,stt-goservice,system,system-go,toggles,toggles-goservice,workspaces,workspaces-goservice
+      QITS_PROJECTS_RESERVED_SLUGS: prod,access-mcp-service,artifacts-goservice,certificates,certificates-goservice,deployments,deployments-goservice,dns,edge,egress,egress-goservice,events,events-goservice,gateway,githost,githost-goservice,idp,idp-goservice,maintenance,maintenance-goservice,mcp,network-access,network-access-goservice,observability,observability-goservice,orchestrator,orchestrator-goservice,projects,projects-goservice,public,registry,release,stt,stt-goservice,system,system-go,toggles,toggles-goservice,workspaces,workspaces-goservice
       # ITS PEERS, AT THEIR ALIASES. Unset, the Go service derives
       # https://<app>.qits.<domain> for each, which this seed container does not
       # resolve. Each value is an origin with no path. qits-release is not in the
@@ -832,8 +832,8 @@ services:
       #
       # QITS_DOMAIN (the SEED_DOMAIN fragment) is what the targets module composes every
       # public address a target is told from — system.qits.<domain>, registry.qits.<domain>
-      # — and QITS_ENVIRONMENT is the tier it belongs to. The addresses of qits-projects,
-      # qits-egress and qits-onboarding stay derived from the domain: only the deployed
+      # — and QITS_ENVIRONMENT is the tier it belongs to. The addresses of qits-projects
+      # and qits-egress stay derived from the domain: only the deployed
       # service has targets, and it resolves those names.
       # THE PLATFORM'S DOMAIN, STATED ONCE AND DERIVED FROM EVERYWHERE — origins,
       # allow-lists, cookie parent, rp id, ACME domain, each worked out by the
