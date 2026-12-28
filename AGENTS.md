@@ -177,6 +177,9 @@ it.
   reruns it once, never in a loop, and never one that happened in the same run.
   A rerun's FINALIZED request skips a deployable only while docker shows it serving that release
   or a newer one; otherwise the release goes to the deployer's manual door again (qits-5129).
+  That door answers 202 before the deployer has read the release. A version it then refuses gets a
+  deployment request with the reason and no deployment row, so every wait reads both
+  (`(*pipelinePhases).handOver` and `refusal`, qits-5531).
   The consumer's owed pin bump is qits-maintenance's to join to the open request (qits-4064), not
   this program's. Older pinned versions are not rebuilt.
 - **After `edge-ready`, the bearer-only APIs go through the edge, latched** (qits-1430, epic
@@ -756,7 +759,7 @@ it.
   **Phase 1 publishes NOTHING, and no phase before `seed-idp` talks to a store or a mirror**
   (qits-889): every seed build resolves the platform's jars from the `qits-maven-seed` file
   repository and the rest from upstream, and no `seed-artifacts`/`seed-mirror` is started by hand.
-  The store is filled ONCE, by `store-seed` (`internal/phases/seed_store.go` `(*seedPhases).storeSeed`) — after `register-token`, before `images-publish` —
+  The store is filled ONCE, by `store-seed` (`internal/phases/seed_store.go` `(*seedPhases).storeSeed`) — after `seed-health`, before `images-publish` —
   which uploads the volume's whole `eu/wohlben/qits` subtree in one container, a `curl -T` PUT per
   file with the bearer on every request (preemptively: the maven surface answers an uncredentialed
   PUT with a plain 401 and no challenge). It HEADs each file first and leaves what the store holds

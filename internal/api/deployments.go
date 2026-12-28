@@ -239,3 +239,25 @@ func (p *PdAPI) deployment(ctx context.Context, environment, applicationName, st
 	}
 	return Missing, false, nil
 }
+
+// NewestRequest is the newest deployment request of a version of an application: what a hand-over
+// at the manual door became. A refused version has this and no deployment row. repoID is the one the
+// version was handed over with. An error when the deployer does not list the requests.
+func (p *PdAPI) NewestRequest(ctx context.Context, repoID, applicationName, version string) (Node, bool, error) {
+	h, err := p.headers()
+	if err != nil {
+		return Missing, false, err
+	}
+	// Newest first, and without the requests of the release's variants.
+	requests, err := listed(p.http.Get(ctx, p.base()+"/api/deployment-requests?repoId="+repoID+
+		"&version="+version, h), "deploymentRequests")
+	if err != nil {
+		return Missing, false, err
+	}
+	for _, r := range requests {
+		if Text(r, "applicationName") == applicationName {
+			return r, true, nil
+		}
+	}
+	return Missing, false, nil
+}

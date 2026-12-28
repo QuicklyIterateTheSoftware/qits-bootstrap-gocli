@@ -187,6 +187,7 @@ func pipelineTestEnvDeployBoot(t *testing.T, runner proc.Runner, http *apitest.C
 	http.Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets())
 	http.Answer("FORM http://prod-qits-idp-goservice:8080/idp/token", 200,
 		`{"access_token":"bootstrap-bearer","expires_in":3600}`)
+	pipelineTestNoRequests(http)
 	b, temp := pipelineTestEnvRunnerBoot(t, runner, http, config)
 	b.State.ProjectSlug = "qits"
 	b.State.RepositoriesRegistered = true

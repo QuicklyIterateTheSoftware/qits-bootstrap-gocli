@@ -119,25 +119,3 @@ func lifetime(expiresIn string) time.Duration {
 	}
 	return time.Duration(seconds) * time.Second
 }
-
-// RegisterTokenAsk is the body of every mint of a register token, the closing report's command
-// included.
-const RegisterTokenAsk = `{"ttl":"168h"}`
-
-// MintRegisterToken mints the ONE-TIME token the first account of this platform registers with.
-//
-// Basic, with a STATIC client: a commissioned credential belongs to a context and may not make a
-// person, so the idp refuses one here. The answer carries the plaintext token under token and
-// carries it once — the idp keeps a fingerprint — so a token that is not read out of this response
-// is a row nobody can use.
-//
-// It asks for the longest life the idp gives (qits-5478): the first person may come days after the
-// boot. The answer says the end under expiresAt; an idp from before that ignores the wish and names
-// none.
-//
-// A refusal is an ANSWER here, not an error: the caller warns and the boot goes on. Nothing else
-// in the platform waits on a person registering.
-func (i *IdpAPI) MintRegisterToken(ctx context.Context, clientID, secret string) Response {
-	return i.http.PostJSON(ctx, i.address()+"/api/register-tokens", RegisterTokenAsk,
-		map[string]string{"Authorization": Basic(clientID, secret)})
-}

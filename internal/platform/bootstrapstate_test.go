@@ -214,26 +214,6 @@ func TestBootstrapStateThePostgresPasswordsSurviveTheIdpSecretsWriteAndTheOtherW
 	bootstrapStateTestHas(t, "PG_SUPERUSER_PASSWORD", got, ok, "eeee5555ffff6666")
 }
 
-// THE RECORDED REGISTER TOKEN IS WHAT MAKES MINTING A ONCE-PER-INSTALLATION ACT. Every call to the
-// idp mints another key to an admin account, so the run that finds this key mints nothing — and it
-// survives the client-secret write beside it, like every other key here.
-func TestBootstrapStateTheRegisterTokenIsRememberedSoASecondIsNeverMinted(t *testing.T) {
-	file := bootstrapStateTestFile(t, "")
-	first := bootstrapStateTestRead(t, file)
-	got, ok := first.RegisterToken()
-	bootstrapStateTestHas(t, "RegisterToken", got, ok, "")
-	first.Put(platform.BootstrapRegisterTokenKey, "rt-0123456789")
-	bootstrapStateTestMust(t, first.Write())
-
-	bootstrapStateTestMust(t, platform.NewBootstrapState(file).WriteSecret("prod-qits-bootstrap", "one"))
-
-	rerun := bootstrapStateTestRead(t, file)
-	got, ok = rerun.RegisterToken()
-	bootstrapStateTestHas(t, "RegisterToken", got, ok, "rt-0123456789")
-	got, ok = rerun.BootstrapSecret("prod-qits-bootstrap")
-	bootstrapStateTestHas(t, "BootstrapSecret", got, ok, "one")
-}
-
 func TestBootstrapStateAWrittenFileReadsBackTheSame(t *testing.T) {
 	file := bootstrapStateTestFile(t, "")
 	client := model.BootstrapClientID("prod")

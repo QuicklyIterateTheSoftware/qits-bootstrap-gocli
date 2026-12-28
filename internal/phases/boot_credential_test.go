@@ -108,8 +108,8 @@ func TestPipelineTheSeedDeployWaitKeepsWaitingThroughARefusedMint(t *testing.T) 
 	})
 	pc := &recorder{}
 
-	missed, err := newPipelinePhases(b).missedDeployment(context.Background(), pc, "qits-system-go",
-		pipelineTestEnvRelease, deploymentBaseline{})
+	missed, err := newPipelinePhases(b).missedDeployment(context.Background(), pc,
+		pipelineTestHanded(""), deploymentBaseline{})
 	if err != nil || missed != "" {
 		t.Fatalf("missed %q, err %v", missed, err)
 	}
@@ -126,14 +126,14 @@ func TestPipelineNoEarlierDeploymentIsABaselineThatMatchesNoRow(t *testing.T) {
 		pipelineTestEnvRow("", "qits-system-go", pipelineTestEnvRelease, "ACTIVE", "prod-qits-system-go.1")).Body)
 	b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
 
-	missed, err := newPipelinePhases(b).missedDeployment(context.Background(), &recorder{}, "qits-system-go",
-		pipelineTestEnvRelease, deploymentBaseline{})
+	missed, err := newPipelinePhases(b).missedDeployment(context.Background(), &recorder{},
+		pipelineTestHanded(""), deploymentBaseline{})
 	if err != nil || missed != "" {
 		t.Fatalf("missed %q, err %v", missed, err)
 	}
 	// An earlier row with that blank id is stale, and the wait runs out on it.
-	missed, err = newPipelinePhases(b).missedDeployment(context.Background(), &recorder{}, "qits-system-go",
-		pipelineTestEnvRelease, deploymentBaseline{id: "", held: true})
+	missed, err = newPipelinePhases(b).missedDeployment(context.Background(), &recorder{},
+		pipelineTestHanded(""), deploymentBaseline{id: "", held: true})
 	if err == nil && missed == "" {
 		t.Error("a stale row ended the wait")
 	}

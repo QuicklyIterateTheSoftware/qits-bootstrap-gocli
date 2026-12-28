@@ -553,6 +553,19 @@ func rows() []row {
 			}
 			return want(found, "no deployment of %s", op.Params["applicationName"])
 		})
+	// A refused version's request (qits-5531). gateDetail and declinedBy are read too, but the recording
+	// holds them null: its request is one that deployed.
+	add(deployments, phase("deploy-<application>, seed-deploy-<application>, bumps-on"), "an application deployed in an environment", "listDeploymentRequests",
+		[]string{"$.deploymentRequests[*].id", "$.deploymentRequests[*].applicationName", "$.deploymentRequests[*].qualityGate",
+			"$.deploymentRequests[*].gateSettledAt"}, nil, viaHTTP,
+		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
+			p := op.Params
+			_, found, err := pdAPI(base).NewestRequest(ctx, p["repoId"], p["applicationName"], p["version"])
+			if err != nil {
+				return err
+			}
+			return want(found, "no deployment request of %s", p["applicationName"])
+		})
 
 	// qits-idp ------------------------------------------------------------------------------------
 	add(idp, phase("every phase that presents a machine token"), "a service client calling its peers", "issueToken",
@@ -568,18 +581,6 @@ func rows() []row {
 			}
 			return want(token.Value != "", "no token")
 		})
-	add(idp, phase("register-token"), "a service client with the system role", "mintRegisterToken",
-		[]string{"$.token"}, caller, viaHTTP,
-		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			if err := callerIs(op, op.Params["callerClientId"], op.Params["clientSecret"]); err != nil {
-				return err
-			}
-			a := idpAPI(base).MintRegisterToken(ctx, op.Params["callerClientId"], op.Params["clientSecret"])
-			return want(api.Text(api.Parse(a.Body), "token") != "", "no token in %s", a.Describe())
-		})
-	// Stated here, for the recording has no body: the ttl is optional. expiresAt is read when it is
-	// there, and an idp from before qits-5478 names none, so it is not in the row.
-	out[len(out)-1].Body, out[len(out)-1].BodyType = []byte(api.RegisterTokenAsk), "application/json"
 	serviceClients := func(base string, op contracts.Operation) (*api.ServiceClientsAPI, error) {
 		id, secret, err := callerPair(op)
 		return api.NewServiceClientsAPI(api.NewHTTP(), base+"/idp", id, secret), err

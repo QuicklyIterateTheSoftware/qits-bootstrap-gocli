@@ -60,6 +60,17 @@ too:
     go build -o target/qits-bootstrap ./cmd/qits-bootstrap
     ./target/qits-bootstrap unwrap --dry-run
 
+## The first account
+
+The closing report ends with one command, to run on your own computer:
+
+    ssh -t -D 1080 <user>@<server> 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=prod-qits-idp-goservice | head -n1) /work/qits-idp-goservice connect-device && sleep 1h'
+
+(`prod` is `QITS_ENV_NAME`. `<user>` is a user of the server who is allowed to use docker, such as `root`.) It prints a link of the idp that connects one device to the private network
+and then makes an account, an admin. It is also the way back for whoever lost every device; the README of
+qits-idp-goservice describes it. The bootstrap makes no token itself, so none is left in a file or a log
+(qits-5482).
+
 ## When `.qits-bootstrap.env` is lost
 
 The bootstrap records the passwords and secrets it makes in `.qits-bootstrap.env`, at the root of the

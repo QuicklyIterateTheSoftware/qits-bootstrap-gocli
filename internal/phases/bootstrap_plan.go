@@ -203,10 +203,6 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	phases = append(phases, seed.registryTlsHandoff())
 	phases = append(phases, pipeline.seedStackUp())
 	phases = append(phases, pipeline.seedHealth())
-	// The earliest point the idp answers, which is all this needs: the token is a row in
-	// postgres, so it outlives every redeploy that follows. Once per installation — a rerun
-	// that finds one recorded mints nothing.
-	phases = append(phases, pipeline.registerToken())
 	// DNS-01 issuance belongs to qits-certificates (qits-3273). It serves the temporary
 	// platform-CA certificate from its first start and orders the real one over DNS-01, with
 	// the operator's Hetzner token; bootstrap neither runs certbot nor holds a challenge.

@@ -316,6 +316,26 @@ func TestSeedDockerfileTheEditGoesBehindTheFlagsOfAGoBuild(t *testing.T) {
 	}
 }
 
+// One step downloads the modules and builds, with the caches both share (qits-5565): the download
+// is replaced, the build and the cache mounts stay, the secrets go.
+func TestSeedDockerfileADownloadThatAlsoBuildsKeepsItsBuild(t *testing.T) {
+	const file = "FROM golang:1 AS build\nCOPY . .\n" +
+		"RUN --mount=type=cache,target=/root/.cache/go-build \\\n    --mount=type=cache,target=/go/pkg/mod \\\n" +
+		"    --mount=type=secret,id=qits-client-secret \\\n    set -eu; \\\n" +
+		"    GOPROXY=\"${GOPROXY:-https://registry.qits.$QITS_DOMAIN/artifacts/go/go,off}\"; \\\n    status=0; \\\n" +
+		"    go mod download || status=$?; \\\n    [ \"$status\" = 0 ] || exit \"$status\"; \\\n" +
+		"    GOPROXY=off go build -o /out/x . \\\n && GOPROXY=off go build -o /out/y ./y\n"
+	seed := seedTestOK(t)(SeedLocalGo(file, "x/docker/Dockerfile", seedTestGoModules(t)))
+	_, step, _ := strings.Cut(seed, "COPY . .\n")
+	if !strings.HasPrefix(step, "RUN --mount=type=bind,from=qits-m2,target=/qits-m2 \\\n    --mount=type=cache,target=/root/.cache/go-build \\\n"+
+		"    --mount=type=cache,target=/go/pkg/mod \\\n    set -eu; \\\n    go mod edit -replace=") ||
+		!strings.HasSuffix(step, "; \\\n    GOPROXY=https://proxy.golang.org,off go mod download; \\\n"+
+			"    GOPROXY=off go build -o /out/x . \\\n && GOPROXY=off go build -o /out/y ./y\n") {
+		t.Error(step)
+	}
+	seedTestLacks(t, seed, "secret", "status")
+}
+
 // seedTestGoService is the shape every Go service's case asserts: every platform module it pins
 // points at the volume, in the download and in the build, and nothing a build runs names a
 // platform host.

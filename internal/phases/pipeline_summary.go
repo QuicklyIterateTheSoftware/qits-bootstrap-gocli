@@ -123,14 +123,7 @@ func (p *pipelinePhases) summary() engine.Phase {
 				return err
 			}
 			add(pipelineRegistryLoginLines(b.Config.IdpDialURL(), registry, env, stateFile)...)
-			add(pipelineRegisterLines(idp+"/idp/register", door,
-				"https://"+api.EdgeHost("public", apex)+"/onboarding",
-				publicIP, b.State.RegisterToken,
-				b.State.RegisterTokenRecorded, b.State.RegisterTokenEnds, stateFile,
-				pipelineDeviceTokenLines(b.Config.IdpDialURL(), "http://"+
-					model.WireAlias("onboarding", env)+":8080/onboarding", env,
-					stateFile),
-				pipelineMintLines(b.Config.IdpDialURL(), env, stateFile))...)
+			add(pipelineRegisterLines(pipelineConnectDevice(publicIP, env), door)...)
 			add("ipv6:      ONE HOST RULE, and without it every vhost client HANGS rather " +
 				"than fails. The")
 			add("           launcher installs it on each run, so it is already in place " +

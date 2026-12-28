@@ -3,7 +3,6 @@ package phases
 import (
 	"context"
 	"net"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -11,158 +10,49 @@ import (
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
-	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
-	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 )
 
 // --- the first account ------------------------------------------------------------------------
 
-// registerToken is THE KEY TO THE FIRST ACCOUNT, minted once per installation. A person registers
-// at /idp/register with it, gets an admin, and the token is spent — so it is minted here, printed
-// by the closing report and recorded beside the client secrets.
+// pipelineRegisterLines is THE FIRST ACCOUNT IN THE CLOSING REPORT (qits-4837), and the way back for
+// somebody who lost every device: the same command (qits-5482).
 //
-// ONCE, AND THE RECORDED VALUE IS WHAT MAKES IT ONCE. The idp mints a fresh token on every call
-// and every one of them creates an admin, so a boot that minted on each rerun would leave a pile
-// of live keys to this platform behind it. A rerun that finds IDP_REGISTER_TOKEN in
-// .qits-bootstrap.env mints nothing — whether the first account exists yet or not, which is the
-// same answer for both and needs no question asked of the idp. A lost or ended token is replaced by
-// hand, with the closing report's command.
+// WHY THE COMMAND GOES THROUGH THIS HOST. The idp is private, and a device joins the private network
+// with a link of the idp, which only an admin can make. Whoever has SSH to this server owns the idp's
+// database anyway, so the idp's own binary makes one there. The bootstrap mints nothing: a token of its
+// own would make an admin and lie in a file for days.
 //
-// HERE BECAUSE THIS IS THE FIRST POINT THE IDP ANSWERS, and a row it writes outlives every
-// redeploy after it — the store is postgres, not the container. It is dialled with the
-// BOOTSTRAP's static client: minting is a static client's right and a commissioned credential may
-// not make a person, and the bootstrap's is the one static pair this program holds. It was the
-// edge's until the seed clients moved to the idp — the edge's secret is the deployer registry's
-// now, and borrowing it here would mean reading a row back to make one call.
+// WHY -D. This boot brings up no public ingress, so the link leads to the idp's private page. This host
+// has joined the network (host-join), and its resolver sends the platform's names into the tunnel. So
+// SSH's SOCKS proxy reaches that page by its own name, over its own certificate, which is what a
+// passkey is bound to. The command stays open for as long as the link is good.
 //
-// A REFUSAL WARNS AND THE BOOT GOES ON. Nothing this platform runs waits on a person registering,
-// and the closing report says how to mint one by hand (pipelineMintLines).
-func (p *pipelinePhases) registerToken() engine.Phase {
-	b := p.boot
-	return engine.Phase{ID: "register-token", Title: "mint the first account's register token", Action: func(ctx context.Context, pc engine.PhaseContext) error {
-		if b.State.RegisterTokenRecorded {
-			return engine.Skip("an earlier run minted one — it is in " + platform.BootstrapStateFileName)
-		}
-		client := b.State.BootstrapClientID
-		secret := b.State.BootstrapSecret
-		url := b.Config.IdpDialURL() + "/api/register-tokens"
-		pc.Status("POST " + url + " as " + client)
-		response := b.Idp.MintRegisterToken(ctx, client, secret)
-		if !response.OK() {
-			pc.Warn("no register token: " + url + " answered " + response.Describe() +
-				". Nobody can register the first account until one is minted; the " +
-				"closing report has the command.")
-			return nil
-		}
-		answer := api.Parse(response.Body)
-		token, ends := api.Text(answer, "token"), api.Text(answer, "expiresAt")
-		if strings.TrimSpace(token) == "" {
-			pc.Warn("no register token: " + url + " answered " + strconv.Itoa(response.Status) +
-				" with no 'token' field. The closing report has the command to mint one.")
-			return nil
-		}
-		// Recorded before it is printed: a token this run holds and never wrote down is a token
-		// lost to a closed terminal, and the next run would mint a second one.
-		state := platform.NewBootstrapState(filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName))
-		state.Put(platform.BootstrapRegisterTokenKey, token)
-		state.Put(platform.BootstrapRegisterTokenEndsKey, ends) // blank too: not the end of an older token
-		if err := state.Write(); err != nil {
-			return err
-		}
-		b.State.RegisterToken, b.State.RegisterTokenEnds = token, ends
-		// Not logged here. The closing report prints it once, where a person is reading.
-		pc.Log("  minted and recorded in " + state.File())
-		pc.Note("minted")
-		return nil
-	}}
+// door is the project's door, where the landing app would be.
+func pipelineRegisterLines(connect, door string) []string {
+	return []string{
+		"register:  THE FIRST ACCOUNT, and the way back for whoever lost every device. On your own " +
+			"computer, run",
+		"           this, with a user of this server who may use docker for <user>:",
+		"             " + connect,
+		"           It prints a link that is good for one hour and one device, and how to open it. The " +
+			"page connects",
+		"           that device to the private network and then makes your account, an admin. Leave the " +
+			"command open",
+		"           until then; Ctrl-C ends it. Run it again for another link.",
+		"           On a certificate warning, stop: the Let's Encrypt certificate is not there yet.",
+		"           Registering then opens " + door + "/, where no app answers yet. That is expected.",
+		"           For a further device of somebody who can still sign in, add --user <username> after " +
+			"connect-device.",
+	}
 }
 
-// pipelineRegisterLines is THE FIRST LOGIN, STEP BY STEP, IN THE CLOSING REPORT (qits-4837).
-//
-// WHY IT GOES THROUGH THIS HOST. The idp is private, a private name answers only inside the
-// platform's network, and joining that network takes a token only an admin can mint. This host
-// has joined (host-join), and its resolver sends the platform's names into the tunnel. So SSH's
-// SOCKS proxy reaches every private host by its own name, over its own certificate, which is what
-// a passkey is bound to. Nothing is opened to anyone. One forwarded port would not do: the login
-// page and its passkey need the idp's own name.
-//
-// WHY STEP 4 IS A COMMAND AND NOT A PAGE (qits-4841): the page that mints an onboarding token is
-// qits-landing-app's, and this boot does not deploy that app. The redeeming needs no app:
-// qits-onboarding serves it on the public host.
-//
-// THE TOKEN IS PRINTED ON THE RUN THAT MINTED IT AND ON NO OTHER. A credential reprinted by every
-// boot is on every screen and in every run log. After that the state file holds it, and a run with
-// none says how to mint one, because its phase only warned.
-//
-// ends is when the token ends, as the idp said it; "" is an older idp, which names no end.
-//
-// door is the project's door, where the landing app would be; onboarding the public page that
-// redeems an onboarding token; deviceToken the commands of pipelineDeviceTokenLines; mint the
-// commands of pipelineMintLines.
-func pipelineRegisterLines(registerURL, door, onboarding, publicIP, minted string, recorded bool,
-	ends, stateFile string, deviceToken, mint []string) []string {
-	fresh := strings.TrimSpace(minted) != ""
-	lines := []string{
-		"register:  THE FIRST LOGIN. The login page is private, so go through this server " +
-			"with SSH:",
-		"           1. On your own computer, run this and leave it open:",
-		"                ssh -N -D 1080 <user>@" + publicIP,
-		"           2. Open a browser that sends everything through it, name lookups too:",
-		"                google-chrome --user-data-dir=\"$HOME/qits-first-login\" \\",
-		"                  --proxy-server=socks5://127.0.0.1:1080",
-		"              In Firefox: Settings, Network Settings, Manual proxy, SOCKS Host " +
-			"127.0.0.1,",
-		"              Port 1080, SOCKS v5, and tick \"Proxy DNS when using SOCKS v5\".",
-		"           3. There, open " + registerURL + " and register.",
-		"              On a certificate warning, stop: the Let's Encrypt certificate is not " +
-			"there yet.",
-		"              Registering then opens " + door + "/, where no app answers yet. " +
-			"That is expected.",
-	}
-	if fresh {
-		lines = append(lines,
-			"              The ONE-TIME token makes one user, an admin:",
-			"                "+minted,
-			"              It is printed only here and kept in "+stateFile+".")
-		if ends != "" {
-			lines = append(lines, "              It ends at "+ends+", used or not.")
-		}
-	} else if recorded {
-		lines = append(lines,
-			"              The ONE-TIME token is IDP_REGISTER_TOKEN in "+stateFile+".",
-			"              It is spent once an account exists.")
-		if ends != "" {
-			lines = append(lines, "              It ends at "+ends+", used or not. After that, mint another "+
-				"with the last command below.")
-		} else {
-			lines = append(lines, "              It may have ended. If it is refused, mint another with the "+
-				"last command below.")
-		}
-	} else {
-		lines = append(lines, "              This run minted NO token. Mint one with the command below.")
-	}
-	lines = append(lines, "           4. On this server, mint a token for your computer or phone. First find "+
-		"your user's id:")
-	lines = append(lines, deviceToken...)
-	lines = append(lines,
-		"           5. The answer's \"token\" works once, within 24 hours. Redeeming it joins "+
-			"the private network:",
-		"              - On Linux with Docker, run this there and paste the token when it asks:",
-		"                  curl -fsSL "+onboarding+" | sh",
-		"                It installs the qits CLI and prints the sign-in command. A browser "+
-			"needs the proxy",
-		"                configuration http://127.0.0.1:47813/proxy.pac.",
-		"              - On any other computer or phone, install the WireGuard app, open the "+
-			"answer's",
-		"                \"pageUrl\" there and import the config the page makes.",
-		"              After that you need neither SSH nor its proxy. Once signed in, "+
-			"`qits onboarding tokens",
-		"              mint` makes the next token.",
-		"           Another register token, when this one is lost or has ended. Run on this "+
-			"server; each one makes an admin and lasts 7 days:")
-	lines = append(lines, mint...)
-	return lines
+// pipelineConnectDevice is that one command. It is in the README of qits-idp-goservice too. Two
+// containers run while the idp is being replaced: docker lists the newest first. The bootstrap does not
+// know who may sign in to this host, so the person puts their user in.
+func pipelineConnectDevice(server, envName string) string {
+	return "ssh -t -D 1080 <user>@" + server + " 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=" +
+		model.WireAlias("idp", envName) + " | head -n1) /work/qits-idp-goservice connect-device && sleep 1h'"
 }
 
 // pipelineRegistryLoginLines is a credential for this workstation, to pull from the registry and
@@ -186,24 +76,6 @@ func pipelineRegistryLoginLines(idpURL, registry, envName, stateFile string) []s
 		"             docker login "+registry+" -u <clientId>",
 		"           Hand it back when the workstation is done with it: DELETE "+
 			"/idp/api/clients/<clientId>.")
-	return lines
-}
-
-// pipelineMintLines is the mint registerToken makes, for a person on this host.
-func pipelineMintLines(idpURL, envName, stateFile string) []string {
-	return pipelineClientCurl(envName, stateFile, "-H 'Content-Type: application/json' \\",
-		"-d '"+api.RegisterTokenAsk+"' \\", idpURL+"/api/register-tokens")
-}
-
-// pipelineDeviceTokenLines is the mint of a DEVICE onboarding token at qits-onboarding. A service
-// client has to name the user the token is for by the idp's id, which no page shows, so the first
-// command lists the users.
-func pipelineDeviceTokenLines(idpURL, onboardingURL, envName, stateFile string) []string {
-	lines := pipelineClientCurl(envName, stateFile, idpURL+"/api/user-subjects")
-	lines = append(lines, "              Then, with that \"subject\" in place of <subject>:")
-	lines = append(lines, pipelineClientCurl(envName, stateFile, "-H 'Content-Type: application/json' \\",
-		"-d '{\"kind\":\"DEVICE\",\"label\":\"first\",\"ownerUserId\":\"<subject>\"}' \\",
-		onboardingURL+"/api/tokens")...)
 	return lines
 }
 

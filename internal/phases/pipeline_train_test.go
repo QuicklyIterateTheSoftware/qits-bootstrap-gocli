@@ -21,7 +21,7 @@ func pipelineTestTrainRequestIn(state, extra string) api.Node {
 }
 
 func pipelineTestTrainHelp(request api.Node, url string) string {
-	return pipelineRequestHelp(request, url, "prod", "/srv/qits/.qits-bootstrap.env")
+	return pipelineRequestHelp(request, url, "prod", "/srv/qits/.qits-bootstrap.env", "203.0.113.7")
 }
 
 func pipelineTestTrainContains(t *testing.T, label, text string, wanted ...string) {
@@ -148,7 +148,7 @@ func TestPipelineAStoppedRequestNamesCommandsThatNeedNoWebApp(t *testing.T) {
 	pipelineTestTrainLacks(t, "obsolete", obsolete, "-X POST")
 	folded := pipelineTestTrainHelp(pipelineTestTrainRequestIn("FOLDED", `,"approvalRequired":true`), url)
 	pipelineTestTrainContains(t, "folded", folded, "qits release-request approve --project=qits --request=r",
-		"IDP_REGISTER_TOKEN")
+		pipelineConnectDevice("203.0.113.7", "prod"))
 	pipelineTestTrainLacks(t, "folded", folded, "-X POST")
 }
 

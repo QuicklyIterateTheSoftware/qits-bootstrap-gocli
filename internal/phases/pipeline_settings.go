@@ -3,6 +3,7 @@ package phases
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -290,8 +291,12 @@ func (p *pipelinePhases) startAgain(ctx context.Context, pc engine.PhaseContext,
 	if err := p.putHeldBack(ctx, application, env, what, what.Open); err != nil {
 		return err
 	}
-	answer, err := b.Pd.SoftwareReleased(ctx, b.StorageID(what.Model), b.ProjectSlug(),
-		model.Repo(what.Model), application, version)
+	answer, handed, err := p.handOver(ctx, b.StorageID(what.Model), model.Repo(what.Model), application,
+		version)
+	if api.IllegalState(err) {
+		pc.Warn(err.Error() + ", so " + application + " still " + what.Stands + ". Rerun to try again")
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -300,8 +305,15 @@ func (p *pipelinePhases) startAgain(ctx context.Context, pc engine.PhaseContext,
 			answer.Describe() + ". It still " + what.Stands + ". Rerun to try again")
 		return nil
 	}
-	landed, err := p.awaitDeployment(ctx, pc, application, version,
+	landed, err := p.awaitDeployment(ctx, pc, handed,
 		deploymentBaseline{id: api.Text(live, "id"), held: true})
+	var refused *deploymentRefused
+	if errors.As(err, &refused) {
+		// The setting is open already, so any later deployment brings it into effect.
+		pc.Warn(refused.what() + "\nSo " + application + " still " + what.Stands +
+			", until its next release is deployed")
+		return nil
+	}
 	if err != nil {
 		return err
 	}
