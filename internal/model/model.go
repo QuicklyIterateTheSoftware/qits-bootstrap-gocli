@@ -232,10 +232,9 @@ const (
 // qits-release request per repository, and a consumer's request waits until qits-maintenance knows
 // what its producers released. Both have no block in the seed STACK.
 //
-// qits-onboarding joined with the Go qits-system (qits-4784): declaring a target, or giving it a
-// new registration token, answers 503 until qits-onboarding has minted the token of the install
-// line. So without it this host's own target could never register. It has no block in the seed
-// STACK either.
+// qits-onboarding joined with the Go qits-system (qits-4784), which asked it for a token of the
+// install line. It does so no more (qits-5481), so nothing of the boot needs it, and it leaves with
+// the service (qits-5477). It has no block in the seed STACK either.
 var Core = []string{
 	Artifacts, Githost, Projects,
 	Deployments, "idp", Certificates, Events, "system",
