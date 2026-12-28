@@ -78,9 +78,9 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"\tpath = components/qits-agents/qits-coding-agents\n" +
 				"\turl = ../qits-coding-agents.git\n",
 			platform: []string{"coding-agents", "spa-idp", "toggles-goservice"},
-			sources:  []string{"coding-agents", "spa-idp", "toggles-goservice", "bootstrap-gocli", "landing-app", "onboarding"}},
+			sources:  []string{"coding-agents", "spa-idp", "toggles-goservice", "bootstrap-gocli", "landing-app"}},
 		// A retired repository the wrapper still declares is skipped (qits-4264, qits-4662,
-		// qits-4628, qits-4858).
+		// qits-4628, qits-4858, qits-5483).
 		{name: "retired repositories are excluded from the build list",
 			gitmodules: "[submodule \"qits-system-runner-daemon\"]\n" +
 				"\tpath = components/qits-system/qits-system-runner-daemon\n" +
@@ -91,6 +91,9 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"[submodule \"qits-docs-service\"]\n" +
 				"\tpath = components/qits-docs/qits-docs-service\n" +
 				"\turl = ../qits-docs-service.git\n" +
+				"[submodule \"qits-onboarding-goservice\"]\n" +
+				"\tpath = components/qits-onboarding/qits-onboarding-goservice\n" +
+				"\turl = ../qits-onboarding-goservice.git\n" +
 				"[submodule \"qits-toggles-service\"]\n" +
 				"\tpath = components/qits-toggles/qits-toggles-service\n" +
 				"\turl = ../qits-toggles-service.git\n" +
@@ -117,7 +120,7 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"\tpath = components/qits-toggles/qits-toggles-goservice\n" +
 				"\turl = ../qits-toggles-goservice.git\n",
 			platform: []string{"toggles-goservice"},
-			sources:  []string{"toggles-goservice", "bootstrap-gocli", "landing-app", "onboarding"}},
+			sources:  []string{"toggles-goservice", "bootstrap-gocli", "landing-app"}},
 		// Defense-in-depth (qits-3743): an archived_ entry still present in .gitmodules is
 		// excluded from PlatformRepos and SourceRepos while normal repositories stay included.
 		{name: "archived repositories in gitmodules are excluded from the build list",
@@ -137,7 +140,7 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"\tpath = components/qits-agents/qits-coding-agents\n" +
 				"\turl = ../qits-coding-agents.git\n",
 			platform: []string{"coding-agents", "toggles-goservice"},
-			sources:  []string{"coding-agents", "toggles-goservice", "bootstrap-gocli", "landing-app", "onboarding"}},
+			sources:  []string{"coding-agents", "toggles-goservice", "bootstrap-gocli", "landing-app"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

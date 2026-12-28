@@ -1234,19 +1234,19 @@ func TestTheNewestCalverTagIsTheRelease(t *testing.T) {
 	}
 }
 
-// Three repositories the boot reads and never hosts (qits-889): the pact consumers that are no part
-// of the pipeline — this Go CLI since it replaced the Java one (qits-4295), and the landing app —
-// and qits-onboarding, whose golden masters a go.mod pins (qits-5482). Cloned — they are in the source list — and named nowhere a repository gets
-// created, pushed or replayed. qits-platform-access-monorepo was the third until it had to deploy
+// Two repositories the boot reads and never hosts (qits-889): the pact consumers that are no part
+// of the pipeline — this Go CLI since it replaced the Java one (qits-4295), and the landing app.
+// Cloned — they are in the source list — and named nowhere a repository gets created, pushed or
+// replayed. qits-platform-access-monorepo was the third until it had to deploy
 // (qits-3494); phase 1 still reads its binary pin and pacts.
 func TestTheReadOnlyRepositoriesAreClonedButNeverHosted(t *testing.T) {
 	e := fixtureEstate(t)
-	eq(t, "read only", model.ReadOnlyRepos, []string{"bootstrap-gocli", "landing-app", "onboarding"})
+	eq(t, "read only", model.ReadOnlyRepos, []string{"bootstrap-gocli", "landing-app"})
 	hasAll(t, "source repos", e.SourceRepos(), e.Repos()...)
 	hasAll(t, "source repos", e.SourceRepos(), model.ReadOnlyRepos...)
 	hasNone(t, "repos", e.Repos(), model.ReadOnlyRepos...)
 	for repository, want := range map[string]string{"qits-landing-app": "landing-app", "qits-idp-frontend": "spa-idp",
-		"qits-bootstrap-gocli": "bootstrap-gocli", "qits-onboarding-goservice": "onboarding"} {
+		"qits-bootstrap-gocli": "bootstrap-gocli"} {
 		got, _ := model.SourceNameOf(repository)
 		eq(t, repository, got, want)
 	}
@@ -1271,9 +1271,7 @@ func TestDeferredToPhaseFourIsExactlyTheSatellitesAndNotBuiltWhatTheTrainNeverRe
 	// qits-maintenance and qits-release left it: the seed builds them (qits-4061).
 	sameSet(t, "not built", names(model.NotBuilt), []string{"oci-workspace-editor",
 		// qits-4841: read, and never released by the train. bootstrap-javalib left with qits-4295.
-		"landing-app",
-		// qits-5482: a new platform has the idp for this.
-		"onboarding"})
+		"landing-app"})
 	hasNone(t, "deferred", names(model.DeferredToPhase4), names(model.NotBuilt)...)
 	for _, reason := range append(slices.Clone(model.DeferredToPhase4), model.NotBuilt...) {
 		if strings.TrimSpace(reason.Reason) == "" {
