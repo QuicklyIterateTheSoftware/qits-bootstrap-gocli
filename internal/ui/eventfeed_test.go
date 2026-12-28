@@ -52,6 +52,29 @@ func TestOneEventIsOneLine(t *testing.T) {
 			`"name":"BuildSuccessful","occurredAt":"2026-08-10T14:20:00Z"`,
 			`{"repoId":"qits-stt","branch":"main"}`),
 			time.UTC, "14:20:00 BuildSuccessful qits-stt"},
+		// What qits-release sends (its internal/events), with and without the ids beside the names.
+		{"a release request is its qualified id, which names the repository too", envelope(
+			`"name":"ReleaseRequestChanged","occurredAt":"2026-08-10T14:20:00Z"`,
+			`{"projectSlug":"qits","repoId":"3f2b-uuid","repoName":"qits-stt","releaseRequestQualifiedId":"qstt-rr-7"}`),
+			time.UTC, "14:20:00 ReleaseRequestChanged qstt-rr-7"},
+		{"a release is its repository and version, not its request", envelope(
+			`"name":"SCMRelease","occurredAt":"2026-08-10T09:05:00Z"`,
+			`{"repositoryName":"qits-stt","version":"2026.810.090500","releaseRequestQualifiedId":"qstt-rr-7"}`),
+			time.UTC, "09:05:00 SCMRelease qits-stt 2026.810.090500"},
+		{"a moved source has no request of its own", envelope(
+			`"name":"ReleaseRequestSourceMoved","occurredAt":"2026-08-10T14:20:00Z"`,
+			`{"repoId":"3f2b-uuid","repoName":"qits-stt","fromQualifiedId":"qstt-rr-7","toQualifiedId":"qstt-rr-8"}`),
+			time.UTC, "14:20:00 ReleaseRequestSourceMoved qits-stt"},
+		{"a branch's delivery is its repository", envelope(
+			`"name":"BranchDeliveryChanged","occurredAt":"2026-08-10T14:20:00Z"`,
+			`{"repository":"qits-stt","branch":"ticket/qits-1","qualifiedId":"qstt-rr-7","step":"JOINED"}`),
+			time.UTC, "14:20:00 BranchDeliveryChanged qits-stt"},
+		{"a push is its repository's name, not its id", envelope(
+			`"name":"SCMPublishCommit","occurredAt":"2026-08-10T14:20:00Z"`, `{"repoId":"3f2b-uuid","repoName":"qits-stt"}`),
+			time.UTC, "14:20:00 SCMPublishCommit qits-stt"},
+		{"a target is its name", envelope(
+			`"name":"TargetChanged","occurredAt":"2026-08-10T14:20:00Z"`, `{"targetId":"9c1d-uuid","targetName":"runner"}`),
+			time.UTC, "14:20:00 TargetChanged runner"},
 		{"an event with nothing to name falls back to its description",
 			`{"name":"Reconciled","occurredAt":"2026-08-10T14:20:00Z","payload":"{}",` +
 				`"description":"the deployer adopted three containers"}`,

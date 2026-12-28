@@ -38,8 +38,11 @@ const (
 	maxDescription = 100
 )
 
-// subjects are the payload fields that say WHICH thing an event is about, most specific first.
-var subjects = []string{"packageName", "repositoryName", "repository", "repoId", "application"}
+// subjects are the payload fields that say WHICH thing an event is about: the names, most specific
+// first, and last repoId, a technical id, for a service that sends no name beside it. repository is
+// after the names because in some events of before it is an id too.
+var subjects = []string{"packageName", "repositoryName", "releaseRequestQualifiedId", "repoName", "repository",
+	"application", "targetName", "repoId"}
 
 // EventFeed is the platform's events, followed for as long as the boot runs and fed to the
 // displays.
