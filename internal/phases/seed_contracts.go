@@ -27,9 +27,7 @@ import (
 //     as reactors (seedReactors), so a pin spelled any other way is still found by its coordinate;
 //   - every SeedSeedLibraries root pom at every version maven-seed builds: a contracts kit
 //     COMPILES against its provider's golden masters, and a consumer resolving the kit resolves
-//     those transitively;
-//   - the root pom of qits-platform-access-monorepo at the releases workspaceImages names, and of
-//     the Java node mirror at the releases mirrorNodePins names.
+//     those transitively.
 //
 // A pom that is not there is "" (Java's null), which platform.MavenContractPins reads as absent.
 func (s *seedPhases) contractPoms(ctx context.Context, pc engine.PhaseContext) ([]string, error) {
@@ -56,28 +54,6 @@ func (s *seedPhases) contractPoms(ctx context.Context, pc engine.PhaseContext) (
 		poms = append(poms, string(content))
 		for _, version := range pinned.ExtraVersions(library) {
 			text, _ := b.Git.FileAt(ctx, b.State.RepoDir(library), version, platform.MavenRootPom)
-			poms = append(poms, text)
-		}
-	}
-	// THE WORKSPACE-SIDE NATIVE BUILD (qits-889): the qits binary at the tags workspaceImages
-	// names. Its suite's pacts and golden masters are pinned in its root pom like everyone else's.
-	// qits-workspace-godaemon (qits-4214) is a Go module and has no pom.xml.
-	workspace, err := s.workspaceImages(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, version := range workspace.Cli {
-		text, _ := b.Git.FileAt(ctx, b.State.RepoDir("platform-access-monorepo"), version, platform.MavenRootPom)
-		poms = append(poms, text)
-	}
-	// And the Java node mirror's, built from its tag as well (qits-4827). The Go one has no pom.
-	mirrors, err := s.mirrorNodePins(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, pin := range mirrors {
-		if pin.Java {
-			text, _ := b.Git.FileAt(ctx, b.State.RepoDir(pin.Repository), pin.Version, platform.MavenRootPom)
 			poms = append(poms, text)
 		}
 	}
@@ -369,9 +345,9 @@ func seedContractApplication(releaseYml, repository string) string {
 // COMPILES against them.
 //
 // NOTHING HERE DIALS A SERVER OF THE PLATFORM'S: the bytes are git archives of the checkouts, the
-// jar is the JDK's jar, and the deploy plugin — pinned, the toolchain seed's rule — is resolved
-// from Maven Central into the shared cache. That is what lets it run before anything of the
-// platform is up. The store's copy is store-seed's, after the idp.
+// jar is the JDK's jar, and the deploy plugin — pinned, because a prefix goal asks the repository
+// which version is newest — is resolved from Maven Central into the shared cache. That is what lets
+// it run before anything of the platform is up. The store's copy is store-seed's, after the idp.
 func (s *seedPhases) seedGoldenMasters() engine.Phase {
 	return s.contractPhase("seed-golden-masters",
 		"pack the golden masters the seed builds resolve into the file repository", false)

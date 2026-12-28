@@ -27,11 +27,10 @@ import (
 //
 // The same reasoning reaches past the FROM lines, into the build itself. A service Dockerfile
 // resolves the platform's own jars from https://registry.qits.$QITS_DOMAIN and Maven Central
-// through https://mirror.qits.$QITS_DOMAIN, derived inside its build RUN; a native build ADDs its
-// two musl tarballs from the same registry. During a bootstrap that is the LIVE platform, or
-// nothing at all. SeedLocalMaven and SeedLocalToolchain point both at the qits-maven-seed volume
+// through https://mirror.qits.$QITS_DOMAIN, derived inside its build RUN. During a bootstrap
+// that is the LIVE platform, or nothing at all. SeedLocalMaven points it at the qits-maven-seed volume
 // instead, handed to the build as the named context SeedM2Context, and Maven Central at its
-// upstream. Both refuse loudly rather than build through a server: a Dockerfile they cannot match,
+// upstream. It refuses loudly rather than build through a server: a Dockerfile it cannot match,
 // or one that still names registry.qits. or mirror.qits. in a RUN or ADD afterwards, stops the
 // phase with the file and the missing line named.
 //
@@ -126,8 +125,7 @@ func seedOnly(dockerfile string) string {
 
 const (
 	// SeedM2Context is the named build context a seed build reads the qits-maven-seed volume
-	// through — the file-layout Maven repository maven-seed and the seed publishes deploy into,
-	// and where seed-toolchain puts the musl tarballs.
+	// through — the file-layout Maven repository maven-seed and the seed publishes deploy into.
 	SeedM2Context = "qits-m2"
 
 	// seedM2Target is where a rewritten build RUN sees that context.
@@ -156,10 +154,6 @@ const (
 	// seedOfflineBuild begins the build in a step that downloads the modules and then
 	// builds: from there on nothing is fetched.
 	seedOfflineBuild = "GOPROXY=off go build"
-
-	// seedCliDownload is the path of the store's qits binaries, which only a download of one
-	// names.
-	seedCliDownload = "/artifacts/daemons/qits-platform-access-cli/"
 )
 
 var (
@@ -236,13 +230,11 @@ func seedRemoveExampleHosts(line string) string {
 // A Go stage beside the Maven build gets the Go rewrite too (qits-2830): qits-network-access
 // builds its node and companion helpers in a golang stage of the same Dockerfile, whose download
 // RUN fetches through the two platform hosts. It pins no platform Go module, so that RUN is
-// replaced by downloads from proxy.golang.org alone. The qits CLI's Go stage pins some
-// (qits-4726): SeedLocalGo points them at the volume.
+// replaced by downloads from proxy.golang.org alone.
 //
-// modules is the platform Go modules of the repository's go.mod; none without one. origin is what
-// to name in a refusal — the Dockerfile's path. It is an error when no RUN names the hosted Maven,
-// or when one still names a platform host after the rewrite.
-func SeedLocalMaven(dockerfile, origin string, modules []model.GoModule) (string, error) {
+// origin is what to name in a refusal — the Dockerfile's path. It is an error when no RUN names the
+// hosted Maven, or when one still names a platform host after the rewrite.
+func SeedLocalMaven(dockerfile, origin string) (string, error) {
 	var out []string
 	rewritten := 0
 	for _, instruction := range seedInstructions(dockerfile) {
@@ -267,7 +259,7 @@ func SeedLocalMaven(dockerfile, origin string, modules []model.GoModule) (string
 	result := strings.Join(out, "")
 	for _, instruction := range seedInstructions(result) {
 		if seedIsInstruction(instruction, "RUN") && strings.Contains(instruction, "go mod download") {
-			return SeedLocalGo(result, origin, modules)
+			return SeedLocalGo(result, origin, nil)
 		}
 	}
 	if _, err := SeedRefuseServers(result, origin); err != nil {
@@ -403,46 +395,6 @@ func seedDownloadDirs(instruction string) []string {
 	return dirs
 }
 
-// SeedLocalToolchain is a native build's two ADD $<NAME>_URL <dest>, as copies out of the local
-// file repository.
-//
-// The tarballs are where seed-toolchain deployed them, at their Maven path under the
-// SeedM2Context context, so each ADD becomes COPY --from=qits-m2 /<store path> <dest> and the
-// *_URL build-args go unread. Bytes that hashed to the Dockerfile's own pin when they were
-// downloaded, then, and no server in between.
-//
-// tarballs is what ReadMuslToolchain found in the same Dockerfile; origin is what to name in a
-// refusal. It is an error when a tarball's ADD is not there, or when any ADD of a *_URL or any
-// platform host survives.
-func SeedLocalToolchain(dockerfile, origin string, tarballs []MuslTarball) (string, error) {
-	result := dockerfile
-	for _, tarball := range tarballs {
-		add := regexp.MustCompile(`(?m)^([ \t]*)ADD[ \t]+\$\{?` + regexp.QuoteMeta(tarball.Arg) +
-			`\}?[ \t]+(\S+)[ \t]*$`)
-		match := add.FindStringSubmatch(result)
-		if match == nil {
-			return "", fmt.Errorf("%s has no `ADD $%s <dest>` line, so the seed build cannot hand "+
-				"it %s out of the qits-maven-seed volume. The Dockerfile changed shape: teach "+
-				"SeedDockerfile.localToolchain the new one rather than let the build fetch the "+
-				"tarball from a server", origin, tarball.Arg, tarball.StorePath())
-		}
-		// As Java's replaceAll with the first match's groups: every such ADD gets the same line.
-		result = add.ReplaceAllLiteralString(result, match[1]+"COPY --from="+SeedM2Context+" /"+
-			tarball.StorePath()+" "+match[2])
-	}
-	for _, instruction := range seedInstructions(result) {
-		if seedIsInstruction(instruction, "ADD") && strings.Contains(instruction, "_URL") {
-			return "", fmt.Errorf("%s still ADDs a *_URL after the seed rewrite (%s), which would "+
-				"fetch from whatever that build-arg names. Teach SeedDockerfile.localToolchain about it",
-				origin, strings.TrimSpace(instruction))
-		}
-	}
-	if _, err := SeedRefuseServers(result, origin); err != nil {
-		return "", err
-	}
-	return result, nil
-}
-
 // SeedRefuseServers is the last word on both rewrites, and the whole check for a seed image that
 // resolves no jars: no RUN and no ADD of a seed build names a platform host. Comments, ARG
 // defaults and FROM lines are not fetched from by the build and are not asked about — the FROM
@@ -531,32 +483,6 @@ func SeedLocalBase(dockerfile, origin, arg, localRef string) (string, error) {
 			"registry", origin, arg, localRef)
 	}
 	return declared.ReplaceAllLiteralString(dockerfile, match[1]+"="+localRef), nil
-}
-
-// SeedLocalCli is the qits binary of a qits-workspace-oci release before qits-4393, from the build
-// context. Its RUN downloads the binary from the registry, at the version in the pom. A seed build
-// has no registry, so a copy of qits takes the place of that RUN. Releases before qits-3748 copy
-// qits themselves and stay as they are.
-func SeedLocalCli(dockerfile, origin, version string) (string, error) {
-	var out []string
-	copied := false
-	for _, instruction := range seedInstructions(dockerfile) {
-		if seedIsInstruction(instruction, "RUN") && strings.Contains(instruction, seedCliDownload) {
-			out = append(out, instruction[:seedKeywordAt(instruction)]+
-				"COPY --chmod=0755 qits /usr/local/bin/qits\n"+
-				"RUN qits --help >/dev/null && echo \"qits="+version+"\" > /etc/qits-cli-version\n")
-			copied = true
-		} else {
-			out = append(out, instruction)
-			copied = copied || (seedIsInstruction(instruction, "COPY") &&
-				strings.Contains(instruction, "qits /usr/local/bin/qits"))
-		}
-	}
-	if !copied {
-		return "", fmt.Errorf("%s neither downloads nor copies the qits binary in a way this boot "+
-			"knows. The Dockerfile changed shape: teach SeedDockerfile.localCli the new one", origin)
-	}
-	return strings.Join(out, ""), nil
 }
 
 // SeedLocalBaseUnset is SeedLocalBase for a base argument declared WITHOUT a default

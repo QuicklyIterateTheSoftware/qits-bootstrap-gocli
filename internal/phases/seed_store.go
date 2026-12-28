@@ -31,8 +31,8 @@ const SeedStoreSeedSubtree = SeedQitsGroupPath
 // store's publish door demands ("only CI may publish", user ruling 2026-09-13 — the bootstrap is
 // the one exception, and it publishes as qits:ci-run or not at all). What phase 4's release
 // replays need from the store is the same set — the libraries at every pinned version, golden
-// masters, pacts (a provider replay resolves them), the musl toolchain tarballs — so it is
-// uploaded from the volume rather than rebuilt.
+// masters, pacts (a provider replay resolves them) — so it is uploaded from the volume rather than
+// rebuilt.
 //
 // ONE container, curl, one PUT per file, the shape `mvn deploy` gives the store's Maven surface
 // (MavenRoutes in qits-registries): a dumb path store whose checksums are verified against the

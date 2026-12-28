@@ -43,7 +43,7 @@ import (
 //     target from qits/qits-system-runner-go at the version qits-system pins, and only that
 //     repository's own release run puts a later image in the store. It is not replayed:
 //     qits-system pins the runner in a file the derivation does not read, and the seed pushes the
-//     pinned image itself.
+//     pinned image itself. qits-mirror-node-godaemon (qits-5049), the node mirror, is the same.
 //   - Gone, and why: qits-ci-runner-daemon (2026-09-30, qits-588, to 2026-10-23, qits-1547) built
 //     the runner that executed every run of a bootstrap until CI runs became leases on a
 //     qits-system target; qits-workspaces-runner-daemon (2026-10-05, qits-626) was a release
@@ -56,12 +56,13 @@ import (
 //     (2026-10-04, qits-796, the docker driver) and qits-bootstrap-javalib (qits-3, the boot-order
 //     library) were pushes the Java bootstrap linked; this Go port replaced both and the Java CLI
 //     (qits-4295), and all three are in model.RetiredRepos the same way.
+//     qits-mirror-node-daemon was the Java node mirror until qits-5049, and is in it too.
 //
 // The replays are the pushes another repository pins at a release version, replayed on a fresh
 // platform because a pin is only as good as the registry behind it (decided in qits-3: being
-// seed-built is no exemption — qits-integrations-quarkus is a seed library and a replay both).
-// Their order is dependency order, and each pair the list used to hold by position is now a
-// manifest edge:
+// seed-built is no exemption — qits-integrations-quarkus was a seed library and a replay both, while
+// a pom pinned it). Their order is dependency order, and each pair the list used to hold by
+// position is now a manifest edge:
 //
 //   - qits-workspace-oci before qits-workspace-godaemon: the daemon's docker/Dockerfile carries
 //     ARG WORKSPACE_BASE=…/qits/workspace-base:<pin> and its build PULLS that image through the

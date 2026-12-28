@@ -25,8 +25,8 @@ func (d Decision) Permitted() bool { return d.Status == 0 }
 // Policy is the complete public policy of the temporary bootstrap ingress.
 //
 // It serves the progress page and nothing else: three GET surfaces, without credentials, and no
-// catch-all route. A seed build resolves nothing through it — the platform's jars and the musl
-// toolchain come out of the qits-maven-seed volume as a named build context — and no phase pushes
+// catch-all route. A seed build resolves nothing through it — the platform's jars and
+// Go modules come out of the qits-maven-seed volume as a named build context — and no phase pushes
 // through it. Any new bootstrap surface must be added here explicitly, with a test, instead of
 // accidentally becoming a general reverse proxy. Java: BootstrapIngressPolicy.
 type Policy struct{}

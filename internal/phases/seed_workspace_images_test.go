@@ -15,12 +15,9 @@ import (
 // them.
 
 // seedWsFile is a whole copy of a file of another repository, in testdata/seed-dockerfiles.
-// qits-platform-access-monorepo.Dockerfile is release 2026.1222.95213 (main, 79d0df65);
-// .one-file.* is c5780d6e of external/qits-4482-one-file, where a Go program carries the Java CLI;
-// .go.* is 9b0013f5 of external/qits-4482-java-frozen, which is only Go. qits-workspace-oci's
-// .pom-pin.* is release 2026.1222.135321, which downloads the CLI at its pom's version;
-// .image-pin.Dockerfile is external/qits-4393-go-cli, which copies the CLI out of an image. A build
-// here cannot read those repositories: copy them again when they change them.
+// qits-platform-access-monorepo.go.* is 9b0013f5 of external/qits-4482-java-frozen, which is only Go;
+// qits-workspace-oci.image-pin.Dockerfile is external/qits-4393-go-cli, which copies the CLI out of
+// an image. A build here cannot read those repositories: copy them again when they change them.
 func seedWsFile(t *testing.T, name string) string {
 	t.Helper()
 	content, err := os.ReadFile(filepath.Join("testdata", "seed-dockerfiles", name))
@@ -64,58 +61,7 @@ func seedWsNoPlatformHost(t *testing.T, seed string, also ...string) {
 	}
 }
 
-func seedWsAssertCliSeedAsksNoPlatformHost(t *testing.T, seed string) {
-	t.Helper()
-	seedWsContains(t, seed,
-		"COPY --from=qits-m2 /eu/wohlben/qits/toolchain/x86_64-linux-musl-native/"+
-			"11.2.1/x86_64-linux-musl-native-11.2.1.tgz /musl.tgz\n",
-		"COPY --from=qits-m2 /eu/wohlben/qits/toolchain/zlib/1.3.1/zlib-1.3.1.tar.gz /zlib.tar.gz\n",
-		"QITS_MAVEN_REPOSITORY_URL:-file:///qits-m2}",
-		"ARG TOOLCHAIN_BASE=quay.io/quarkus/")
-	seedWsNoPlatformHost(t, seed)
-}
-
-// The released CLI: tarball ARGs that name another ARG, and no Go stage.
-func TestSeedTheCliOfTodayIsBuiltFromTheVolume(t *testing.T) {
-	seed, err := seedQitsCliDockerfile(seedWsCliFile(t, "Dockerfile"), "cli", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seedWsAssertCliSeedAsksNoPlatformHost(t, seed)
-	if strings.Contains(seed, "go mod") {
-		t.Error("the CLI of today has no Go stage")
-	}
-}
-
-// The CLI of qits-4482: its Go stages take the platform's module from the volume too.
-func TestSeedTheOneFileCliTakesItsGoModuleFromTheVolume(t *testing.T) {
-	modules, err := model.GoModules(seedWsCliFile(t, "one-file.go.mod.fixture"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed, err := seedQitsCliDockerfile(seedWsCliFile(t, "one-file.Dockerfile"), "cli", modules)
-	if err != nil {
-		t.Fatal(err)
-	}
-	edit := "go mod edit -replace=qits.wohlben.eu/qits-integrations-golib=" +
-		"/qits-m2/go/qits-integrations-golib@2026.1222.115353"
-	if len(modules) != 1 || modules[0].Repository != "qits-integrations-golib" {
-		t.Fatalf("modules = %+v", modules)
-	}
-	source, known := model.SourceNameOf("qits-integrations-golib")
-	if !known || !seedContains(seedWsEstate(t).SourceRepos(), source) {
-		t.Errorf("the boot clones the module's repository: %q", source)
-	}
-	seedWsAssertCliSeedAsksNoPlatformHost(t, seed)
-	seedWsContains(t, seed, "FROM docker.io/library/golang:",
-		edit+"; \\\n    GOPROXY=https://proxy.golang.org,off go mod download\n",
-		edit+" && \\\n    set -eu; \\\n    export GOPROXY=off;")
-	if strings.Contains(seed, "qits-netrc") {
-		t.Error("the seed still builds a netrc")
-	}
-}
-
-// The CLI without Java: no Maven and no tarball, only Go and the platform's module.
+// The CLI is a Go build: no Maven, and the platform's module out of the volume.
 func TestSeedTheGoCliIsBuiltWithoutMaven(t *testing.T) {
 	modules, err := model.GoModules(seedWsCliFile(t, "go.go.mod.fixture"))
 	if err != nil {
@@ -137,32 +83,10 @@ func TestSeedTheGoCliIsBuiltWithoutMaven(t *testing.T) {
 
 // --- the qits CLI in the workspace base (qits-4393) ------------------------------------------
 
-// A base whose pom pins the CLI takes the binary out of the build context.
-func TestSeedAWorkspaceBaseWithThePomPinIsBuiltWithTheSeedsBinary(t *testing.T) {
-	committed := seedWsFile(t, "qits-workspace-oci.pom-pin.Dockerfile")
-	pin, err := seedCliPinOf(committed, seedWsFile(t, "qits-workspace-oci.pom-pin.pom.xml.fixture"), "base")
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed, err := seedWorkspaceBaseDockerfile(committed, "base", "browser:1", pin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pin != (seedCliPin{Version: "2026.1222.95213", Image: false}) {
-		t.Errorf("pin = %+v", pin)
-	}
-	seedWsContains(t, seed, "ARG BROWSER_BASE=browser:1\n",
-		"COPY --chmod=0755 qits /usr/local/bin/qits\nRUN qits --help >/dev/null "+
-			"&& echo \"qits=2026.1222.95213\" > /etc/qits-cli-version\n")
-	if strings.Contains(seed, "qits-cli-pin/pom.xml") {
-		t.Error("the seed still reads the pin's pom")
-	}
-}
-
 // A base that pins the CLI's image takes it from this run's own build of that image.
 func TestSeedAWorkspaceBaseWithTheImagePinIsBuiltOnTheSeedsImage(t *testing.T) {
 	committed := seedWsFile(t, "qits-workspace-oci.image-pin.Dockerfile")
-	pin, err := seedCliPinOf(committed, "", "base")
+	pin, err := seedCliPinOf(committed, "base")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,8 +94,8 @@ func TestSeedAWorkspaceBaseWithTheImagePinIsBuiltOnTheSeedsImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pin != (seedCliPin{Version: "2026.1222.95213", Image: true}) {
-		t.Errorf("pin = %+v", pin)
+	if pin != "2026.1222.95213" {
+		t.Errorf("pin = %s", pin)
 	}
 	seedWsContains(t, seed, "ARG BROWSER_BASE=browser:1\n",
 		"ARG QITS_CLI_IMAGE="+SeedCliImage+":2026.1222.95213\n", "COPY --from=qits-cli ")
@@ -189,17 +113,18 @@ func seedWsRefused(t *testing.T, err error, wanted ...string) {
 	}
 }
 
-// No pin, another image, no release: the boot stops and names the base.
+// No pin, another image, no release: the boot stops and names the base. A base without the argument
+// is one from before qits-4393, with the Java qits.
 func TestSeedAWorkspaceBaseWithoutAReadableCliPinStopsTheBoot(t *testing.T) {
-	_, err := seedCliPinOf("FROM scratch\n", "", "the base")
-	seedWsRefused(t, err, "the base has neither")
+	_, err := seedCliPinOf("FROM scratch\n", "the base")
+	seedWsRefused(t, err, "the base has no `ARG QITS_CLI_IMAGE`", "retired Java qits")
 	for _, image := range []string{"qits/other:1", SeedCliImage + ":${V}", SeedCliImage} {
-		_, err := seedCliPinOf("ARG QITS_CLI_IMAGE=registry.qits.x/"+image+"\n", "<project/>", "the base")
+		_, err := seedCliPinOf("ARG QITS_CLI_IMAGE=registry.qits.x/"+image+"\n", "the base")
 		seedWsRefused(t, err, "the base pins `ARG QITS_CLI_IMAGE=")
 	}
 	_, err = seedWorkspaceBaseDockerfile("ARG BROWSER_BASE=x:1\nFROM ${BROWSER_BASE}\n", "the base",
-		"browser:1", seedCliPin{Version: "1", Image: false})
-	seedWsRefused(t, err, "the base neither downloads nor copies")
+		"browser:1", "1")
+	seedWsRefused(t, err, "the base declares no `ARG QITS_CLI_IMAGE=")
 }
 
 // --- the workspace images ---------------------------------------------------------------------
@@ -224,19 +149,17 @@ func seedWsReleases(files map[string]string) seedReleaseFiles {
 
 // EVERY VERSION OF EVERY WORKSPACE-SIDE IMAGE, CLOSED OVER ITS BASES: qits/workspace at each
 // consumer's pin and at the version qits-projects' Dockerfile pins (qits-4214), the workspace
-// bases its Dockerfile names at those tags, and the browser base and qits binary each base names,
-// the binary by either pin.
+// bases its Dockerfile names at those tags, and the browser base and qits binary each base names.
 func TestSeedTheWorkspaceImagesAreClosedOverTheirBases(t *testing.T) {
 	pins := map[string]string{model.Workspaces: seedWsGoPin("10")}
 	projectsPin := "ARG " + SeedWorkspaceImageArg + "=registry.qits.${QITS_DOMAIN}/qits/workspace:11\n"
 	browser := "ARG BROWSER_BASE=registry.qits.${QITS_DOMAIN}/qits/build-images/node-browser-base:99\n"
+	cli := "ARG QITS_CLI_IMAGE=registry.qits.${QITS_DOMAIN}/" + SeedCliImage + ":"
 	files := map[string]string{
 		"workspace-godaemon@10:docker/Dockerfile": "ARG WORKSPACE_BASE=registry.qits.${QITS_DOMAIN}/qits/workspace-base:1\n",
 		"workspace-godaemon@11:docker/Dockerfile": "ARG WORKSPACE_BASE=registry.qits.${QITS_DOMAIN}/qits/workspace-base:2\n",
-		"oci-workspace@1:Dockerfile":              browser,
-		"oci-workspace@1:pom.xml":                 seedWsPom(SeedCliPin, "7"),
-		"oci-workspace@2:Dockerfile": browser + "ARG QITS_CLI_IMAGE=registry.qits.${QITS_DOMAIN}/" +
-			SeedCliImage + ":8\n",
+		"oci-workspace@1:Dockerfile":              browser + cli + "7\n",
+		"oci-workspace@2:Dockerfile":              browser + cli + "8\n",
 	}
 
 	closure, err := seedWorkspaceImagesOf(pins, projectsPin, seedWsReleases(files))
@@ -251,12 +174,16 @@ func TestSeedTheWorkspaceImagesAreClosedOverTheirBases(t *testing.T) {
 		{"bases", closure.Bases, map[string]string{"1": "99", "2": "99"}},
 		{"browser bases", closure.BrowserBases, []string{"99"}},
 		{"cli", closure.Cli, []string{"7", "8"}},
-		{"cli images", closure.CliImages, []string{"8"}},
 	} {
 		if !reflect.DeepEqual(c.got, c.want) {
 			t.Errorf("%s = %v, want %v", c.what, c.got, c.want)
 		}
 	}
+
+	// A base from before qits-4393 stops the boot by name.
+	files["oci-workspace@1:Dockerfile"] = browser
+	_, err = seedWorkspaceImagesOf(pins, projectsPin, seedWsReleases(files))
+	seedWsRefused(t, err, "qits-workspace-oci@1 has no `ARG QITS_CLI_IMAGE`")
 }
 
 var seedWsRelease = regexp.MustCompile(`^\d{4}\.\d+\.\d+$`)

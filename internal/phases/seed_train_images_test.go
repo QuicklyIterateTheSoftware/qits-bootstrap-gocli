@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -116,13 +115,11 @@ func seedWsAnEstateWhoseMainsPinOlderImages(t *testing.T) *seedWsTrain {
 	train.commit(t, model.Workspaces, seedWsOld, map[string]string{"docker/Dockerfile": consumer})
 	train.commit(t, model.Projects, seedWsOld, map[string]string{"docker/Dockerfile": consumer})
 	train.commit(t, "system-runner-godaemon", seedWsOld, map[string]string{"a": "a"})
-	train.commit(t, "mirror-node-daemon", seedWsOld, map[string]string{"pom.xml": "<project><version>" + seedWsOld +
-		"</version></project>\n", "docker/Dockerfile": seedWsMirrorDockerfile()})
 	train.commit(t, "mirror-node-godaemon", seedWsOld, map[string]string{"go.mod": "module " +
 		"qits.example.com/qits-mirror-node-godaemon\n\nrequire qits.example.com/qits-integrations-golib v0.20261223.101\n",
-		"docker/Dockerfile": seedWsGoMirrorDockerfile()})
+		"docker/Dockerfile": seedWsMirrorDockerfile()})
 	train.commit(t, "integrations-golib", seedWsOld, map[string]string{"go.mod": "module qits.example.com/qits-integrations-golib\n"})
-	train.pinMirror(t, seedWsOld, "qits/qits-mirror-node:"+seedWsOld)
+	train.pinMirror(t, seedWsOld, SeedMirrorNodeImage+":"+seedWsOld)
 	return train
 }
 
@@ -133,24 +130,11 @@ func (w *seedWsTrain) pinMirror(t *testing.T, release, image string) {
 		"qits/qits-system-runner-go:" + seedWsOld + "\nARG MIRROR_NODE=" + seedWsRegistry + image + "\n"})
 }
 
-// seedWsGoMirrorDockerfile is what the Go mirror's Dockerfile takes from the platform: the modules.
-func seedWsGoMirrorDockerfile() string {
+// seedWsMirrorDockerfile is what the mirror's Dockerfile takes from the platform: the modules.
+func seedWsMirrorDockerfile() string {
 	return "FROM " + seedWsRegistry + "hub/library/golang:1.27 AS build\nARG QITS_VERSION=dev\n" +
 		"COPY go.mod go.sum ./\nRUN GOPROXY=https://registry.qits.$QITS_DOMAIN/artifacts/go/go go mod download\n" +
 		"COPY . .\nRUN GOPROXY=off go build -o /out/m .\nFROM alpine:3.22 AS image\nCOPY --from=build /out/m /m\n"
-}
-
-// seedWsMirrorDockerfile is what the mirror's Dockerfile takes from the platform: the two
-// tarballs, the jars, a base.
-func seedWsMirrorDockerfile() string {
-	toolchain := "https://registry.qits.${QITS_DOMAIN}/artifacts/maven/maven/eu/wohlben/qits/toolchain/"
-	return "ARG QITS_DOMAIN=example.org\nARG MUSL_URL=" + toolchain +
-		"x86_64-linux-musl-native/11.2.1/x86_64-linux-musl-native-11.2.1.tgz\n" +
-		"FROM scratch AS tarballs\nADD $MUSL_URL /musl.tgz\n" +
-		"FROM " + seedWsRegistry + "quay/quarkus/builder:jdk-25 AS build\nCOPY . .\n" +
-		"RUN export QITS_MAVEN_REPOSITORY_URL=\"${QITS_MAVEN_REPOSITORY_URL:-https://" +
-		"registry.qits.$QITS_DOMAIN/artifacts/maven/maven}\"; ./mvnw package\n" +
-		"FROM alpine:3.22 AS image\nCOPY --from=build /b /b\n"
 }
 
 func seedWsWorkspaceBase(version string) string {
@@ -304,44 +288,16 @@ func TestSeedTrainTheOlderReleaseIsBuiltFromItsTag(t *testing.T) {
 	w.buildsNothing(t)
 }
 
-// The node mirror's image comes from the tag qits-system pins, with every platform input out of
-// the seed volume (qits-4827), and its pinned contracts are packed before.
-func TestSeedTrainTheNodeMirrorIsBuiltFromItsTag(t *testing.T) {
-	w := seedWsAnEstateWhoseMainsPinOlderImages(t)
-	seed := newSeedPhases(w.boot)
-
-	if err := seed.mirrorNodeImages().Action(context.Background(), w.pc); err != nil {
-		t.Fatal(err)
-	}
-	w.builtFromItsTag(t, "qits-mirror-node-daemon", "qits/qits-mirror-node:"+seedWsOld)
-	poms, err := seed.contractPoms(context.Background(), w.pc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(poms, func(pom string) bool { return strings.Contains(pom, "<version>"+seedWsOld) }) {
-		t.Errorf("no contract pom at the mirror's release %s: %v", seedWsOld, poms)
-	}
-
-	w.imagesHeld = true
-	w.runner.Argv = nil
-	err = seed.mirrorNodeImages().Action(context.Background(), w.pc)
-	reason, skipped := engine.IsSkip(err)
-	if !skipped || !strings.Contains(reason, "held: qits/qits-mirror-node:"+seedWsOld) {
-		t.Fatalf("a held mirror is a skip naming it, not %v", err)
-	}
-	w.buildsNothing(t)
-}
-
 // A pinned mirror release that is not there is named like any other pin.
 func TestSeedTrainAPinnedNodeMirrorWithoutItsReleaseIsNamed(t *testing.T) {
 	w := seedWsAnEstateWhoseMainsPinOlderImages(t)
-	w.pinMirror(t, seedWsNew, "qits/qits-mirror-node:2026.1223.999")
+	w.pinMirror(t, seedWsNew, "qits/qits-mirror-node-go:2026.1223.999")
 
 	unprovided, err := newSeedPhases(w.boot).unprovidedImages(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"qits/qits-mirror-node:2026.1223.999 (pinned by qits-system-goservice/" + SeedSystemPinsFile + ")"}
+	want := []string{"qits/qits-mirror-node-go:2026.1223.999 (pinned by qits-system-goservice/" + SeedSystemPinsFile + ")"}
 	if strings.Join(unprovided, "\n") != strings.Join(want, "\n") {
 		t.Errorf("unprovided = %q, want %q", unprovided, want)
 	}

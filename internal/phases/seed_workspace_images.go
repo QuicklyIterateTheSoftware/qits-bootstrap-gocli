@@ -32,41 +32,28 @@ const SeedCliImageArg = "QITS_CLI_IMAGE"
 // SeedCliImage is the CLI's MCP service, which holds the qits binary at /work/qits.
 const SeedCliImage = "qits/qits-platform-access-mcp-service"
 
-// SeedCliPin is how releases of qits-workspace-oci before qits-4393 pin it: this property of the
-// root pom. That CLI is a Java program. Remove it when no consumer's workspace image starts from
-// such a release.
-const SeedCliPin = "qits.platform-access-cli-binary.version"
-
-// seedCliPin is the qits binary one workspace base carries. Java: SeedPhases.CliPin.
-type seedCliPin struct {
-	Version string
-	// Image is whether the base copies it from SeedCliImage; else it has the old pom pin.
-	Image bool
-}
-
 var seedCliVersion = regexp.MustCompile(`^[0-9][0-9.]*$`)
 
-// seedCliPinOf is the seedCliPin of a workspace base, from its Dockerfile or, for an old one, its
-// pom ("" when it has none). Java: SeedPhases.cliPin.
-func seedCliPinOf(dockerfile, pom, base string) (seedCliPin, error) {
-	if reference, ok := platform.SeedArgDefault(dockerfile, SeedCliImageArg); ok {
-		version, tagged := platform.SeedTagOf(reference)
-		if !tagged || !seedCliVersion.MatchString(version) ||
-			!strings.HasSuffix(reference, "/"+SeedCliImage+":"+version) {
-			return seedCliPin{}, errors.New(base + " pins `ARG " + SeedCliImageArg + "=" + reference +
-				"`, which names no released " + SeedCliImage)
-		}
-		return seedCliPin{Version: version, Image: true}, nil
+// seedCliPinOf is the version of the qits binary one workspace base carries, from its Dockerfile.
+// Java: SeedPhases.cliPin.
+//
+// A release of qits-workspace-oci from before qits-4393 has no SeedCliImageArg: its pom pins the
+// Java qits, a musl native build that this boot no longer makes (qits-5049). It is refused.
+func seedCliPinOf(dockerfile, base string) (string, error) {
+	reference, ok := platform.SeedArgDefault(dockerfile, SeedCliImageArg)
+	if !ok {
+		return "", errors.New(base + " has no `ARG " + SeedCliImageArg + "` in its Dockerfile, so this " +
+			"boot cannot tell which qits binary it carries. A release from before that argument carries " +
+			"the retired Java qits, which nothing builds any more. Pin a qits/workspace whose base has " +
+			"the argument and rerun")
 	}
-	if pom == "" {
-		return seedCliPin{}, errors.New(base + " has neither `ARG " + SeedCliImageArg +
-			"` in its Dockerfile nor a pom.xml, so this boot cannot tell which qits binary it carries")
+	version, tagged := platform.SeedTagOf(reference)
+	if !tagged || !seedCliVersion.MatchString(version) ||
+		!strings.HasSuffix(reference, "/"+SeedCliImage+":"+version) {
+		return "", errors.New(base + " pins `ARG " + SeedCliImageArg + "=" + reference +
+			"`, which names no released " + SeedCliImage)
 	}
-	version, err := seedProtocolPin(pom, SeedCliPin, base)
-	if err != nil {
-		return seedCliPin{}, err
-	}
-	return seedCliPin{Version: version, Image: false}, nil
+	return version, nil
 }
 
 // SeedWorkspaceImageConsumers is the services that start a container from qits/workspace at the
@@ -149,10 +136,8 @@ var seedWorkspaceImageReference = regexp.MustCompile(
 //
 // Lists keep first-seen order and hold each version once. Java: SeedPhases.WorkspaceImages.
 type seedWorkspaceImages struct {
-	// Cli is every version of the qits binary.
-	Cli []string
-	// CliImages is those of them that a base copies from SeedCliImage.
-	CliImages    []string
+	// Cli is every version of the qits binary, which a base copies from SeedCliImage.
+	Cli          []string
 	BrowserBases []string
 	// Bases is workspace-base version → the browser-base version it starts from.
 	Bases map[string]string
@@ -223,7 +208,7 @@ func seedWorkspaceImagesOfTrain(consumerPins map[string]string, projectsDockerfi
 		}
 	}
 	bases := map[string]string{}
-	var browserOrder, cli, cliImages []string
+	var browserOrder, cli []string
 	baseVersions := []string{}
 	for _, version := range workspaceOrder {
 		baseVersions = append(baseVersions, workspaces[version])
@@ -240,25 +225,20 @@ func seedWorkspaceImagesOfTrain(consumerPins map[string]string, projectsDockerfi
 		bases[base] = browser
 		browserOrder = append(browserOrder, browser)
 		dockerfile, _ := files("oci-workspace", base, "Dockerfile")
-		pom, _ := files("oci-workspace", base, platform.PinnedVersionsRootPom)
-		pin, err := seedCliPinOf(dockerfile, pom, model.Repo("oci-workspace")+"@"+base)
+		version, err := seedCliPinOf(dockerfile, model.Repo("oci-workspace")+"@"+base)
 		if err != nil {
 			return seedWorkspaceImages{}, err
 		}
-		cli = seedAddOnce(cli, pin.Version)
-		if pin.Image {
-			cliImages = seedAddOnce(cliImages, pin.Version)
-		}
+		cli = seedAddOnce(cli, version)
 	}
 	for _, version := range seedVersions(train, SeedCliImage) {
 		cli = seedAddOnce(cli, version)
-		cliImages = seedAddOnce(cliImages, version)
 	}
 	var browserBases []string
 	for _, version := range append(browserOrder, seedVersions(train, SeedBrowserBaseImage)...) {
 		browserBases = seedAddOnce(browserBases, version)
 	}
-	return seedWorkspaceImages{Cli: cli, CliImages: cliImages, BrowserBases: browserBases,
+	return seedWorkspaceImages{Cli: cli, BrowserBases: browserBases,
 		Bases: bases, Workspaces: workspaces}, nil
 }
 
@@ -357,7 +337,7 @@ func (s *seedPhases) workspaceStoreImages(ctx context.Context) ([]pipelineStoreI
 		return nil, err
 	}
 	var images []pipelineStoreImage
-	for _, v := range closure.CliImages {
+	for _, v := range closure.Cli {
 		images = append(images, pipelineStoreImage{Repository: SeedCliImage, Tag: v})
 	}
 	for _, v := range closure.BrowserBases {
@@ -380,8 +360,8 @@ func (s *seedPhases) workspaceStoreImages(ctx context.Context) ([]pipelineStoreI
 	if err != nil {
 		return nil, err
 	}
-	for _, pin := range mirrors {
-		images = append(images, pin.storeImage())
+	for _, v := range mirrors {
+		images = append(images, pipelineStoreImage{Repository: SeedMirrorNodeImage, Tag: v})
 	}
 	return images, nil
 }
@@ -514,10 +494,8 @@ func (s *seedPhases) provided(ctx context.Context, image pipelineStoreImage) (bo
 	if err != nil {
 		return false, err
 	}
-	for _, pin := range mirrors {
-		if image == pin.storeImage() {
-			repository, pinned = pin.Repository, true
-		}
+	if image.Repository == SeedMirrorNodeImage && seedContains(mirrors, image.Tag) {
+		repository, pinned = SeedMirrorNodeRepo, true
 	}
 	if pinned {
 		return strings.TrimSpace(b.Git.CommitOf(ctx, b.State.RepoDir(repository), "refs/tags/"+image.Tag)) != "", nil

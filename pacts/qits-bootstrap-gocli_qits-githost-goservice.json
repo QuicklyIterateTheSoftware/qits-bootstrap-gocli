@@ -21,12 +21,14 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "a project with a wrapper repository",
+          "name": "a project with a wrapper repository, asked for by its slug",
           "params": {
             "adoptRepositoryId": "00000000-0000-4000-8000-000000000001",
             "projectId": "00000000-0000-4000-8000-000000000002",
             "projectSlug": "contract",
+            "repoName": "qits-ci-service",
             "repositoryId": "00000000-0000-4000-8000-000000000003",
+            "undeclaredRepoName": "contract-old-service",
             "undeclaredRepositoryId": "00000000-0000-4000-8000-000000000004",
             "wrapperRepositoryId": "00000000-0000-4000-8000-000000000005"
           }
@@ -49,7 +51,7 @@
             }
           },
           "path": {
-            "expression": "/githost/api/projects/${projectId}/repositories/adopt",
+            "expression": "/githost/api/projects/${projectSlug}/repositories/adopt",
             "type": "ProviderState"
           }
         },
@@ -79,7 +81,7 @@
           }
         },
         "method": "POST",
-        "path": "/githost/api/projects/00000000-0000-4000-8000-000000000002/repositories/adopt"
+        "path": "/githost/api/projects/contract/repositories/adopt"
       },
       "response": {
         "status": 200
@@ -319,6 +321,83 @@
           }
         },
         "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-githost-goservice",
+            "operationId": "resolveRepositoryRecordName"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: git-repos",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: git-repos: resolveRepositoryRecordName",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no repository with the given name",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "projectSlug": "contract",
+            "repoName": "contract-absent-service"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/githost/api/projects/${projectSlug}/repositories/${repoName}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/githost/api/projects/contract/repositories/contract-absent-service"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "no-such-repository"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 404
       },
       "transport": "http",
       "type": "Synchronous/HTTP"

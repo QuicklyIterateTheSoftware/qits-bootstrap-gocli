@@ -680,12 +680,10 @@ func rows() []row {
 		})
 	// The registry is the git host's (epic qits-3368): the adopt carries no backup url — the git
 	// host refuses an absolute one on a fresh seed and derives it in its own wrapper reconcile. The
-	// bootstrap names the project by its slug in both. The adopt is recorded with the state's
-	// project id, which the same parameter takes, so its row sends that until the provider records
-	// it with the slug.
-	add(githost, phase("git-repos"), "a project with a wrapper repository", "adoptProjectRepository", nil, nil, viaHTTP,
+	// bootstrap names the project by its slug in both.
+	add(githost, phase("git-repos"), "a project with a wrapper repository, asked for by its slug", "adoptProjectRepository", nil, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			a, err := githostAPI(base).AdoptRepository(ctx, op.Params["projectId"], op.Params["adoptRepositoryId"], "contract-adopted")
+			a, err := githostAPI(base).AdoptRepository(ctx, op.Params["projectSlug"], op.Params["adoptRepositoryId"], "contract-adopted")
 			return status(a, err, 200)
 		})
 	add(githost, phase("git-repos"), "a project with repository rows", "resolveRepositoryRecordName",
@@ -702,6 +700,20 @@ func rows() []row {
 			}
 			return want(ok && id == api.Text(recorded.Path("repository"), "id"), "resolved %s", a.Body)
 		})
+
+	// A new installation creates the repository on this very code, and on no other 404.
+	add(githost, phase("git-repos"), "no repository with the given name", "resolveRepositoryRecordName",
+		[]string{"$.error"}, nil, viaHTTP,
+		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
+			slug, repo := op.Params["projectSlug"], op.Params["repoName"]
+			a, err := githostAPI(base).RepositoryByName(ctx, slug, repo)
+			if err != nil {
+				return err
+			}
+			id, ok, err := phases.RegisteredStorageID(a, slug, repo)
+			return errorOr(err, want(!ok, "resolved %s", id))
+		})
+	out[len(out)-1].Exact = []string{"$.error"}
 
 	// qits-artifacts ------------------------------------------------------------------------------
 	add(artifacts, phase("daemon-publish"), "a daemon nothing has published", "headDaemon", nil, nil, viaHTTP,

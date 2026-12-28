@@ -8,8 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -88,18 +86,6 @@ func TestSeedSiblings(t *testing.T) {
 	})
 	r.check(t, "seed-image-release-pinned", model.Release, "the older releases the train pins", r.pinnedReleases)
 	r.check(t, "images-publish", "", "the platform images the train's Dockerfiles pin", r.trainImages)
-	r.check(t, "seed-toolchain", SeedMirrorNodeDaemon, SeedToolchainDockerfile, func() error {
-		wanted, err := r.s.toolchainWanted(r.ctx)
-		if err != nil || !wanted {
-			return err
-		}
-		tarballs, err := r.toolchain()
-		if err != nil {
-			return err
-		}
-		seedToolchainScript(tarballs)
-		return nil
-	})
 	r.check(t, "system-runner-image", "system", SeedSystemPinsFile, func() error {
 		version, err := seedSystemRunnerVersion(r.b)
 		if err != nil {
@@ -114,11 +100,8 @@ func TestSeedSiblings(t *testing.T) {
 		return r.s.checkMirrorNodePins(r.ctx, &recorder{}, r.b.State.SourceRepos())
 	})
 	r.check(t, "seed-image-mirror-node", "", "the node mirror qits-system pins", r.mirrorNode)
-	r.check(t, "seed-image-mirror-node", SeedGoMirrorNodeDaemon, "its newest release", func() error {
-		if !r.b.State.WrapperDeclares(SeedGoMirrorNodeDaemon) {
-			return nil // The check above fails when qits-system pins it.
-		}
-		return r.newestGoDaemon(SeedGoMirrorNodeDaemon)
+	r.check(t, "seed-image-mirror-node", SeedMirrorNodeRepo, "its newest release", func() error {
+		return r.newestGoDaemon(SeedMirrorNodeRepo)
 	})
 	r.check(t, "workspace image pin", model.Workspaces, SeedGoWorkspaceImageFile, func() error {
 		file, err := r.read(model.Workspaces, SeedGoWorkspaceImageFile)
@@ -229,18 +212,6 @@ func seedSibKeys[V any](m map[string]V) []string {
 func (r *seedSibRun) declared(name string) error {
 	repository := model.Repo(name)
 	if !r.b.State.WrapperDeclares(name) {
-		// The node mirror qits-system does not pin may be gone, or not there yet (qits-5049).
-		pins, err := r.s.mirrorNodePins(r.ctx)
-		if err != nil {
-			return err
-		}
-		for _, mirror := range seedMirrorNodes {
-			if name == mirror.Repository && !slices.ContainsFunc(pins, func(pin seedMirrorNodePin) bool {
-				return pin.Repository == name
-			}) {
-				return nil
-			}
-		}
 		return errors.New("the wrapper declares no submodule " + repository +
 			", and a bootstrap builds from it: " + seedNamedBuilds()[name])
 	}
@@ -264,15 +235,6 @@ func (r *seedSibRun) fileAt(name, version, path string) (string, error) {
 		return "", errors.New(model.Repo(name) + " has no " + path + " at the tag " + version)
 	}
 	return text, nil
-}
-
-// toolchain is the tarballs seed-toolchain puts into the volume.
-func (r *seedSibRun) toolchain() ([]platform.MuslTarball, error) {
-	dockerfile, err := r.read(SeedMirrorNodeDaemon, SeedToolchainDockerfile)
-	if err != nil {
-		return nil, err
-	}
-	return platform.ReadMuslToolchain(dockerfile, SeedToolchainOrigin)
 }
 
 // library: the library is a Maven build at every version the phase deploys.
@@ -544,7 +506,7 @@ func (r *seedSibRun) mavenContracts() error {
 	return nil
 }
 
-// goDaemon is what the image of the runner or of the Go node mirror is built from, at one release.
+// goDaemon is what the image of the runner or of the node mirror is built from, at one release.
 func (r *seedSibRun) goDaemon(name, version string) error {
 	goMod, err := r.fileAt(name, version, "go.mod")
 	if err != nil {
@@ -571,11 +533,7 @@ func (r *seedSibRun) newestGoDaemon(name string) error {
 		r.b.State.RepoDir(name), "main")))
 }
 
-var seedSibPactConsumer = regexp.MustCompile(`<qits[.]pact-consumer[.]version>([^<]+)<`)
-
-// mirrorNode is the node mirror at the release qits-system pins (qits-4827): a Dockerfile the seed
-// build can rewrite, and for the Java one the toolchain the volume gets and the platform jars its
-// pom pins.
+// mirrorNode is the node mirror at the release qits-system pins (qits-4827).
 func (r *seedSibRun) mirrorNode() error {
 	pins, err := r.s.mirrorNodePins(r.ctx)
 	if err != nil {
@@ -584,63 +542,10 @@ func (r *seedSibRun) mirrorNode() error {
 	if len(pins) == 0 {
 		return errors.New("qits-system pins no node mirror, so none was read")
 	}
-	for _, pin := range pins {
-		fmt.Println("        " + seedImage(pin.Image, pin.Version) + " <- " + model.Repo(pin.Repository))
-		version := pin.Version
-		if !pin.Java {
-			if err := r.goDaemon(pin.Repository, version); err != nil {
-				return err
-			}
-			continue
-		}
-		origin := model.Repo(SeedMirrorNodeDaemon) + "@" + version
-		committed, err := r.fileAt(SeedMirrorNodeDaemon, version, "docker/Dockerfile")
-		if err != nil {
+	for _, version := range pins {
+		fmt.Println("        " + seedImage(SeedMirrorNodeImage, version) + " <- " + model.Repo(SeedMirrorNodeRepo))
+		if err := r.goDaemon(SeedMirrorNodeRepo, version); err != nil {
 			return err
-		}
-		if _, err := seedQitsCliDockerfile(committed, origin, nil); err != nil {
-			return err
-		}
-		tarballs, err := r.toolchain()
-		if err != nil {
-			return err
-		}
-		var seeded []string
-		for _, tarball := range tarballs {
-			seeded = append(seeded, tarball.StorePath())
-		}
-		references, err := platform.MuslToolchainReferences(committed, origin)
-		if err != nil {
-			return err
-		}
-		for _, tarball := range references {
-			if !seedContains(seeded, tarball.StorePath()) {
-				return errors.New(origin + " reads " + tarball.StorePath() + ", which seed-toolchain does not seed")
-			}
-		}
-		pom, err := r.fileAt(SeedMirrorNodeDaemon, version, platform.MavenRootPom)
-		if err != nil {
-			return err
-		}
-		poms, err := r.s.contractPoms(r.ctx, &recorder{})
-		if err != nil {
-			return err
-		}
-		if !seedContains(poms, pom) {
-			return errors.New("seed-golden-masters does not read " + origin + "'s pins")
-		}
-		// maven-seed builds what the mains pin: a release may pin a library none of them does.
-		if library := seedSibPactConsumer.FindStringSubmatch(pom); library != nil {
-			newest := model.NewestRelease(r.b.Git.TagsNewestFirst(r.ctx,
-				r.b.State.RepoDir("integrations-quarkus"), "main"))
-			pinned, err := r.b.PinnedVersions(r.ctx, &recorder{})
-			if err != nil {
-				return err
-			}
-			if library[1] != newest && !seedContains(pinned.ExtraVersions("integrations-quarkus"), library[1]) {
-				return errors.New(origin + " pins qits-pact-consumer " + library[1] +
-					", which maven-seed does not build")
-			}
 		}
 	}
 	return nil
@@ -661,12 +566,7 @@ func (r *seedSibRun) qitsCli() error {
 		if err != nil {
 			return err
 		}
-		if seedContains(closure.CliImages, version) {
-			_, err = seedQitsGoCliDockerfile(committed, origin, modules)
-		} else {
-			_, err = seedQitsCliDockerfile(committed, origin, modules)
-		}
-		if err != nil {
+		if _, err := seedQitsGoCliDockerfile(committed, origin, modules); err != nil {
 			return err
 		}
 	}
@@ -690,11 +590,11 @@ func (r *seedSibRun) qitsCliModules() error {
 	return nil
 }
 
-// cliModules is the CLI's platform Go modules at a release. A Java CLI may have no go.mod.
+// cliModules is the CLI's platform Go modules at a release.
 func (r *seedSibRun) cliModules(version string) ([]model.GoModule, error) {
-	goMod, ok := r.b.Git.FileAt(r.ctx, r.b.State.RepoDir("platform-access-monorepo"), version, "go.mod")
-	if !ok {
-		return nil, nil
+	goMod, err := r.fileAt("platform-access-monorepo", version, "go.mod")
+	if err != nil {
+		return nil, err
 	}
 	return model.GoModules(goMod)
 }
@@ -727,8 +627,7 @@ func (r *seedSibRun) workspaceBases() error {
 		if err != nil {
 			return err
 		}
-		pom, _ := r.b.Git.FileAt(r.ctx, r.b.State.RepoDir("oci-workspace"), version, platform.MavenRootPom)
-		cli, err := seedCliPinOf(committed, pom, origin)
+		cli, err := seedCliPinOf(committed, origin)
 		if err != nil {
 			return err
 		}

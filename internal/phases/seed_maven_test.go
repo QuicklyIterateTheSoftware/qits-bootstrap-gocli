@@ -17,9 +17,6 @@ import (
 // The cases of SeedPhasesTest for the maven seed, the seed images, the coordinate preflight, the
 // release tools, who already serves, and the foundation's small helpers.
 
-// seedImgCliPin is SeedPhases.CLI_PIN, which the protocolPin cases name.
-const seedImgCliPin = "qits.platform-access-cli-binary.version"
-
 // seedImgLinesStarting is the lines of text that start with prefix.
 func seedImgLinesStarting(text, prefix string) []string {
 	var lines []string
@@ -202,44 +199,6 @@ func TestSeedTheMavenSeedResolvesFromTheFileRepository(t *testing.T) {
 	}
 	if !strings.Contains(script, "cd /src-integrations-quarkus && mvn -B -ntp deploy -DskipTests") {
 		t.Errorf("script = %q", script)
-	}
-}
-
-// TestSeedAPinIsTheVersionThePomNames: the pin is the checkout's own property, whitespace and all.
-func TestSeedAPinIsTheVersionThePomNames(t *testing.T) {
-	got, err := seedProtocolPin("<qits.platform-access-cli-binary.version>\n"+
-		"    2026.930.132340\n</qits.platform-access-cli-binary.version>\n", seedImgCliPin, "qits-workspace-oci")
-	if err != nil || got != "2026.930.132340" {
-		t.Fatalf("seedProtocolPin = %q, %v", got, err)
-	}
-}
-
-// TestSeedAPinThatIsNotAReleaseStopsTheBootWithItsName: ANYTHING THAT IS NOT A RELEASED VERSION
-// STOPS THE BOOT, AND SAYS WHICH THING IT IS. A bootstrap can only publish what a release tag
-// holds: a snapshot has no tag, and a reference to another property is a value this reader cannot
-// follow.
-func TestSeedAPinThatIsNotAReleaseStopsTheBootWithItsName(t *testing.T) {
-	cases := []struct {
-		pom  string
-		want []string
-	}{
-		{"<qits.platform-access-cli-binary.version>1.0.0-SNAPSHOT</qits.platform-access-cli-binary.version>",
-			[]string{seedImgCliPin, "1.0.0-SNAPSHOT", "not a released version"}},
-		{"<qits.platform-access-cli-binary.version>${revision}</qits.platform-access-cli-binary.version>",
-			[]string{"not a released version"}},
-		{"<project/>", []string{"qits-workspace-oci's root pom",
-			"carries no <qits.platform-access-cli-binary.version>"}},
-	}
-	for _, c := range cases {
-		_, err := seedProtocolPin(c.pom, seedImgCliPin, "qits-workspace-oci")
-		if err == nil {
-			t.Fatalf("%s: no refusal", c.pom)
-		}
-		for _, want := range c.want {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("%s: %q lacks %q", c.pom, err, want)
-			}
-		}
 	}
 }
 

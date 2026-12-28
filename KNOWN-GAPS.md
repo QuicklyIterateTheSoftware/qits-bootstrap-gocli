@@ -67,11 +67,10 @@ Functions are named rather than lines, because lines move.
   writes the new one. Where: `(*androidSigningKeyPhases).newKey`, `androidSigningKeyWritePrivate`
   (`internal/phases/android_signing_key_phases.go`). Shows in: a rerun with a new key after a data
   reset.
-- **A partial jar or tarball counts as held.** The file registry probe is `[ -f ]`, so a file
+- **A partial jar counts as held.** The file registry probe is `[ -f ]`, so a file
   that maven's deploy-file left half written is never written again. Where:
   `seedFileRegistryProbeCommand` (`internal/phases/seed_maven.go`), `(*seedPhases).contractPhase`
-  (`internal/phases/seed_contracts.go`), `(*seedPhases).toolchainSeed`
-  (`internal/phases/seed_toolchain.go`). Shows in: C after a stop during a seed upload.
+  (`internal/phases/seed_contracts.go`). Shows in: C after a stop during a seed upload.
 - **buildkitd is used right after it starts.** The first build of a run starts `qits-buildkitd`
   with `docker run -d` and builds at once, with no wait for it to be ready. Where:
   `(*Docker).ensureBuildkitd` (`internal/platform/docker.go`). Shows in: A and B.
@@ -83,16 +82,9 @@ Functions are named rather than lines, because lines move.
   release-tools uses whatever `release@latest` layout an earlier run left. Where:
   `(*seedPhases).seedImage` (`internal/phases/seed_image.go`), `(*seedPhases).releaseToolsImage`
   (`internal/phases/seed_step_images.go`). Shows in: a run where no release tag is reachable.
-- **With the Go node mirror pinned, the Java mirror cannot be released on the new platform**
-  (qits-5049, port difference, kept on purpose). Its build reads the musl tarballs from the store, and
-  seed-toolchain seeds them only for a boot that builds with them. Nothing uses that release, but an
-  automatic dependency bump may ask for one and fail. It ends when qits-mirror-node-daemon is archived.
-  Where: `(*seedPhases).toolchainWanted` (`internal/phases/seed_toolchain.go`). Shows in: B.
-- **A held Java mirror-node image or qits CLI ignores a changed `QITS_DOMAIN`.** The domain is baked
-  into the image, and both are skipped when they exist. The Go mirror gets no domain. Where:
-  `(*seedPhases).mirrorNodeImages` (`internal/phases/seed_mirror_node.go`), `(*seedPhases).qitsCliSeed`
-  (`internal/phases/seed_train_images.go`). Shows in: a rerun with a new
-  domain.
+- **A held qits CLI ignores a changed `QITS_DOMAIN`.** The domain is baked into the binary, which is
+  not built again when it exists. The node mirror gets no domain. Where: `(*seedPhases).qitsCliSeed`
+  (`internal/phases/seed_train_images.go`). Shows in: a rerun with a new domain.
 - **`--skip-build` after unwrap pulls postgres from Docker Hub.** unwrap removes
   `qits/oci-postgresql`, so the next start asks Docker Hub's `qits/` namespace for it. Where:
   `(*seedPhases).startSeedPostgres` (`internal/phases/seed_postgres.go`). Shows in: A with

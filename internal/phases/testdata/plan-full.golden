@@ -38,7 +38,6 @@ step-image-node-docker-base
 step-image-ci-slot
 step-image-release-tools
 system-runner-image
-seed-toolchain
 seed-image-mirror-node
 seed-qits-cli
 seed-node-browser-base

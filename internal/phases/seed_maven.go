@@ -3,7 +3,6 @@ package phases
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -167,6 +166,29 @@ func seedPreflightRefusal(name string, pinned []platform.MavenCoordinate, held [
 		"make yet:\n" + strings.Join(missing, "\n"), true
 }
 
+// fileRegistryHolds is which of these paths the file repository already holds. It is a volume
+// rather than a server, so the question is a `test -f` in ONE throwaway container for every path,
+// on the image the phase is about to use anyway. A probe that fails answers "none", which costs a
+// rebuild.
+func (s *seedPhases) fileRegistryHolds(ctx context.Context, storePaths []string) []string {
+	command, err := seedFileRegistryProbeCommand(storePaths)
+	if err != nil {
+		return nil
+	}
+	result := s.boot.Docker.Run(ctx, proc.CmdOf(command).
+		WithCaptureLimit(len(storePaths)+100), nil)
+	if !result.OK() {
+		return nil
+	}
+	var held []string
+	for _, line := range result.Captured {
+		if line = strings.TrimSpace(line); line != "" {
+			held = append(held, line)
+		}
+	}
+	return held
+}
+
 // fileRegistryProbe is which of these paths the file repository holds — fileRegistryHolds, except
 // that a probe that could not run stops the phase instead of answering "none": a preflight that
 // read a docker failure as every jar missing would name the wrong problem.
@@ -276,29 +298,6 @@ const SeedSeedRepositoryURL = " -Dqits.maven.repository.url=file:///repo"
 
 // SeedQitsGroupPath is the Maven group every qits library is published under, as a path.
 const SeedQitsGroupPath = "eu/wohlben/qits"
-
-// seedProtocolPin is THE VERSION OF ONE JAR A ROOT POM PINS — the value of a property such as
-// SeedCliPin. Refusals name owner.
-//
-// It stops the boot rather than answering "", and says which of the three things is wrong: the
-// property is gone, it names a snapshot, or it is a reference to something else. A cold boot can
-// only publish what a release tag holds, so anything that is not a plain released version is a
-// seed image that fails ten minutes later on a coordinate nobody can name.
-func seedProtocolPin(pom, property, owner string) (string, error) {
-	quoted := regexp.QuoteMeta(property)
-	pin := regexp.MustCompile(`<` + quoted + `>\s*([^<]*?)\s*</` + quoted + `>`).FindStringSubmatch(pom)
-	if pin == nil || strings.TrimSpace(pin[1]) == "" {
-		return "", errors.New(owner + "'s root pom carries no <" + property +
-			"> — this boot does not know which protocol jar its image builds against")
-	}
-	version := pin[1]
-	if strings.HasSuffix(version, "-SNAPSHOT") || strings.Contains(version, "$") {
-		return "", errors.New(owner + " pins <" + property + "> to " + version +
-			", which is not a released version. A bootstrap publishes the jar from its " +
-			"release tag and nothing else — release the protocol, bump the pin and rerun")
-	}
-	return version, nil
-}
 
 // seedProtocolStorePath is where one released jar sits in a Maven repository, relative to its
 // root.

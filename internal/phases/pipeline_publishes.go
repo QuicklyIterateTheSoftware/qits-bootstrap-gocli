@@ -369,9 +369,8 @@ func (p *pipelinePhases) daemonPublish() engine.Phase {
 }
 
 // publishCliBinaries is THE qits BINARIES phase 1 built for the workspace bases (qits-889), at
-// artifacts/daemons/qits-platform-access-cli/<version>. A workstation installs from there, and the
-// release build of a base with the old pom pin downloads its own. HEAD before PUT; a version the
-// store holds is left alone. It answers how many were published.
+// artifacts/daemons/qits-platform-access-cli/<version>. A workstation installs from there. HEAD
+// before PUT; a version the store holds is left alone. It answers how many were published.
 func (p *pipelinePhases) publishCliBinaries(ctx context.Context, pc engine.PhaseContext) (int, error) {
 	b := p.boot
 	cli := 0
