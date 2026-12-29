@@ -133,7 +133,6 @@ func TestEveryRepositoryKnowsWhereItLivesInTheWrapper(t *testing.T) {
 		"spa-idp": "frontends/qits-idp-frontend",
 		// Framework glue is a lib; the wrapper has no integrations/ directory.
 		"integrations-angular": "libs/qits-integrations-angular-jslib",
-		"integrations-quarkus": "libs/qits-integrations-quarkus-javalib",
 	} {
 		eq(t, "RepoPath("+name+")", model.RepoPath(name), want)
 	}
@@ -159,7 +158,6 @@ func TestARenamedRepositoryKeepsItsApplicationName(t *testing.T) {
 	eq(t, "repo", model.Repo("oci"), "qits-build-images-oci")
 	eq(t, "repo", model.Repo("oci-workspace"), "qits-workspace-oci")
 	eq(t, "repo", model.Repo("integrations-angular"), "qits-integrations-angular-jslib")
-	eq(t, "repo", model.Repo("integrations-quarkus"), "qits-integrations-quarkus-javalib")
 
 	// A SERVICE, and the pair that matters most: the repository says the role, the application
 	// says what every peer dials, and nothing the platform answers to moved.
@@ -356,7 +354,6 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 		"spa-idp": "qits-idp-frontend",
 		// The libraries and the image builds, renamed on 2026-08-30.
 		"integrations-angular": "qits-integrations-angular-jslib",
-		"integrations-quarkus": "qits-integrations-quarkus-javalib",
 		// The Go libraries the Go githost builds against (qits-3155).
 		"integrations-golib": "qits-integrations-golib",
 		"eventstream-golib":  "qits-eventstream-golib",
@@ -802,6 +799,22 @@ func TestTheJavaBootstrapsRepositoriesAreRetired(t *testing.T) {
 	hasNone(t, "not built", names(model.NotBuilt), "bootstrap-javalib")
 }
 
+// qits-integrations-quarkus-javalib is retired (qits-5673): every service is a Go service, and
+// no pom resolves any of its jars any more. Skipped while the wrapper still declares it.
+func TestTheRetiredIntegrationsQuarkusLibraryIsNoPartOfTheBoot(t *testing.T) {
+	const repo = "qits-integrations-quarkus-javalib"
+	const path = "components/qits-integrations/" + repo
+	eq(t, "retired", model.IsRetiredRepository(repo), true)
+	eq(t, "excluded", model.IsExcludedFromBuild(repo), true)
+	eq(t, "declared", model.IsArchivedSubmodule(repo, path, repo), true)
+	archived := model.ArchivedPrefix + repo
+	eq(t, "archived", model.IsArchivedSubmodule(archived, "components/qits-integrations/"+archived, archived), true)
+	e := fixtureEstate(t)
+	hasNone(t, "source repos", e.SourceRepos(), "integrations-quarkus", "integrations-quarkus-javalib")
+	hasNone(t, "pushes", e.Order.Pushes, "integrations-quarkus", "integrations-quarkus-javalib")
+	hasNone(t, "replays", e.Order.Replays, "integrations-quarkus", "integrations-quarkus-javalib")
+}
+
 // The Java toggles service is retired (qits-4662): the boot skips it while the wrapper still
 // declares it. The Go service publishes its golden masters.
 func TestTheRetiredJavaTogglesServiceIsNoPartOfTheBoot(t *testing.T) {
@@ -1126,7 +1139,7 @@ func TestClientKeysAreTheEnvironmentSpelling(t *testing.T) {
 func TestOnlyDeployablesAndPublishersCarryVersionIdentity(t *testing.T) {
 	e := fixtureEstate(t)
 	for name, want := range map[string]bool{
-		"system": true, "idp": true, "integrations-quarkus": true, "oci-workspace": true,
+		"system": true, "idp": true, "integrations-angular": true, "oci-workspace": true,
 		// Pushed, and neither deployed nor pinned at a release: the SPA seed sources and the
 		// editor image.
 		"spa-idp": false, "oci-workspace-editor": false,

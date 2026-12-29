@@ -75,7 +75,9 @@ const SeedSeedRepoVolume = "qits-maven-seed"
 // one library the pinned versions are built oldest first and the checkout last. An older version
 // of a library depends only on libraries ABOVE it here, whose own pinned versions this same
 // container has already deployed.
-var SeedSeedLibraries = []string{"integrations-quarkus"}
+// qits-integrations-quarkus-javalib was the last entry and left with qits-5673: every service is
+// a Go service, and no seed image resolves any of its jars any more.
+var SeedSeedLibraries []string
 
 // SeedMavenCacheVolume is THE THIRD-PARTY DOWNLOAD CACHE EVERY MAVEN CONTAINER THIS PROGRAM STARTS
 // SHARES.

@@ -41,17 +41,42 @@ func seedImgSubsequence(got, want []string) bool {
 
 // TestSeedTheSeedLibrariesAreEveryJarASeedImageResolves is theSeedLibrariesAreEveryJarASeedImageResolves.
 func TestSeedTheSeedLibrariesAreEveryJarASeedImageResolves(t *testing.T) {
-	if strings.Join(SeedSeedLibraries, ",") != "integrations-quarkus" {
-		t.Fatalf("SeedSeedLibraries = %v", SeedSeedLibraries)
+	if len(SeedSeedLibraries) != 0 {
+		t.Fatalf("SeedSeedLibraries = %v, want empty", SeedSeedLibraries)
 	}
+	// qits-5673: qits-integrations-quarkus-javalib was the last entry and is retired.
 	// qits-4978: no pom resolves either any more, and their repositories are retired.
 	// qits-4295: the docker driver went with the Java bootstrap, its only consumer.
 	// qits-4264: the container orchestrator's client is not seeded; the service is retired.
 	// qits-3182: qits-githost-events is not seeded; no consumer pins it.
-	for _, absent := range []string{"eventstream", "userflows", "containers", "containers-driver", "githost",
-		"blobstore", "registries", "coding-agents"} {
+	for _, absent := range []string{"integrations-quarkus", "eventstream", "userflows", "containers",
+		"containers-driver", "githost", "blobstore", "registries", "coding-agents"} {
 		if seedContains(SeedSeedLibraries, absent) {
 			t.Errorf("%s is seeded", absent)
+		}
+	}
+}
+
+// TestSeedMavenSeedSkipsWhenNoSeedLibrariesRemain verifies maven-seed still ensures the file
+// repository volume and skips cleanly without starting a Maven container when SeedSeedLibraries is
+// empty (qits-5673).
+func TestSeedMavenSeedSkipsWhenNoSeedLibrariesRemain(t *testing.T) {
+	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		return proctest.OK()
+	})
+	b := testBoot(t, map[string]string{}, runner, nil)
+
+	err := newSeedPhases(b).mavenSeed().Action(context.Background(), &recorder{})
+	reason, skipped := engine.IsSkip(err)
+	if !skipped || !strings.Contains(reason, "no Maven seed libraries") {
+		t.Fatalf("err = %v, want skip", err)
+	}
+	if !seedContains(runner.Lines(), "docker volume create "+SeedSeedRepoVolume) {
+		t.Errorf("did not ensure %s volume: %v", SeedSeedRepoVolume, runner.Lines())
+	}
+	for _, line := range runner.Lines() {
+		if strings.Contains(line, "docker create") || strings.Contains(line, "docker start") {
+			t.Errorf("started a container with no seed libraries: %q", line)
 		}
 	}
 }
@@ -132,31 +157,32 @@ func TestSeedPinnedVersions(t *testing.T) {
 			// four hours behind the checkout, the temporary registry held only what the seed built,
 			// and the phase died on a version nobody had published. Each pinned version is now its
 			// own tree and its own build, and the checkout's is LAST — everything else prefers it.
-			name:   "everyPinnedVersionOfALibraryIsSeededBesideTheCheckout",
-			pinned: map[string][]string{"integrations-quarkus": {"2026.904.82646", "2026.905.1"}},
-			count:  len(SeedSeedLibraries) + 2,
-			order: []string{seedImgDeploy("/src-integrations-quarkus@2026.904.82646"),
-				seedImgDeploy("/src-integrations-quarkus@2026.905.1"),
-				seedImgDeploy("/src-integrations-quarkus")},
+			name:      "everyPinnedVersionOfALibraryIsSeededBesideTheCheckout",
+			libraries: []string{"example-lib"},
+			pinned:    map[string][]string{"example-lib": {"2026.904.82646", "2026.905.1"}},
+			count:     1 + 2,
+			order: []string{seedImgDeploy("/src-example-lib@2026.904.82646"),
+				seedImgDeploy("/src-example-lib@2026.905.1"),
+				seedImgDeploy("/src-example-lib")},
 		},
 		{
 			// The library ORDER is untouched by the extra versions: an older version of one library
 			// resolves only libraries above it, whose own pinned versions this container has
-			// already deployed. One library is left since the driver retired (qits-4295), so the
-			// case lends the list a second one.
+			// already deployed.
 			name:      "pinnedVersionsDoNotDisturbTheLibraryOrder",
-			libraries: []string{"integrations-quarkus", "containers-driver"},
+			libraries: []string{"example-lib", "containers-driver"},
 			pinned: map[string][]string{"containers-driver": {"2026.904.82646"},
-				"integrations-quarkus": {"2026.902.53026"}},
+				"example-lib": {"2026.902.53026"}},
 			count: 2 + 2,
-			order: []string{seedImgDeploy("/src-integrations-quarkus@2026.902.53026"),
+			order: []string{seedImgDeploy("/src-example-lib@2026.902.53026"),
 				seedImgDeploy("/src-containers-driver@2026.904.82646")},
 		},
 		{
 			// A library nothing lags behind is built once, exactly as it always was — the pin
 			// closure adds work only where the estate asks for it.
-			name:  "withNothingLaggingTheSeedIsOneBuildPerLibrary",
-			count: len(SeedSeedLibraries),
+			name:      "withNothingLaggingTheSeedIsOneBuildPerLibrary",
+			libraries: []string{"example-lib"},
+			count:     1,
 		},
 	}
 	for _, c := range cases {
@@ -175,7 +201,7 @@ func TestSeedPinnedVersions(t *testing.T) {
 			}
 		})
 	}
-	if got := seedSeedTree("integrations-quarkus", ""); got != "/src-integrations-quarkus" {
+	if got := seedSeedTree("example-lib", ""); got != "/src-example-lib" {
 		t.Errorf("seedSeedTree = %q", got)
 	}
 }
@@ -186,18 +212,25 @@ func TestSeedPinnedVersions(t *testing.T) {
 // container orchestrator's client, the one module-shaped entry, left with the service).
 func TestSeedTheMavenSeedResolvesFromTheFileRepository(t *testing.T) {
 	script := seedSeedScript(nil)
-	for _, line := range seedImgLinesStarting(script, "cd /src-") {
-		if !strings.Contains(line, " -Dqits.maven.repository.url=file:///repo") || strings.Contains(line, " -pl ") {
-			t.Errorf("%q", line)
-		}
-	}
 	if strings.Contains(script, "/src-containers ") {
 		t.Error("the orchestrator's client is seeded")
 	}
 	if strings.Contains(script, "/src-containers-driver") {
 		t.Error("the retired docker driver is seeded")
 	}
-	if !strings.Contains(script, "cd /src-integrations-quarkus && mvn -B -ntp deploy -DskipTests") {
+	if strings.Contains(script, "/src-integrations-quarkus") {
+		t.Error("the retired integrations-quarkus library is seeded")
+	}
+	saved := SeedSeedLibraries
+	SeedSeedLibraries = []string{"example-lib"}
+	defer func() { SeedSeedLibraries = saved }()
+	script = seedSeedScript(nil)
+	for _, line := range seedImgLinesStarting(script, "cd /src-") {
+		if !strings.Contains(line, " -Dqits.maven.repository.url=file:///repo") || strings.Contains(line, " -pl ") {
+			t.Errorf("%q", line)
+		}
+	}
+	if !strings.Contains(script, "cd /src-example-lib && mvn -B -ntp deploy -DskipTests") {
 		t.Errorf("script = %q", script)
 	}
 }

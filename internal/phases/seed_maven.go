@@ -59,6 +59,9 @@ func (s *seedPhases) mavenSeed() engine.Phase {
 			// repository simply rewrites it, and this run's bytes are the ones the seed images have
 			// to build against.
 			b.Docker.EnsureVolume(ctx, SeedSeedRepoVolume, pc.Log)
+			if len(SeedSeedLibraries) == 0 {
+				return engine.Skip("no Maven seed libraries to build")
+			}
 			b.Docker.EnsureVolume(ctx, SeedMavenCacheVolume, pc.Log)
 			// THE PINS, READ BEFORE THE FIRST TREE IS COPIED. What the estate still asks for
 			// decides how many trees this container holds, so the closure is the script's own

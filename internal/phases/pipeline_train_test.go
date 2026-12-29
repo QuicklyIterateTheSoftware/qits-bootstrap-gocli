@@ -339,9 +339,9 @@ func TestPipelineTheTrainOpensOneRequestPerRepositoryInDependencyOrder(t *testin
 		}
 		seen[id] = true
 	}
-	quarkus, idp := slices.Index(ids, "release-integrations-quarkus"), slices.Index(ids, "deploy-idp")
-	if quarkus < 0 || idp < 0 || quarkus > idp {
-		t.Errorf("release-integrations-quarkus at %d, deploy-idp at %d", quarkus, idp)
+	golib, idp := slices.Index(ids, "release-integrations-golib"), slices.Index(ids, "deploy-idp")
+	if golib < 0 || idp < 0 || golib > idp {
+		t.Errorf("release-integrations-golib at %d, deploy-idp at %d", golib, idp)
 	}
 	if ids[len(ids)-1] != "deploy-deployments-goservice" {
 		t.Errorf("last = %s", ids[len(ids)-1])
@@ -364,16 +364,10 @@ func TestPipelineEveryReplaySaysWhatItsRunPublishes(t *testing.T) {
 	}
 	exactly("oci-workspace", graph.Coordinate{Ecosystem: graph.Docker, Name: "qits/workspace-base"})
 	exactly("workspace-godaemon", graph.Coordinate{Ecosystem: graph.Docker, Name: "qits/workspace"})
-	// The docker driver is retired (qits-4295): nothing of its is published.
+	// The docker driver (qits-4295) and integrations-quarkus (qits-5673) are retired: nothing of
+	// theirs is published.
 	exactly("containers-driver")
-	// Every jar of the reactor, not one standing for it: a run that died half way published
-	// half of what the replay owes.
-	quarkus := e.Publishes("integrations-quarkus")
-	for _, want := range []string{"eu.wohlben.qits:qits-auth-core", "eu.wohlben.qits:qits-db-core"} {
-		if !slices.Contains(quarkus, graph.Coordinate{Ecosystem: graph.Maven, Name: want}) {
-			t.Errorf("integrations-quarkus does not publish %s", want)
-		}
-	}
+	exactly("integrations-quarkus")
 	exactly("integrations-angular", graph.Coordinate{Ecosystem: graph.NPM, Name: "@qits/angular"})
 	// Every replay the plan makes a phase for publishes something addressable.
 	for _, name := range e.Order.Replays {

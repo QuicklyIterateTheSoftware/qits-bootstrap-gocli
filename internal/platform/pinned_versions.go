@@ -79,19 +79,11 @@ const (
 // to decide which of a tag's own pins are really needed.
 //
 // qits-containers-driver and qits-bootstrap-graph left with the Java bootstrap (qits-4295): their
-// repositories are retired, and the only pom that pinned either was that bootstrap's. A pin of
-// either that comes back is reported as published by no repository, and ignored.
-var PinnedVersionsProducers = map[string]string{
-	"integrations-quarkus": "integrations-quarkus",
-	"db-core":              "integrations-quarkus",
-	"arch-rules":           "integrations-quarkus",
-	"service-mock":         "integrations-quarkus",
-	"auth-core":            "integrations-quarkus",
-	"environment-core":     "integrations-quarkus",
-	// Two more of that reactor's jars.
-	"http-core":     "integrations-quarkus",
-	"pact-consumer": "integrations-quarkus",
-}
+// repositories are retired, and the only pom that pinned either was that bootstrap's.
+// qits-integrations-quarkus-javalib and its reactor jars left with qits-5673: every service is a
+// Go service, and no pom pins them any more. A pin of any retired library that comes back is
+// reported as published by no repository, and ignored.
+var PinnedVersionsProducers = map[string]string{}
 
 // PinnedVersionsSources is what the closure reads: the checkouts, by (repository, ref). It is
 // PinnedVersions.Sources; estate.RefSources is the part of it RefRepositoryFiles reads, so every

@@ -42,6 +42,9 @@ func (s *seedPhases) contractPoms(ctx context.Context, pc engine.PhaseContext) (
 			poms = append(poms, pom.Text)
 		}
 	}
+	if len(SeedSeedLibraries) == 0 {
+		return poms, nil
+	}
 	pinned, err := b.PinnedVersions(ctx, pc)
 	if err != nil {
 		return nil, err

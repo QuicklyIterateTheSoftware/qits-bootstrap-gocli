@@ -125,7 +125,7 @@ func TestBootOrderEstateTheReplaysAreThePushesAnotherRepositoryPinsAtARelease(t 
 	_, _, order := fixtureEstate(t)
 	assertSameMembers(t, "replays", order.Replays, []string{
 		"integrations-angular",
-		"integrations-quarkus", "oci-workspace",
+		"oci-workspace",
 		"workspace-godaemon", "oci",
 		// The Go githost's go.mod pins both at a release (qits-3155).
 		"integrations-golib", "eventstream-golib",
@@ -140,10 +140,11 @@ func TestBootOrderEstateTheReplaysAreThePushesAnotherRepositoryPinsAtARelease(t 
 	// image to the store itself.
 	// So does it pin its node mirror (qits-5049).
 	assertAll(t, "pushes", order.Pushes, "oci-workspace-editor", "system-runner-godaemon", "mirror-node-godaemon")
-	// Retired (qits-4858, qits-4978, qits-4295): skipped while the wrapper declares them.
+	// Retired (qits-4858, qits-4978, qits-4295, qits-5673): skipped while the wrapper declares them.
 	assertNone(t, "pushes", order.Pushes, "system-runner-daemon", "runner", "runner-javalib",
 		"eventstream", "eventstream-javalib", "userflows", "userflows-javalib",
-		"containers-driver", "bootstrap-javalib", "bootstrap-cli")
+		"containers-driver", "bootstrap-javalib", "bootstrap-cli",
+		"integrations-quarkus", "integrations-quarkus-javalib")
 }
 
 // A push is every repository the boot hosts that it does not deploy.
@@ -202,7 +203,6 @@ var droppedDeployPairs = map[string]string{
 }
 
 var replayPairs = [][2]string{
-	{"integrations-angular", "integrations-quarkus"},
 	{"oci-workspace", "workspace-godaemon"},
 }
 

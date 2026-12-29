@@ -266,7 +266,7 @@ func TestSeedPhasesBootIdentity(t *testing.T) {
 		// by construction — both go through model.NewestRelease over the version-sorted merged tags.
 		{"aDeployableStandsAtItsNewestRelease", "system", tags, "2026.812.153438"},
 		// A release publisher's output is a coordinate consumers pin, so it follows its tag too.
-		{"aReleasePublisherStandsAtItsNewestRelease", "integrations-quarkus", tags, "2026.812.153438"},
+		{"aReleasePublisherStandsAtItsNewestRelease", "integrations-angular", tags, "2026.812.153438"},
 		// SEEDED AND NOTHING ELSE: main, however many tags it has. Pushed and neither deployed nor
 		// pinned at a release: the editor image and the database. The SPA seed sources are the
 		// same shape: a placeholder bundle, then the real client from the pipeline.
@@ -280,7 +280,7 @@ func TestSeedPhasesBootIdentity(t *testing.T) {
 		// --ship-mains CANNOT REACH THIS ANY MORE, AND THAT IS THE ASSERTION. The identity takes
 		// the name and the tags, and nothing else may be added to it.
 		{"nothingButTheNameAndTheTagsDecidesWhatACheckoutStandsAt/system", "system", tags, "2026.812.153438"},
-		{"nothingButTheNameAndTheTagsDecidesWhatACheckoutStandsAt/quarkus", "integrations-quarkus", tags, "2026.812.153438"},
+		{"nothingButTheNameAndTheTagsDecidesWhatACheckoutStandsAt/angular", "integrations-angular", tags, "2026.812.153438"},
 		{"nothingButTheNameAndTheTagsDecidesWhatACheckoutStandsAt/spa", "spa-projects", tags, ""},
 		// QITS-OCI CARRIES VERSION IDENTITY SINCE qits-3: it is a replay, and the rule is deploys
 		// and replays. Its newest release therefore has to carry what its step images need.

@@ -67,7 +67,6 @@ push-eventstream-golib
 push-integrations-angular
 push-spa-idp
 push-integrations-golib
-push-integrations-quarkus
 push-mirror-node-godaemon
 push-system-golib
 push-system-runner-godaemon
@@ -78,7 +77,6 @@ release-oci
 release-eventstream-golib
 release-integrations-angular
 release-integrations-golib
-release-integrations-quarkus
 release-system-golib
 release-oci-workspace
 release-workspace-godaemon

@@ -530,12 +530,16 @@ func IsArchivedRepository(name string) bool {
 //
 // qits-onboarding-goservice is retired (qits-5483): the idp connects people's devices, and no go.mod
 // pins its golden masters any more.
+//
+// qits-integrations-quarkus-javalib is retired (qits-5673): every service is a Go service, and no
+// pom resolves any of its jars any more.
 var RetiredRepos = map[string]bool{
 	"qits-toggles-service": true,
 	"qits-docs-service":    true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
 	"qits-eventstream-javalib": true, "qits-userflows-javalib": true,
 	"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true,
 	"qits-mirror-node-daemon": true, "qits-onboarding-goservice": true,
+	"qits-integrations-quarkus-javalib": true,
 }
 
 // IsRetiredRepository is whether a repository name (or the last segment of a submodule path) is
@@ -614,7 +618,7 @@ func RepoPath(name string) string {
 	// Framework glue is shared code, so the integrations sit in libs/ like any other lib — and so
 	// does the byte plane's own, a library by the same test: three services consume it and it is
 	// not deployed.
-	case "containers-driver", "bootstrap-javalib", "integrations-angular", "integrations-quarkus":
+	case "containers-driver", "bootstrap-javalib", "integrations-angular":
 		return "libs/" + Repo(name)
 	}
 	// Anything served at a URL is a frontend, and there is one spelling now. It was two while a
@@ -704,7 +708,6 @@ var repositories = map[string]string{
 	"oci-workspace-editor": "qits-workspace-editor-oci",
 	"containers-driver":    "qits-containers-javalib",
 	"integrations-angular": "qits-integrations-angular-jslib",
-	"integrations-quarkus": "qits-integrations-quarkus-javalib",
 
 	// The environment tier's services. The registry is the Go service (qits-3560), model
 	// Artifacts by the plain derivation.

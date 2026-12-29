@@ -402,8 +402,12 @@ func seedToolContractBoot(t *testing.T, runner proc.Runner) *Boot {
 	b.State.SrcDir = filepath.Join(temp, "src")
 	b.State.WrapperDir = temp
 	seedToolPinsFile(t, b, seedToolSystemPins)
-	// Any Maven build of phase 1 will do: no seed service is one any more (qits-4785).
-	library := b.State.RepoDir("integrations-quarkus")
+	// Any Maven build of phase 1 will do: no seed service (qits-4785) or seed library (qits-5673)
+	// is one any more, so lend SeedSeedLibraries a synthetic entry for this test.
+	saved := SeedSeedLibraries
+	SeedSeedLibraries = []string{"example-lib"}
+	t.Cleanup(func() { SeedSeedLibraries = saved })
+	library := b.State.RepoDir("example-lib")
 	if err := os.MkdirAll(library, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -200,7 +200,8 @@ func TestBootstrapPlanABootstrapFromNothingHasEveryPhaseAndEachOneOnlyOnce(t *te
 	// The repositories are created before the train is planned, and every push it plans comes
 	// before every replay and every deploy.
 	planSubsequence(t, ids, "git-repos", "target-connected", "plan-train", "push-oci", "push-spa-idp",
-		"release-integrations-quarkus", "deploy-idp")
+		"release-integrations-angular", "deploy-idp")
+	planLacks(t, ids, "push-integrations-quarkus", "release-integrations-quarkus")
 	// qits-network-access is built and seed-deployed, and the host joins its private network
 	// once, between the target's declaration and its runner (qits-2830). The registry's seed
 	// deploy and the two proofs follow the join (qits-3273).
@@ -765,7 +766,7 @@ func TestBootstrapPlanTheReleasesTheWrapperBuildsInstallAreReplayedBeforeTheTrai
 	ids := planIDs(t, nil)
 	// Every replay follows every push and precedes every deploy.
 	planSubsequence(t, ids, "push-integrations-angular", "release-integrations-angular", "deploy-idp")
-	planSubsequence(t, ids, "release-integrations-quarkus", "deploy-idp")
+	planSubsequence(t, ids, "release-integrations-golib", "deploy-idp")
 }
 
 // The image publishers, and the one order among them that is not a preference: the workspace base's

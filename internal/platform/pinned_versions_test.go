@@ -141,67 +141,84 @@ func pinnedVersionsOneWarning(t *testing.T, warnings []string, parts ...string) 
 	}
 }
 
+// pinnedVersionsLendProducers lends PinnedVersionsProducers entries for a test and removes them on
+// cleanup, now that no Java seed library remains in the real map (qits-5673).
+func pinnedVersionsLendProducers(t *testing.T, entries map[string]string) {
+	t.Helper()
+	for k, v := range entries {
+		PinnedVersionsProducers[k] = v
+	}
+	t.Cleanup(func() {
+		for k := range entries {
+			delete(PinnedVersionsProducers, k)
+		}
+	})
+}
+
 // The defect, in four lines. A consumer pins the driver version it was released against, the
 // driver checkout has moved on, and the store on a fresh platform holds only what this boot
 // publishes. The pinned version has to be published too.
 func TestPinnedVersionsALaggingPinIsAVersionTheSeedHasToPublishAsWell(t *testing.T) {
+	pinnedVersionsLendProducers(t, map[string]string{"example-lib": "example-lib"})
 	f := newPinnedVersionsFake()
-	f.pom("integrations-quarkus", PinnedVersionsHead, pinnedVersionsLibrary("2026.905.25646"))
-	f.pom("integrations-quarkus", "2026.904.82646", pinnedVersionsLibrary("2026.904.82646"))
-	f.pom("ci", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "integrations-quarkus", "2026.904.82646"))
+	f.pom("example-lib", PinnedVersionsHead, pinnedVersionsLibrary("2026.905.25646"))
+	f.pom("example-lib", "2026.904.82646", pinnedVersionsLibrary("2026.904.82646"))
+	f.pom("ci", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "example-lib", "2026.904.82646"))
 
 	pins := ReadPinnedVersions([]string{"ci"}, f, pinnedVersionsProducers(t))
 
-	pinnedVersionsEqual(t, "extra", pins.ExtraVersions("integrations-quarkus"), []string{"2026.904.82646"})
+	pinnedVersionsEqual(t, "extra", pins.ExtraVersions("example-lib"), []string{"2026.904.82646"})
 	pinnedVersionsEqual(t, "warnings", len(pins.Warnings()), 0)
 }
 
 // A pin that names what the checkout already is asks for nothing extra.
 func TestPinnedVersionsAPinThatIsUpToDateAddsNothing(t *testing.T) {
+	pinnedVersionsLendProducers(t, map[string]string{"example-lib": "example-lib"})
 	f := newPinnedVersionsFake()
-	f.pom("integrations-quarkus", PinnedVersionsHead, pinnedVersionsLibrary("2026.905.25646"))
-	f.pom("ci", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "integrations-quarkus", "2026.905.25646"))
+	f.pom("example-lib", PinnedVersionsHead, pinnedVersionsLibrary("2026.905.25646"))
+	f.pom("ci", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "example-lib", "2026.905.25646"))
 
 	pinnedVersionsEqual(t, "extra", len(ReadPinnedVersions([]string{"ci"}, f,
-		pinnedVersionsProducers(t)).ExtraVersions("integrations-quarkus")), 0)
+		pinnedVersionsProducers(t)).ExtraVersions("example-lib")), 0)
 }
 
 // A pinned pom is a consumer too. The driver release a consumer still names was itself built
-// against an older integrations release, so publishing it needs that one first. The closure is
+// against an older library release, so publishing it needs that one first. The closure is
 // what stops the seed one hop short.
 func TestPinnedVersionsThePinsOfAPinnedVersionAreFollowedThrough(t *testing.T) {
-	// The driver is retired (qits-4295) and no producer any more; a second library is what the
-	// hop needs, so the test lends the map one.
-	PinnedVersionsProducers["containers-driver"] = "containers-driver"
-	defer delete(PinnedVersionsProducers, "containers-driver")
+	pinnedVersionsLendProducers(t, map[string]string{
+		"containers-driver": "containers-driver",
+		"db-core":           "example-lib",
+	})
 	f := newPinnedVersionsFake()
 	f.pom("containers-driver", PinnedVersionsHead, pinnedVersionsLibrary("2026.905.25646"))
 	f.pom("containers-driver", "2026.904.82646",
 		pinnedVersionsLibrary("2026.904.82646", "db-core", "2026.902.53026"))
-	f.pom("integrations-quarkus", PinnedVersionsHead, pinnedVersionsLibrary("2026.904.82648"))
-	f.pom("integrations-quarkus", "2026.902.53026", pinnedVersionsLibrary("2026.902.53026"))
+	f.pom("example-lib", PinnedVersionsHead, pinnedVersionsLibrary("2026.904.82648"))
+	f.pom("example-lib", "2026.902.53026", pinnedVersionsLibrary("2026.902.53026"))
 	f.pom("ci", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "containers-driver", "2026.904.82646"))
 
 	pins := ReadPinnedVersions([]string{"ci"}, f, pinnedVersionsProducers(t))
 
 	pinnedVersionsEqual(t, "driver", pins.ExtraVersions("containers-driver"), []string{"2026.904.82646"})
-	// db-core is one of six jars this one repository publishes, so the pin resolves to it.
-	pinnedVersionsEqual(t, "quarkus", pins.ExtraVersions("integrations-quarkus"), []string{"2026.902.53026"})
+	// db-core is one of several jars this one repository publishes, so the pin resolves to it.
+	pinnedVersionsEqual(t, "library", pins.ExtraVersions("example-lib"), []string{"2026.902.53026"})
 }
 
 // Oldest first, which is the order they are built in — and CalVer's last field is a time.
 func TestPinnedVersionsVersionsComeBackOldestFirstAndAreComparedAsNumbers(t *testing.T) {
+	pinnedVersionsLendProducers(t, map[string]string{"example-lib": "example-lib"})
 	f := newPinnedVersionsFake()
-	f.pom("integrations-quarkus", PinnedVersionsHead, pinnedVersionsLibrary("2026.905.25646"))
+	f.pom("example-lib", PinnedVersionsHead, pinnedVersionsLibrary("2026.905.25646"))
 	for _, version := range []string{"2026.904.210416", "2026.904.82646", "2026.825.74539"} {
-		f.pom("integrations-quarkus", version, pinnedVersionsLibrary(version))
+		f.pom("example-lib", version, pinnedVersionsLibrary(version))
 	}
-	f.pom("a", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "integrations-quarkus", "2026.904.210416"))
-	f.pom("b", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "integrations-quarkus", "2026.904.82646"))
-	f.pom("c", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "integrations-quarkus", "2026.825.74539"))
+	f.pom("a", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "example-lib", "2026.904.210416"))
+	f.pom("b", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "example-lib", "2026.904.82646"))
+	f.pom("c", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "example-lib", "2026.825.74539"))
 
 	pinnedVersionsEqual(t, "extra", ReadPinnedVersions([]string{"a", "b", "c"}, f,
-		pinnedVersionsProducers(t)).ExtraVersions("integrations-quarkus"),
+		pinnedVersionsProducers(t)).ExtraVersions("example-lib"),
 		[]string{"2026.825.74539", "2026.904.82646", "2026.904.210416"})
 }
 
@@ -209,14 +226,15 @@ func TestPinnedVersionsVersionsComeBackOldestFirstAndAreComparedAsNumbers(t *tes
 // can build, so stopping the boot over it would buy the platform nothing — and the warning is what
 // says the pin is still out there.
 func TestPinnedVersionsAPinWhoseTagIsNotInTheCheckoutWarnsInsteadOfStoppingTheBoot(t *testing.T) {
+	pinnedVersionsLendProducers(t, map[string]string{"example-lib": "example-lib"})
 	f := newPinnedVersionsFake()
-	f.pom("integrations-quarkus", PinnedVersionsHead, pinnedVersionsLibrary("2026.905.25646"))
-	f.pom("ci", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "integrations-quarkus", "2026.101.1"))
+	f.pom("example-lib", PinnedVersionsHead, pinnedVersionsLibrary("2026.905.25646"))
+	f.pom("ci", PinnedVersionsHead, pinnedVersionsLibrary("1.0.0", "example-lib", "2026.101.1"))
 
 	pins := ReadPinnedVersions([]string{"ci"}, f, pinnedVersionsProducers(t))
 
-	pinnedVersionsEqual(t, "extra", len(pins.ExtraVersions("integrations-quarkus")), 0)
-	pinnedVersionsOneWarning(t, pins.Warnings(), "qits-integrations-quarkus-javalib", "2026.101.1")
+	pinnedVersionsEqual(t, "extra", len(pins.ExtraVersions("example-lib")), 0)
+	pinnedVersionsOneWarning(t, pins.Warnings(), "qits-example-lib", "2026.101.1")
 }
 
 // The over-approximation the module filter removes. A root pom pins a qits-blobstore version whose
@@ -263,17 +281,14 @@ func TestPinnedVersionsEveryPinPropertyNamesARepositoryTheBootHas(t *testing.T) 
 			t.Errorf("%s: %s is no source repository of the estate", key, producer)
 		}
 	}
-	// The six jars of one reactor.
 	// qits-githost-events is gone (qits-3182): no consumer pins it. The container orchestrator's
-	// client pair left with the service (qits-4264), and its driver and the boot-order library
-	// with the Java bootstrap (qits-4295).
-	for key, producer := range map[string]string{"db-core": "integrations-quarkus",
-		"auth-core": "integrations-quarkus"} {
-		pinnedVersionsEqual(t, key, PinnedVersionsProducers[key], producer)
-	}
+	// client pair left with the service (qits-4264), its driver and the boot-order library with
+	// the Java bootstrap (qits-4295), and qits-integrations-quarkus-javalib with qits-5673.
 	for _, gone := range []string{"githost-events", "runner", "system-runner-protocol",
 		"containers-client", "containers-core", "blobstore", "registries", "coding-agents",
-		"containers-driver", "bootstrap-graph"} {
+		"containers-driver", "bootstrap-graph",
+		"integrations-quarkus", "db-core", "arch-rules", "service-mock",
+		"auth-core", "environment-core", "http-core", "pact-consumer"} {
 		if _, ok := PinnedVersionsProducers[gone]; ok {
 			t.Errorf("%s is still a producer key", gone)
 		}
