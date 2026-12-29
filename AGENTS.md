@@ -457,7 +457,7 @@ it.
 - **nodes-control AND ITS AGENT ARE THERE BEFORE THE FIRST DEPLOYMENT** (qits-5767;
   `internal/phases/pipeline_nodes.go`, `internal/phases/node_agent.go`; the README has the steps). The
   deployer makes services at nodes-control (`QITS_DEPLOYMENTS_NEW_SERVICE_HOME=nodes`, in the seed stack
-  and in its settings). Five rules. **Every hand-started service has
+  and in its settings). Six rules. **Every hand-started service has
   `qits.platform.deployments.application=<env>:<application>`** and never the deployment label: the
   deployer finds the copy it replaces by it. **What has the label `qits.nodes.id` is out of every stack
   file** (`(*Boot).deployedServices`): `docker stack deploy` would take the label off, and the agent
@@ -465,7 +465,9 @@ it.
   deployer uses, and its credentials are the deployer's rows before it starts: its first deployment
   updates it in place, and a new password would cut it off in the middle. **A service is nodes-control's
   only when the deployer's list says `nodes` and Docker's service has the label `qits.nodes.id`**: the list
-  survives with its volume. **The calls of the homes are
+  survives with its volume. **What a hand-started
+  service has is named as the deployer derives it** (qits-5902), and `seed_first_deployment_test.go` compares
+  it with the real `deployments.yml` in the release check. **The calls of the homes are
   in `pipeline_nodes.go` only.**
 - **The door the target dials is proved before it dials it, and a domain boot needs a real
   certificate.** `edge-ready` (`internal/phases/pipeline_edge.go`) polls `https://{system,idp,registry,projects}.qits.<domain>` — the

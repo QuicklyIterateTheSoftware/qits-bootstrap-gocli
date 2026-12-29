@@ -35,8 +35,12 @@ type pgCluster struct {
 	statements []string
 	// failAt is the statement that fails, counted from 1; 0 fails none.
 	failAt int
+	// recorded is nodes-control's row of its database (qits-5902), "" without one.
+	recorded string
 	// registryDown fails every connection to the deployer's database.
 	registryDown bool
+	// connected is that a nodes-control is connected to its database.
+	connected bool
 }
 
 func newPgCluster() *pgCluster {
@@ -81,6 +85,8 @@ func (pgClusterSession) Close(context.Context) error { return nil }
 
 var pgClusterRole = regexp.MustCompile(`^(create|alter) role (\w+) (?:login )?password '(\w+)'$`)
 
+var pgClusterRename = regexp.MustCompile(`^alter (role|database) (\w+) rename to (\w+)$`)
+
 func (c *pgCluster) PgExec(_ context.Context, sql string) error {
 	if c.failAt--; c.failAt == 0 {
 		return errors.New("the server went away at: " + sql)
@@ -93,12 +99,32 @@ func (c *pgCluster) PgExec(_ context.Context, sql string) error {
 		c.roles[m[2]] = m[3]
 	} else if name, ok := strings.CutPrefix(sql, "create database "); ok {
 		c.databases[strings.Fields(name)[0]] = true
+	} else if m := pgClusterRename.FindStringSubmatch(sql); m != nil {
+		if m[1] == "role" {
+			if c.roles[m[2]] == "" || c.roles[m[3]] != "" {
+				return errors.New("cannot: " + sql)
+			}
+			c.roles[m[3]] = c.roles[m[2]]
+			delete(c.roles, m[2])
+		} else {
+			if !c.databases[m[2]] || c.databases[m[3]] || c.connected {
+				return errors.New("cannot: " + sql)
+			}
+			c.databases[m[3]] = true
+			delete(c.databases, m[2])
+		}
 	}
 	return nil
 }
 
 func (c *pgCluster) PgQuery(_ context.Context, sql string, args ...any) ([][]string, error) {
 	switch {
+	case strings.HasPrefix(sql, "update pd_resource"):
+		if c.recorded == args[2].(string) && args[1].(string) == "nodes-control" {
+			c.recorded = args[0].(string)
+		}
+	case strings.Contains(sql, "pg_terminate_backend"):
+		c.connected = false
 	case strings.Contains(sql, "pg_roles"):
 		if _, ok := c.roles[args[0].(string)]; ok {
 			return [][]string{{"1"}}, nil
@@ -463,5 +489,61 @@ func TestSeedPostgresARowWithNoUsablePasswordIsNeverGuessedOver(t *testing.T) {
 			t.Errorf("%s: %d statements", role, len(h.cluster.statements))
 		}
 		h.silent()
+	}
+}
+
+// A KEPT VOLUME OF THE FIRST RELEASES WITH nodes-control (qits-5902) has its database under a name that the
+// deployer refuses. It is renamed with its data and password, wherever a run before it broke off, and no
+// empty database takes the new name.
+func TestSeedPostgresRenamesTheDatabaseOfNodesControl(t *testing.T) {
+	const old, wanted = SeedNodesControlDatabaseBefore, SeedNodesControlDatabase
+	kept := func(t *testing.T) (*pgHost, string) {
+		h := newPgHost(t)
+		h.mustRun(nil)
+		h.cluster.roles[old], h.cluster.databases[old] = h.cluster.roles[wanted], true
+		delete(h.cluster.roles, wanted)
+		delete(h.cluster.databases, wanted)
+		h.cluster.recorded, h.cluster.connected = old, true
+		return h, h.cluster.roles[old]
+	}
+	renamed := func(h *pgHost, password string) {
+		h.t.Helper()
+		h.agrees()
+		if h.cluster.roles[wanted] != password || h.cluster.databases[old] || h.cluster.recorded != wanted {
+			h.t.Errorf("databases %v, recorded %s", h.cluster.databases, h.cluster.recorded)
+		}
+		for _, sql := range h.cluster.statements {
+			if strings.HasPrefix(sql, "create ") {
+				h.t.Errorf("ran %s", strings.Fields(sql)[:3])
+			}
+		}
+	}
+	h, password := kept(t)
+	h.mustRun(nil)
+	renamed(h, password)
+	h.mustRun(nil) // and nothing is left to do
+	renamed(h, password)
+
+	for at := 1; at <= 2; at++ {
+		h, password = kept(t)
+		h.cluster.failAt = at
+		if err := h.run(nil); err == nil || !strings.Contains(err.Error(), "giving nodes-control's database the name") {
+			t.Fatalf("broken off at %d: %v", at, err)
+		}
+		h.mustRun(nil)
+		renamed(h, password)
+	}
+
+	// The row cannot be changed: nothing is.
+	h, _ = kept(t)
+	h.cluster.registryDown = true
+	if err := h.run(nil); err == nil || !h.cluster.databases[old] || h.cluster.roles[old] == "" {
+		t.Errorf("%v: %v", err, h.cluster.databases)
+	}
+	// Two databases: nobody but a person knows which one counts.
+	h, _ = kept(t)
+	h.cluster.databases[wanted] = true
+	if err := h.run(nil); err == nil || !strings.Contains(err.Error(), "drop the other one") || len(h.cluster.statements) != 0 {
+		t.Errorf("%v, ran %d statements", err, len(h.cluster.statements))
 	}
 }

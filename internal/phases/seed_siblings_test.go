@@ -75,6 +75,7 @@ func TestSeedSiblings(t *testing.T) {
 			r.check(t, "compose-file", image, graph.DeploymentsPath, func() error { return r.stackSettings(image) })
 		}
 	}
+	r.check(t, "seed-deploy", "", "each hand-started service, as the deployer derives it", func() error { return r.firstDeployments(t) })
 	for _, image := range SeedStepImages {
 		image := image
 		r.check(t, "step-image-"+image, "oci", image+"/Dockerfile", func() error {
@@ -294,66 +295,7 @@ func (r *seedSibRun) stackSettings(name string) error {
 	if environment == nil {
 		environment = map[string]any{}
 	}
-	var mounts []string
-	if list, ok := service["volumes"].([]any); ok {
-		for _, mount := range list {
-			mounts = append(mounts, fmt.Sprint(mount))
-		}
-	}
-	text, err := r.read(name, graph.DeploymentsPath)
-	if err != nil {
-		return err
-	}
-	declared := map[string]any{}
-	if err := yaml.Unmarshal([]byte(text), &declared); err != nil {
-		return err
-	}
-	e, err := r.b.Estate(r.ctx)
-	if err != nil {
-		return err
-	}
 	var wrong []string
-	for _, resource := range seedSibEntries(declared["resources"]) {
-		parts := strings.Split(resource, ":")
-		if resource == "idp:client" {
-			// The idp's own: it mints its tokens itself, and no client exists before it runs.
-			if e.Application(name) != estate.ResourceProviders["idp"] {
-				seedSibRequire(environment, &wrong, "QITS_RESOURCE_IDP_URL",
-					"QITS_RESOURCE_IDP_CLIENT_ID", "QITS_RESOURCE_IDP_CLIENT_SECRET")
-			}
-			continue
-		}
-		// postgresql:<name>[:<database>], with the deployer's derivation as the default.
-		prefix := "QITS_RESOURCE_" + strings.ToUpper(parts[1])
-		database := strings.ReplaceAll(e.Application(name), "-", "_")
-		if len(parts) > 2 {
-			database = parts[2]
-		}
-		seedSibRequire(environment, &wrong, prefix+"_URL", prefix+"_USERNAME", prefix+"_PASSWORD")
-		if !strings.HasSuffix(fmt.Sprint(environment[prefix+"_URL"]), "/"+database) {
-			wrong = append(wrong, prefix+"_URL does not name the declared database "+database)
-		}
-		if !seedContains(SeedSeedDatabases, database) {
-			wrong = append(wrong, "seed-postgres creates no database "+database)
-		}
-	}
-	for _, bind := range seedSibEntries(declared["binds"]) {
-		if !seedContains(mounts, bind) {
-			wrong = append(wrong, "the bind "+bind+" is not mounted")
-		}
-	}
-	for _, volume := range seedSibEntries(declared["volumes"]) {
-		path := volume[strings.LastIndex(volume, ":")+1:]
-		found := false
-		for _, mount := range mounts {
-			if strings.HasSuffix(mount, ":"+path) {
-				found = true
-			}
-		}
-		if !found {
-			wrong = append(wrong, "no volume is mounted at "+path+" ("+volume+")")
-		}
-	}
 	sources, err := r.goSourcesOf(name)
 	if err != nil {
 		return err

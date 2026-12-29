@@ -202,6 +202,13 @@ run make the services again. The deployer's list (`service-homes`) outlives the 
 says `nodes`, so `nodes-takeover` and `nodes-homes` believe it only for a service that has the label. If the database was restored from a backup, look at the shared networks
 afterwards (`qits nodes shares list`): one that was switched on after the backup has to be switched on again.
 
+**Names are the deployer's.** A first deployment refuses a database of another name than it derives from
+`deployments.yml`, and starts on empty data when a volume has another name. The release check compares every
+hand-started service with its real file (`internal/phases/seed_first_deployment_test.go`). The first releases
+with nodes-control called its database `nodes_control`: `seed-postgres` renames it to `qits_nodes_control` with its
+data and password, and the phase `nodes-control` tells a running nodes-control. When both databases are
+there, the run stops, because only a person can say which one counts.
+
 **The deployer still has the Docker socket**, in the seed stack, because it reads and pulls through
 Docker until qits-5768. That ticket takes it away.
 

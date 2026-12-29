@@ -48,6 +48,7 @@ type nodesWorld struct {
 	services map[string]map[string]string // by name, its labels
 	forward  bool
 	started  bool
+	oldName  bool   // nodes-control runs with the database name of before (qits-5902)
 	joining  string // the address of the join container, "" without one
 
 	// The host.
@@ -179,6 +180,18 @@ func (w *nodesWorld) docker(argv []string) proc.ProcessResult {
 		}
 		slices.Sort(names)
 		return proctest.OK(names...)
+	case strings.HasPrefix(line, "docker service inspect") && strings.HasSuffix(line, " "+nodesWorldAlias):
+		if !strings.Contains(line, `if eq . "QITS_RESOURCE_DB_USERNAME=nodes_control"`) {
+			w.t.Errorf("it may print a secret: %s", line)
+		}
+		if w.oldName {
+			return proctest.OK("yes")
+		}
+		return proctest.OK("")
+	case line == "docker service update --detach --no-resolve-image --env-add "+
+		"QITS_RESOURCE_DB_URL=jdbc:postgresql://prod-qits-oci-postgresql-private:5432/qits_nodes_control "+
+		"--env-add QITS_RESOURCE_DB_USERNAME=qits_nodes_control "+nodesWorldAlias:
+		return changed("tell the name", func() { w.oldName = false })
 	case strings.HasPrefix(line, "docker service create"):
 		if w.services[nodesWorldAlias] != nil {
 			return proctest.Failed("name conflicts with an existing object")
@@ -569,6 +582,21 @@ func TestNodesControlIsMadeAnewOnlyWhileItIsNobodys(t *testing.T) {
 	}
 }
 
+// One that runs since a release before qits-5902 is told the new name of its database, once, and stays
+// nodes-control's. Its database has that name already, so it is unhealthy until then.
+func TestNodesControlThatRunsIsToldTheNewNameOfItsDatabase(t *testing.T) {
+	w := newNodesWorld(t)
+	w.must(nodesWorldPhases...)
+	w.oldName, w.changes = true, nil
+	for range 2 {
+		w.must(nodesWorldPhases...)
+		w.finished()
+	}
+	if !slices.Equal(w.changes, []string{"tell the name"}) {
+		t.Errorf("changes %v", w.changes)
+	}
+}
+
 // Without its rows at the deployer it is not started, and an unhealthy one is waited for with a limit.
 func TestNodesControlSaysWhyItDoesNotStart(t *testing.T) {
 	w := newNodesWorld(t)
@@ -884,7 +912,7 @@ func TestNodesControlTheHandStartedServiceSpellsWhatItNeeds(t *testing.T) {
 	for _, want := range []string{"--name prod-nodes-control ", "--label qits.platform.deployments.application=prod:nodes-control ",
 		"--network qits-net --network qits-private ", "--no-resolve-image ", "--limit-memory 256m ",
 		"source=qits-certificates-seed-tls,target=/run/qits/seed-tls,readonly ",
-		"--env QITS_RESOURCE_DB_URL=jdbc:postgresql://prod-qits-oci-postgresql-private:5432/nodes_control ",
+		"--env QITS_RESOURCE_DB_URL=jdbc:postgresql://prod-qits-oci-postgresql-private:5432/qits_nodes_control ",
 		"--env QITS_RESOURCE_EVENTSTREAM_USERNAME=qits_nodes_control_eventstream ",
 		"--env QITS_RESOURCE_IDP_CLIENT_ID=prod-nodes-control ", "--env QITS_SERVED_HOSTS=nodes.qits-dev.eu ",
 		"--env QITS_NODES_SYSTEM_URL=http://prod-qits-system-go:8080/system ",

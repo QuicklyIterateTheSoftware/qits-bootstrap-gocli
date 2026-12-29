@@ -175,7 +175,6 @@ func nodeAgentUninstall() ([]string, error) {
 // nodes-control's deployments.yml then; what is here is what that file and the resources come to.
 func nodesControlCreate(envName, domain string) []string {
 	alias := model.WireAlias(model.NodesControl, envName)
-	postgres := "jdbc:postgresql://" + model.WireAlias(model.PrivatePostgres, envName) + ":5432/"
 	at := func(app, path string) string {
 		return "http://" + model.WireAlias(app, envName) + ":8080" + path
 	}
@@ -191,9 +190,9 @@ func nodesControlCreate(envName, domain string) []string {
 	for _, pair := range [][2]string{
 		{"QITS_DOMAIN", domain},
 		{"QITS_ENVIRONMENT", envName},
-		{"QITS_RESOURCE_DB_URL", postgres + SeedNodesControlDatabase},
+		{"QITS_RESOURCE_DB_URL", nodesControlDatabaseURL(envName, SeedNodesControlDatabase)},
 		{"QITS_RESOURCE_DB_USERNAME", SeedNodesControlDatabase},
-		{"QITS_RESOURCE_EVENTSTREAM_URL", postgres + SeedNodesControlEventstreamDatabase},
+		{"QITS_RESOURCE_EVENTSTREAM_URL", nodesControlDatabaseURL(envName, SeedNodesControlEventstreamDatabase)},
 		{"QITS_RESOURCE_EVENTSTREAM_USERNAME", SeedNodesControlEventstreamDatabase},
 		{"QITS_RESOURCE_IDP_URL", at("idp", "/idp")},
 		{"QITS_RESOURCE_IDP_CLIENT_ID", alias},
@@ -210,6 +209,10 @@ func nodesControlCreate(envName, domain string) []string {
 		argv = append(argv, "--env", name)
 	}
 	return append(argv, seedImage(nodesControlImage, "latest"))
+}
+
+func nodesControlDatabaseURL(envName, database string) string {
+	return "jdbc:postgresql://" + model.WireAlias(model.PrivatePostgres, envName) + ":5432/" + database
 }
 
 // nodesControlSecretNames is the secrets of the hand-started service, whose values are in the docker

@@ -593,6 +593,62 @@ func PgRecordDatabase(ctx context.Context, registry PgSession, applicationName, 
 	return nil
 }
 
+// PgRenameDatabase gives an application's database and its role another name, in the deployer's registry
+// too, and keeps the data and the password (qits-5902). It answers whether there was anything to rename.
+// A run that broke off in it is gone on with by the next one: the old database is there until the last
+// statement.
+//
+// The role goes before the database: whoever still uses the old name can log in no more, and the server
+// renames no database that somebody is connected to.
+func PgRenameDatabase(ctx context.Context, admin PgSession, registry func(func(PgSession) error) error,
+	applicationName, from, to string) (bool, error) {
+	for _, name := range []string{from, to} {
+		if _, err := pgIdentifier(name); err != nil {
+			return false, err
+		}
+	}
+	old, err := PgHasDatabase(ctx, admin, from)
+	if err != nil || !old {
+		return false, err
+	}
+	taken, err := PgHasDatabase(ctx, admin, to)
+	if err != nil {
+		return false, err
+	}
+	if taken {
+		return false, fmt.Errorf("postgres has the databases %s and %s, and %s can have one. Nothing was changed. "+
+			"Look which one has its data, drop the other one, and rerun", from, to, applicationName)
+	}
+	if err := registry(func(deployer PgSession) error {
+		_, err := deployer.PgQuery(ctx, "update pd_resource set database_name = $1, role_name = $1"+
+			" where application_name = $2 and database_name = $3", to, applicationName, from)
+		if err != nil && !PgNothingThere(err) {
+			return pgWrap(err, "")
+		}
+		return nil
+	}); err != nil {
+		return false, err
+	}
+	const roles = "select 1 from pg_catalog.pg_roles where rolname = $1"
+	role, err := pgExists(ctx, admin, roles, from)
+	if err != nil {
+		return false, err
+	}
+	if role {
+		if err := pgExecute(ctx, admin, "alter role "+from+" rename to "+to, ""); err != nil {
+			return false, err
+		}
+	}
+	if _, err := admin.PgQuery(ctx, "select pg_terminate_backend(pid) from pg_catalog.pg_stat_activity"+
+		" where datname = $1", from); err != nil {
+		return false, pgWrap(err, "")
+	}
+	if err := pgExecute(ctx, admin, "alter database "+from+" rename to "+to, ""); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // PgHasDatabase is whether the server behind admin has a database of that name — the question
 // seed-postgres asks of both servers before it places an application's databases (qits-3210). A
 // bound parameter, so the name needs no identifier check here.

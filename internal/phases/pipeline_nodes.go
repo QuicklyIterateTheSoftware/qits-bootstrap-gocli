@@ -83,6 +83,9 @@ func (p *pipelinePhases) nodesControl() engine.Phase {
 			switch {
 			case slices.Contains(b.deployedServices(ctx), alias):
 				pc.Log("  " + alias + " is the deployer's or nodes-control's own already — it stays as it is")
+				if err := p.renameNodesControlDatabase(ctx, pc, alias); err != nil {
+					return err
+				}
 			default:
 				if err := p.startNodesControl(ctx, pc, alias); err != nil {
 					return err
@@ -117,6 +120,29 @@ func (p *pipelinePhases) nodesControl() engine.Phase {
 			pc.Note(alias)
 			return nil
 		}}
+}
+
+// renameNodesControlDatabase tells a nodes-control that an earlier bootstrap started, and that no
+// deployment has replaced yet, the new name of its database (qits-5902). Without it, it could not carry out
+// its own first deployment. It is an update of the service: the labels stay, and with them the
+// service stays nodes-control's.
+func (p *pipelinePhases) renameNodesControlDatabase(ctx context.Context, pc engine.PhaseContext, alias string) error {
+	// Its environment has secrets, so only a yes is asked for.
+	asked := p.boot.Docker.Run(ctx, proc.CmdOf(docker.Argv{Binary: platform.DockerBin}.ServiceInspect(alias,
+		"{{range .Spec.TaskTemplate.ContainerSpec.Env}}{{if eq . \"QITS_RESOURCE_DB_USERNAME="+
+			SeedNodesControlDatabaseBefore+"\"}}yes{{end}}{{end}}")).WithTimeout(time.Minute), nil)
+	if err := Must(asked, "asking Docker for the database of "+alias+" failed"); err != nil {
+		return err
+	}
+	if asked.Trimmed() != "yes" {
+		return nil
+	}
+	pc.Log("  " + alias + " is told the new name of its database, " + SeedNodesControlDatabase)
+	return Must(p.boot.Docker.Run(ctx, proc.CmdOf([]string{platform.DockerBin, "service", "update", "--detach",
+		"--no-resolve-image",
+		"--env-add", "QITS_RESOURCE_DB_URL=" + nodesControlDatabaseURL(p.boot.Config.EnvName, SeedNodesControlDatabase),
+		"--env-add", "QITS_RESOURCE_DB_USERNAME=" + SeedNodesControlDatabase, alias}).WithTimeout(5*time.Minute), pc.Log),
+		"telling "+alias+" the name of its database failed")
 }
 
 // startNodesControl records the credentials and creates the service, in the place of a copy that a

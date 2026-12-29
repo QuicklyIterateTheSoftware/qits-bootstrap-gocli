@@ -80,9 +80,11 @@ const (
 )
 
 // nodes-control's two databases (qits-5767): the deployer's derivation from nodes-control, as its
-// deployments.yml names them.
+// deployments.yml names them. SeedNodesControlDatabaseBefore is what the first releases with it called the
+// one (qits-5902), and the deployer refuses to deploy over that name: seed-postgres renames it.
 const (
-	SeedNodesControlDatabase            = "nodes_control"
+	SeedNodesControlDatabase            = "qits_nodes_control"
+	SeedNodesControlDatabaseBefore      = "nodes_control"
 	SeedNodesControlEventstreamDatabase = "qits_nodes_control_eventstream"
 )
 
@@ -282,6 +284,24 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 				pc.Log("  given superuser password accepted, and recorded in " + state.File())
 			}
 
+			// All on the one server.
+			admin, err := b.connectPostgres(ctx, url, "postgres", superuser)
+			if err != nil {
+				return err
+			}
+			defer admin.Close(context.WithoutCancel(ctx))
+			// Before anything asks for the roles by name, and before an empty database gets the new one.
+			renamed, err := platform.PgRenameDatabase(ctx, admin, func(ask func(platform.PgSession) error) error {
+				return b.askPostgres(ctx, SeedDeploymentsDatabase, ask)
+			}, model.Application(model.NodesControl), SeedNodesControlDatabaseBefore, SeedNodesControlDatabase)
+			if err != nil {
+				return fmt.Errorf("giving nodes-control's database the name %s failed: %w", SeedNodesControlDatabase, err)
+			}
+			if renamed {
+				pc.Log("  database " + SeedNodesControlDatabaseBefore + ": renamed to " + SeedNodesControlDatabase +
+					", with its data and password. A nodes-control that runs is told in the phase nodes-control")
+			}
+
 			// The Go git host's two databases are named by its own deployments.yml (qits-3155).
 			githostStorage, err := s.githostDeclaration()
 			if err != nil {
@@ -360,12 +380,7 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 			}
 
 			// Role, database and username are one name throughout, and every database is owned by
-			// its own role and closed to public. All on the one server.
-			admin, err := b.connectPostgres(ctx, url, "postgres", superuser)
-			if err != nil {
-				return err
-			}
-			defer admin.Close(context.WithoutCancel(ctx))
+			// its own role and closed to public.
 			provisions := []struct {
 				name, key string
 				converge  bool

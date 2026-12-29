@@ -294,17 +294,17 @@ func TestPgAdminAQuadrupleThisProgramMayNotRecordIsRefusedAtAssembly(t *testing.
 // authority on the password, and neither refusal repeats a secret.
 func TestPgRecordDatabaseNeverReplacesARow(t *testing.T) {
 	session := &pgTestStatements{}
-	if err := PgRecordDatabase(context.Background(), session, "nodes-control", "prod", "db", "nodes_control", pgTestPassword); err != nil {
+	if err := PgRecordDatabase(context.Background(), session, "nodes-control", "prod", "db", "qits_nodes_control", pgTestPassword); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasSuffix(session.sql, "on conflict (application_name, environment_name, resource_name) do nothing") {
 		t.Errorf("ran %s", session.sql)
 	}
-	if want := []any{"nodes-control", "prod", "db", "postgresql", "nodes_control", pgTestPassword}; !slices.Equal(session.args[1:], want) {
+	if want := []any{"nodes-control", "prod", "db", "postgresql", "qits_nodes_control", pgTestPassword}; !slices.Equal(session.args[1:], want) {
 		t.Errorf("bound %v", session.args[1:])
 	}
-	for _, bad := range [][5]string{{"nodes-control", "", "db", "nodes_control", pgTestPassword},
-		{"nodes-control", "prod", "db", "Nodes; drop", pgTestPassword}, {"nodes-control", "prod", "db", "nodes_control", "not-hex-at-all-now"}} {
+	for _, bad := range [][5]string{{"nodes-control", "", "db", "qits_nodes_control", pgTestPassword},
+		{"nodes-control", "prod", "db", "Nodes; drop", pgTestPassword}, {"nodes-control", "prod", "db", "qits_nodes_control", "not-hex-at-all-now"}} {
 		session.sql = ""
 		err := PgRecordDatabase(context.Background(), session, bad[0], bad[1], bad[2], bad[3], bad[4])
 		if err == nil || session.sql != "" || strings.Contains(err.Error(), bad[4]) {
