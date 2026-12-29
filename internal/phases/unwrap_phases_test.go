@@ -204,7 +204,7 @@ func TestUnwrapTheAgentGoesBeforeAnyServiceAndStopsTheUnwrapWhenItStays(t *testi
 			[]string{"was not taken off", "its words", "sudo /usr/local/bin/nodes-agent uninstall"}},
 		"a removal without an answer": {proctest.OK(installed, control(nodesWorldHome)), -1, domain, 3, []string{"was not taken off"}},
 		"docker cannot start the check": {proc.ProcessResult{ExitCode: 125, Tail: []string{"pull access denied"}}, 0, domain, 1,
-			[]string{"is not known", "pull access denied", "docker pull alpine:3", "Nothing was removed"}},
+			[]string{"is not known", "pull access denied", "docker pull alpine:3", "docker save alpine:3", "Nothing was removed"}},
 		"the check fails": {proctest.Failed("nsenter: permission denied"), 0, nil, 1, []string{"is not known", "nsenter"}},
 		"the check hangs": {proc.ProcessResult{ExitCode: -1, TimedOut: true}, 0, nil, 1, []string{"is not known"}},
 		"another platform's": {proctest.OK(installed, control("https://nodes.other.eu")), 0, domain, 1,
