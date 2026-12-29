@@ -39,7 +39,8 @@ import (
 // the idp refuses to boot without its database.
 //
 // A RERUN OVER A DEPLOYED IDP STARTS NOTHING (qits-4839): the seed one would hold the same alias
-// and write the same database beside it.
+// and write the same database beside it. Nor over a seed one that nodes-control has taken over
+// (PipelineNodesLabel).
 func (p *pipelinePhases) seedIdp() engine.Phase {
 	b := p.boot
 	return engine.Phase{ID: "seed-idp", Title: "bring the idp up alone", Action: func(ctx context.Context, pc engine.PhaseContext) error {
@@ -48,7 +49,8 @@ func (p *pipelinePhases) seedIdp() engine.Phase {
 		}
 		alias := model.WireAlias("idp", b.Config.EnvName)
 		if slices.Contains(pipelineSeedPlan(b.Docker.RunningNames(ctx), b.Docker.ServiceNames(ctx),
-			b.Config.EnvName).Managed, alias) {
+			b.Config.EnvName).Managed, alias) ||
+			slices.Contains(b.deployedServices(ctx), platform.DockerStackService(platform.DockerStack, alias)) {
 			pc.Log("  " + alias + " is deployer-managed — no seed idp beside it")
 			if err := b.AwaitHealth(ctx, pc, "the idp", b.Idp.Health); err != nil {
 				return err
@@ -116,6 +118,16 @@ func (p *pipelinePhases) seedStackUp() engine.Phase {
 		for _, alias := range plan.Managed {
 			pc.Log("  " + alias + " is deployer-managed — the stack leaves it alone")
 		}
+		// THE DEPLOYER UPDATES ITSELF IN PLACE, so its release runs under the seed's own service
+		// name and no bare alias tells it apart (qits-4839). The label it writes on every
+		// service it deploys does; the stack file would roll the seed image back over it. The same
+		// goes for a service that nodes-control took over (qits-5767).
+		released := b.deployedServices(ctx)
+		// A superseded one that nodes-control runs is the deployer's to remove, through
+		// nodes-control: removed here, the agent would make it again.
+		plan.Stale = slices.DeleteFunc(plan.Stale, func(service string) bool {
+			return slices.Contains(released, service)
+		})
 		if len(plan.Stale) > 0 {
 			// AND REMOVING THEM IS THE SWARM-SHAPED HALF OF THAT RULE. A compose sibling stayed
 			// down once the deployer's cutover removed its container; a SERVICE's task is
@@ -128,10 +140,6 @@ func (p *pipelinePhases) seedStackUp() engine.Phase {
 				return err
 			}
 		}
-		// THE DEPLOYER UPDATES ITSELF IN PLACE, so its release runs under the seed's own service
-		// name and no bare alias tells it apart (qits-4839). The label it writes on every
-		// service it deploys does; the stack file would roll the seed image back over it.
-		released := b.Docker.ServiceNamesFiltered(ctx, "label="+PipelineDeploymentLabel)
 		deploy := make([]string, 0, len(plan.Deploy))
 		removed := false
 		for _, alias := range plan.Deploy {

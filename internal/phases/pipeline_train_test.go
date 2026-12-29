@@ -21,7 +21,7 @@ func pipelineTestTrainRequestIn(state, extra string) api.Node {
 }
 
 func pipelineTestTrainHelp(request api.Node, url string) string {
-	return pipelineRequestHelp(request, url, "prod", "/srv/qits/.qits-bootstrap.env", "203.0.113.7")
+	return pipelineRequestHelp(request, "qits", url, "prod", "/srv/qits/.qits-bootstrap.env", "203.0.113.7")
 }
 
 func pipelineTestTrainContains(t *testing.T, label, text string, wanted ...string) {

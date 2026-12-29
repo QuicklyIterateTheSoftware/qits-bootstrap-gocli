@@ -226,20 +226,20 @@ func TestPipelineTheQitsProjectIsFoundByNameOrSlugAndNothingElseIs(t *testing.T)
 	]}`
 	ok200 := func(body string) api.Response { return api.Response{Status: 200, Body: body} }
 
-	if slug, ok, err := pipelineQitsProjectSlug(ok200(listing)); err != nil || !ok || slug != "qits" {
+	if slug, ok, err := pipelineProjectSlugIn(ok200(listing), model.Project); err != nil || !ok || slug != "qits" {
 		t.Errorf("slug %q %v %v", slug, ok, err)
 	}
 	// The slug is the answer's own, not the name it was matched by, and no id is needed.
-	if slug, ok, err := pipelineQitsProjectSlug(ok200(`{"entries":[{"project":{"name":"qits","slug":"qits-1"}}]}`)); err != nil ||
+	if slug, ok, err := pipelineProjectSlugIn(ok200(`{"entries":[{"project":{"name":"qits","slug":"qits-1"}}]}`), model.Project); err != nil ||
 		!ok || slug != "qits-1" {
 		t.Errorf("slug of its own %q %v %v", slug, ok, err)
 	}
 	// A platform without the project gets no answer: the phase creates it (qits-3398).
-	if _, ok, err := pipelineQitsProjectSlug(ok200(`{"entries":[]}`)); ok || err != nil {
+	if _, ok, err := pipelineProjectSlugIn(ok200(`{"entries":[]}`), model.Project); ok || err != nil {
 		t.Errorf("found in an empty listing: %v", err)
 	}
 	// And an answer that is not one is not read as an empty platform.
-	if _, ok, err := pipelineQitsProjectSlug(api.Response{Status: 503}); ok || err != nil {
+	if _, ok, err := pipelineProjectSlugIn(api.Response{Status: 503}, model.Project); ok || err != nil {
 		t.Errorf("found in a 503: %v", err)
 	}
 }
@@ -249,6 +249,7 @@ func TestPipelineTheQitsProjectIsFoundByNameOrSlugAndNothingElseIs(t *testing.T)
 // to node.<domain>, and its answer names the slug the run keeps.
 func TestPipelineQitsProjectCreatesTheProjectWhenThereIsNone(t *testing.T) {
 	http := pipelineCommissioning(apitest.New())
+	var bodies []string
 	b := pipelineTestEdgeRunnerBoot(t, nil, http, map[string]string{"QITS_DOMAIN": "qits-dev.eu"})
 	base := b.Config.ProjectsURL()
 	if base != "http://prod-qits-projects-goservice:8080" {
@@ -256,15 +257,24 @@ func TestPipelineQitsProjectCreatesTheProjectWhenThereIsNone(t *testing.T) {
 	}
 	http.Answer("GET "+base+"/projects/q/health/ready", 200, "").
 		Answer("GET "+base+"/projects/api/projects", 200, `{"entries":[]}`).
-		Answer("POST "+base+"/projects/api/projects", 200,
-			`{"project":{"id":"p-new","name":"qits","slug":"qits"},"wrapper":{"id":"w-1","name":"qits-qits"}}`)
+		AnswerWith("POST "+base+"/projects/api/projects", func() api.Response {
+			body := http.Bodies["POST "+base+"/projects/api/projects"]
+			bodies = append(bodies, body)
+			name := api.Text(api.Parse(body), "name")
+			return api.Response{Status: 200, Body: `{"project":{"id":"p-new","name":"` + name + `","slug":"` + name + `"}}`}
+		})
 	pc := &recorder{}
 
 	if err := pipelineTestEdgeRun(b, (*pipelinePhases).qitsProject, pc); err != nil {
 		t.Fatal(err)
 	}
 
-	sent := api.Parse(http.Bodies["POST "+base+"/projects/api/projects"]).Value()
+	// And the further projects behind it, nodes-control's (qits-5767).
+	if len(bodies) != 2 || !strings.Contains(bodies[1], `"slug":"nodes"`) ||
+		!strings.Contains(bodies[1], `"domain":"nodes.qits-dev.eu"`) {
+		t.Fatalf("created %v", bodies)
+	}
+	sent := api.Parse(bodies[0]).Value()
 	want := api.Parse(`{"name":"qits","slug":"qits","description":"` + PipelineProjectDescription +
 		`","dns":{"domain":"qits.qits-dev.eu","type":"CNAME","value":"node.qits-dev.eu"}}`).Value()
 	if !reflect.DeepEqual(sent, want) {
@@ -273,7 +283,7 @@ func TestPipelineQitsProjectCreatesTheProjectWhenThereIsNone(t *testing.T) {
 	if b.State.ProjectSlug != "qits" {
 		t.Errorf("state %q", b.State.ProjectSlug)
 	}
-	if len(pc.notes) == 0 || pc.notes[len(pc.notes)-1] != "qits" {
+	if len(pc.notes) == 0 || pc.notes[len(pc.notes)-1] != "qits nodes" {
 		t.Errorf("notes %v", pc.notes)
 	}
 }
@@ -285,7 +295,7 @@ func TestPipelineQitsProjectCreatesNothingWhenTheProjectIsThereOrTheListingFails
 	base := b.Config.ProjectsURL()
 	http.Answer("GET "+base+"/projects/q/health/ready", 200, "").
 		Answer("GET "+base+"/projects/api/projects", 200,
-			`{"entries":[{"project":{"id":"p-qits","name":"qits","slug":"qits"}}]}`)
+			`{"entries":[{"project":{"id":"p-qits","name":"qits","slug":"qits"}},{"project":{"id":"p-nodes","name":"nodes","slug":"nodes"}}]}`)
 	posted := func() bool {
 		return slices.ContainsFunc(http.Calls, func(call string) bool { return strings.HasPrefix(call, "POST "+base) })
 	}

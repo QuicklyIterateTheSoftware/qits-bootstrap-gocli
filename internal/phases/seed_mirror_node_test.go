@@ -16,11 +16,11 @@ import (
 const seedMirrorOld = SeedMirrorNodeImage + ":" + seedWsOld
 
 func TestSeedMirrorNodeTheLineNamesTheVersion(t *testing.T) {
-	version, err := seedMirrorNodePin("ARG MIRROR_NODE=" + seedWsRegistry + "qits/qits-mirror-node-go:" + seedWsOld + "\n")
+	version, err := seedMirrorNodePin("ARG MIRROR_NODE="+seedWsRegistry+"qits/qits-mirror-node-go:"+seedWsOld+"\n", "qits-system")
 	if err != nil || version != seedWsOld {
 		t.Errorf("%q, %v", version, err)
 	}
-	if version, err := seedMirrorNodePin("ARG SYSTEM_RUNNER=x/y:1\n"); version != "" || err != nil {
+	if version, err := seedMirrorNodePin("ARG SYSTEM_RUNNER=x/y:1\n", "qits-system"); version != "" || err != nil {
 		t.Errorf("a file without the line: %q, %v", version, err)
 	}
 }
@@ -29,7 +29,7 @@ func TestSeedMirrorNodeTheLineNamesTheVersion(t *testing.T) {
 func TestSeedMirrorNodeAnyOtherImageIsRefusedWithTheKnownName(t *testing.T) {
 	for _, image := range []string{"qits/qits-mirror-node:" + seedWsOld, "qits/qits-mirror-node-rust:" + seedWsOld,
 		"qits/qits-mirror-node-go:latest", "qits/qits-mirror-node-go", "other-qits/qits-mirror-node-go:" + seedWsOld} {
-		_, err := seedMirrorNodePin("ARG MIRROR_NODE=" + seedWsRegistry + image + "\n")
+		_, err := seedMirrorNodePin("ARG MIRROR_NODE="+seedWsRegistry+image+"\n", "qits-system")
 		seedWsRefused(t, err, image+"`", "qits/qits-mirror-node-go from qits-mirror-node-godaemon",
 			"the Java mirror qits/qits-mirror-node is retired",
 			"Release a qits-system that pins qits/qits-mirror-node-go and rerun")

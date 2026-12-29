@@ -2,6 +2,7 @@ package platform
 
 import (
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
@@ -98,6 +99,10 @@ type RunState struct {
 	// kept their names.
 	PgWorkspacesPassword            string
 	PgWorkspacesEventstreamPassword string
+	// PgNodesControlPassword and PgNodesControlEventstreamPassword are nodes-control's pair
+	// (qits-5767): the phase nodes-control starts it before any deployment.
+	PgNodesControlPassword            string
+	PgNodesControlEventstreamPassword string
 	// PgProjectsPassword and PgProjectsEventstreamPassword are QITS-PROJECTS' TWO: its domain store
 	// and the eventstream outbox, two Flyway lineages. Since qits-3398 the Go service's
 	// (qits_projects_goservice and its eventstream); the recorded keys kept their names. The Java
@@ -191,7 +196,8 @@ func (s *RunState) WrapperDeclares(name string) bool {
 // .gitmodules is the authority, less model.ReadOnlyRepos and archived (model.ArchivedPrefix) or
 // retired repositories: those are never hosted. It is what sources clones and recorded-state reads
 // storage ids for, both before the checkouts exist; everything after them reads the same set from
-// the derivation (Estate.Repos). Empty until the wrapper is there.
+// the derivation (Estate.Repos). After them come the repositories of model.FurtherProjects. Empty
+// until the wrapper is there.
 func (s *RunState) PlatformRepos() []string {
 	repositories := []string{}
 	for _, repository := range s.WrapperModules().Repositories() {
@@ -204,6 +210,14 @@ func (s *RunState) PlatformRepos() []string {
 	for _, repository := range repositories {
 		if name, ok := model.NameOf(repository); ok {
 			names = append(names, name)
+		}
+	}
+	// Only once the wrapper is there, like the rest.
+	if len(names) > 0 {
+		for _, name := range model.FurtherRepositories() {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
 		}
 	}
 	return names

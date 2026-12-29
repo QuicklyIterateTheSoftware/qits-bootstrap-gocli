@@ -89,7 +89,8 @@ So `bootstrap` refuses to start (exit 2, nothing built or changed) when the volu
    `docker-compose.qits.yml` beside the state file may still hold them, as `POSTGRES_PASSWORD` and
    `QITS_IDP_SEED_CLIENT_SECRET`; a rerun leaves deployed services out of that file, so it is not
    certain. If this host had a target, also add the line `LOCALHOST_TARGET_ID=<its id>` to the state
-   file. Without it `target-localhost` takes the target for somebody else's and skips.
+   file. Without it `target-localhost` takes the target for somebody else's and skips, and
+   `node-agent` stops the run, as this host then cannot join nodes-control.
 3. **Start over**: `unwrap --with-data-volumes`, then `bootstrap`. **This deletes the platform's
    data.**
 
@@ -153,6 +154,64 @@ wrapper reconcile, so the switches that held the Java service's back for the see
 events carry no name prefix: the seed stack and the deployment settings both say so
 (`QITS_EVENTSTREAM_NAME_PREFIX`).
 
+## nodes-control and its agent come first
+
+Every service is made by nodes-control, whose agent on the host talks to Docker (qits-5767). So the
+bootstrap installs both before the first deployment. After `seed-names` it runs:
+
+| Phase | What it does |
+|---|---|
+| `target-localhost` | declares this host at qits-system. nodes-control joins a machine as such a target |
+| `nodes-control` | records nodes-control's idp client and databases at the deployer, starts it by hand, waits until it knows the target |
+| `node-agent` | installs the agent of the same build on this host and waits until it manages the swarm |
+| `nodes-takeover` | nodes-control takes over itself, postgres and the deployer, as they run. No task restarts |
+| `seed-deploy-*` | as before, `nodes-control` first |
+| `node-agent-home` | after `registry-tunnel`: joins the agent at `https://nodes.<domain>` and removes the temporary way |
+| `nodes-homes` | near the end: every service is nodes-control's, and none has a second copy |
+
+**The temporary way.** `nodes.<domain>` is answered inside the private network, and the host is not in
+it yet. Until `node-agent-home` the host reaches nodes-control through the container
+`qits-bootstrap-node-agent` (127.0.0.1:18091) and one marked line in `/etc/hosts`. A run that stopped
+leaves both, because the agent needs them; the next run removes them. `unwrap` does too.
+
+**A step that waits** says what it waits for and what is still missing. It gives up after 10 minutes,
+or after `QITS_EDGE_READY_TIMEOUT` when that is shorter, and says what to look at. Then start the bootstrap again: each
+of these phases asks what is there before it changes anything. On a finished platform none of them
+restarts a service.
+
+**A first deployment** asks nodes-control before it removes the hand-started copy. `QUEUED` with
+`[waiting for nodes-control …]` is a wait, and the copy runs on. `FAILED` with `nodes-control would not
+take the successor of …` needs its cause mended first, and the copy runs on too.
+
+**When the deployer restarted after the copy of qits-idp was gone and before it requested the new
+service**, it cannot go on by itself. The failed phase says that neither is there; the next run starts
+the copy again (`seed-idp`) and repeats the deployment. By hand: first check that
+`<env>-qits-idp-goservice` is not there, then start `qits_<env>-qits-idp-goservice` as the stack file has
+it, with the same labels and volumes and without `qits.nodes.id`.
+
+**A machine set up again over its kept volumes.** nodes-control's database still wants the services of
+before, and the agent would start them. So `node-agent` removes, before the join, each entry whose id
+no Docker service carries as the label `qits.nodes.id`. The volumes stay, and the deployments of the
+run make the services again. If the database was restored from a backup, look at the shared networks
+afterwards (`qits nodes shares list`): one that was switched on after the backup has to be switched on again.
+
+**The deployer still has the Docker socket**, in the seed stack, because it reads and pulls through
+Docker until qits-5768. That ticket takes it away.
+
+**The sources** of nodes-control are not in the wrapper: they are of the projects `nodes` and `public`.
+`sources` clones `nodes-control-goservice` and `public-ingress-golib` from GitHub, without a login.
+`public-ingress-golib` cannot be read there without one today, so `sources` stops with that sentence
+until it can. `order --wrapper` reads the wrapper only and does not show nodes-control.
+
+**What was tried for real, and what was not** (2026-12-29). Built with Go, by the commands of
+nodes-control's Dockerfile: the service and the agent, with one build mark. The service then ran
+against a local Postgres with the environment names of the phase `nodes-control`, and the bootstrap's own
+client read its health, nodes, swarms and services, got a join token and was told of an unknown
+service. The agent of that build knows the `join` options that `node-agent` uses, and refused a
+machine without systemd without changing it. Only the tests stand behind the rest: the images, the join, the
+temporary way, the takeovers, every deployment through nodes-control, the recovery and the uninstall by
+`unwrap`.
+
 ## How it differs from the shell port
 
 `qits-local-up.sh` was a POSIX shell script run as a throwaway `docker:cli` container with the
@@ -195,7 +254,7 @@ Five additions:
   byte plane was public then. Since the registry moved behind the private network, every host pull
   after the registry's seed deploy needs a `qits0` node tunnel, and a target this program declares
   never runs the install line that would join it. So qits-network-access and qits-gateway are
-  seed-deployed, and `host-join` — right after `target-localhost` — does what that install line's
+  seed-deployed, and `host-join` does what that install line's
   `join_network` does on every other node, through a temporary forward.
   `seed-deploy-artifacts-goservice` follows, and `registry-tunnel` waits until the registry answers
   through the tunnel.
@@ -218,7 +277,7 @@ The tests sit beside the code in `internal/`. Two families reach past this repos
   `pacts/qits-bootstrap-gocli_<provider>.json`. They are committed; a stale pact fails the build.
   The pact mock server needs CGO, as the release's `build and test` runs it.
 - **The seeds' sibling files** (`internal/platform/seed_siblings_test.go`, qits-4728). A bootstrap
-  builds its seed images from files of other repositories, which the other tests only read copies
+  builds its seed images from files of other repositories, nodes-control's among them, which the other tests only read copies
   of. `TestSeedSiblings` reads the real ones, from a checkout of the wrapper with every submodule:
 
       QITS_SEED_SIBLINGS=<a qits-qits checkout> go test ./internal/platform/ -run '^TestSeedSiblings$' -count=1 -v
@@ -239,8 +298,8 @@ anything else, or catalogue it as a library, and they silently stop.
 The release gate is go-library's `build and test` (go vet and gotestsum, with CGO) and two steps of
 this repository's own (`.config/qits/release-steps.yml`):
 
-- **check the seeds' sibling files**: clones main of the wrapper and of every submodule from the
-  node's git mirror and runs `TestSeedSiblings` on them, so a file a sibling moved stops the next
+- **check the seeds' sibling files**: clones main of the wrapper, of every submodule and of the two
+  repositories of nodes-control from the node's git mirror and runs `TestSeedSiblings` on them, so a file a sibling moved stops the next
   release here rather than the next bootstrap.
 - **build without the platform registry**: runs `docker/cold-build.sh` against the node's git mirror
   with an empty Go module cache, and fails when the binary is missing or the build fetched any

@@ -53,7 +53,7 @@ func fixtureEstate(t *testing.T) (*CheckoutProjectSource, *graph.ProjectGraph, B
 // qits-bootstrap-javalib at 2704dab, less what the Go port retired since (qits-4295):
 // qits-bootstrap-javalib and qits-containers-javalib are gone from the pushes, and so are both
 // from the repository count (36 to 34). qits-mirror-node-godaemon joined with qits-5049 (35), and
-// qits-onboarding-goservice left with qits-5482 (34). The Java CLI is archived, so the golden is this program's
+// qits-onboarding-goservice left with qits-5482 (34). nodes-control-goservice joined with qits-5767 (35). The Java CLI is archived, so the golden is this program's
 // now: refresh it from `qits-bootstrap order` whenever testdata/estate is refreshed.
 func TestOrderGoldenOnTheEstateFixture(t *testing.T) {
 	want, err := os.ReadFile("testdata/order-fixture.golden")
@@ -91,7 +91,7 @@ func TestBootOrderEstateTheGraphResolvesAndHasNoCycle(t *testing.T) {
 func TestBootOrderEstateTheDeploysAreTheRepositoriesThatDeclareADeployment(t *testing.T) {
 	_, _, order := fixtureEstate(t)
 	assertSameMembers(t, "deploys", order.Deploys, []string{
-		"observability-goservice", "idp", "stt-goservice", "projects-goservice", "workspaces-goservice", "events-goservice",
+		"nodes-control", "observability-goservice", "idp", "stt-goservice", "projects-goservice", "workspaces-goservice", "events-goservice",
 		"artifacts-goservice", "githost-goservice", "orchestrator-goservice", "maintenance-goservice",
 		"system", "deployments-goservice", "certificates-goservice", "network-access-goservice",
 		// The direct-access chain's three, under their model names (qits-3256, qits-3259,

@@ -1,0 +1,35 @@
+# How this repository releases: the packaged go-service recipe.
+archetype: go-service
+
+artifacts:
+  - { type: docker, name: qits/nodes-control, sbom: .sbom/sbom.json }
+  # The nodes' agent: a file per architecture, from the target `binary` of docker/Dockerfile. The service
+  # serves the one that was built with it under /join/, so a machine needs no credential.
+  - { type: daemon, name: nodes-agent-linux-amd64, path: out/amd64, sbom: .sbom/agent/sbom.json }
+  - { type: daemon, name: nodes-agent-linux-arm64, path: out/arm64, sbom: .sbom/agent/sbom.json }
+  # The script that installs the agent, with this release's version and the checksums of the two files above. It stays
+  # below them: files are published in this order, so the newest script never names a program that is not there yet.
+  # Its SBOM is the agent's: that is what it installs, and a release has one SBOM for all its daemons.
+  # All three are public, https://public.qits.<domain>/artifacts/public/cli/<name>/ (qits-artifacts-goservice, qits-4986).
+  - { type: daemon, name: nodes-join, path: out/join, sbom: .sbom/agent/sbom.json }
+  # No image of the agent (docker/agent.Dockerfile): qits-release takes from a repository that is deployed only the
+  # image that is deployed.
+  # The client of the live stream of containers, for services in Go. It is a module of its own, so that they do not get the
+  # dependencies of the service and the agent (nodes-68).
+  - { type: go, name: nodes-control-golib, path: golib, sbom: golib/.sbom/sbom.json }
+  - { type: docs, name: "@apidocs/nodes-control", path: docs/openapi.yml }
+
+contracts:
+  application: nodes-control
+  provider: nodes-control-goservice
+  golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
+  entities: docs/entities.json
+  database: docs/database/
+  pacts:
+    # The agent's, which is in this repository too.
+    nodes-control-goservice: { packages: [maven] }
+    qits-artifacts-goservice: { packages: [maven] }
+    qits-certificates-service: { packages: [maven] }
+    qits-events-service: { packages: [maven] }
+    qits-idp-service: { packages: [maven] }
+    qits-system-goservice: { packages: [maven] }

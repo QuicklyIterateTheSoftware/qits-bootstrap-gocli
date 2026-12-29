@@ -29,6 +29,14 @@ Functions are named rather than lines, because lines move.
   matches, host-join only waits. If the gateway's or network-access's keys changed, that wait times
   out on every rerun. Where: `(*pipelinePhases).ensureJoined` (`internal/phases/pipeline_host_join.go`).
   Shows in: A when those services came back with new keys.
+- **An agent that outlived Docker's data starts the services of before.** `node-agent` removes the
+  entries of an earlier life only when it is about to join. An agent that is still installed, and joined
+  at the real address, while Docker lost its services has already started them again from images that
+  may be gone. Way out: `sudo nodes-agent uninstall`, then rerun. Where: `(*pipelinePhases).nodeAgent`
+  (`internal/phases/pipeline_nodes.go`). Shows in: A after a reset of Docker without an `unwrap`.
+- **nodes-control's agent is replaced only by nodes-control.** A rerun over a working agent never joins
+  again, also when this run built another version. That is meant: its own updater does it. Where: the
+  same. Shows in: C.
 - **images-publish never replaces a held `latest`.** A rebuilt step, runner or workspace image whose
   tag the store already holds is skipped, so the store keeps the old one. Where:
   `(*pipelinePhases).imagesPublish` (`internal/phases/pipeline_publishes.go`); the test

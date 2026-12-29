@@ -70,7 +70,6 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 					"slug on this run — qits-project is the phase that reads it, and nothing " +
 					"can be pushed or deployed without one")
 			}
-			projectSlug := b.ProjectSlug()
 			recorded := platform.NewBootstrapState(filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName))
 			if err := recorded.Read(); err != nil {
 				return err
@@ -83,6 +82,7 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 			adopted := 0
 			for _, name := range e.Repos() {
 				repo := model.Repo(name)
+				projectSlug := b.ProjectSlugOf(name)
 				known, isKnown := b.State.RepositoryIDs[repo]
 				byName, err := b.Githost.RepositoryByName(ctx, projectSlug, repo)
 				if err != nil {
@@ -149,7 +149,7 @@ func (p *pipelinePhases) gitRepositories() engine.Phase {
 				pc.Log("  " + repo + " -> /git/" + id + suffix + ", registered")
 			}
 			b.State.RepositoriesRegistered = true
-			pc.Log("  every push from here on is " + b.Config.GitHostURL() + "/" + projectSlug + "/<repo>")
+			pc.Log("  every push from here on is " + b.Config.GitHostURL() + "/<project>/<repo>")
 			pc.Note(strconv.Itoa(created) + " created, " +
 				strconv.Itoa(len(e.Repos())-created-adopted) +
 				" already there, " + strconv.Itoa(adopted) + " already registered")

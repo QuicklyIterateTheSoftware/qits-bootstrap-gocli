@@ -77,8 +77,8 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"[submodule \"qits-coding-agents\"]\n" +
 				"\tpath = components/qits-agents/qits-coding-agents\n" +
 				"\turl = ../qits-coding-agents.git\n",
-			platform: []string{"coding-agents", "spa-idp", "toggles-goservice"},
-			sources:  []string{"coding-agents", "spa-idp", "toggles-goservice", "bootstrap-gocli", "landing-app"}},
+			platform: []string{"coding-agents", "spa-idp", "toggles-goservice", "nodes-control"},
+			sources:  []string{"coding-agents", "spa-idp", "toggles-goservice", "nodes-control", "bootstrap-gocli", "landing-app", "public-ingress-golib"}},
 		// A retired repository the wrapper still declares is skipped (qits-4264, qits-4662,
 		// qits-4628, qits-4858, qits-5483).
 		{name: "retired repositories are excluded from the build list",
@@ -100,7 +100,7 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"[submodule \"qits-toggles-goservice\"]\n" +
 				"\tpath = components/qits-toggles/qits-toggles-goservice\n" +
 				"\turl = ../qits-toggles-goservice.git\n",
-			platform: []string{"toggles-goservice"}},
+			platform: []string{"toggles-goservice", "nodes-control"}},
 		// The Java bootstrap and its two libraries are retired by the Go port (qits-4295): skipped
 		// while the wrapper declares them, under the archived_ prefix, and when it no longer does.
 		{name: "the Java bootstrap's repositories are skipped declared or archived",
@@ -119,8 +119,8 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"[submodule \"qits-toggles-goservice\"]\n" +
 				"\tpath = components/qits-toggles/qits-toggles-goservice\n" +
 				"\turl = ../qits-toggles-goservice.git\n",
-			platform: []string{"toggles-goservice"},
-			sources:  []string{"toggles-goservice", "bootstrap-gocli", "landing-app"}},
+			platform: []string{"toggles-goservice", "nodes-control"},
+			sources:  []string{"toggles-goservice", "nodes-control", "bootstrap-gocli", "landing-app", "public-ingress-golib"}},
 		// Defense-in-depth (qits-3743): an archived_ entry still present in .gitmodules is
 		// excluded from PlatformRepos and SourceRepos while normal repositories stay included.
 		{name: "archived repositories in gitmodules are excluded from the build list",
@@ -139,8 +139,8 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"[submodule \"qits-coding-agents\"]\n" +
 				"\tpath = components/qits-agents/qits-coding-agents\n" +
 				"\turl = ../qits-coding-agents.git\n",
-			platform: []string{"coding-agents", "toggles-goservice"},
-			sources:  []string{"coding-agents", "toggles-goservice", "bootstrap-gocli", "landing-app"}},
+			platform: []string{"coding-agents", "toggles-goservice", "nodes-control"},
+			sources:  []string{"coding-agents", "toggles-goservice", "nodes-control", "bootstrap-gocli", "landing-app", "public-ingress-golib"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

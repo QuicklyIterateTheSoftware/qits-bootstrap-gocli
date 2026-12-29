@@ -5,6 +5,7 @@ import (
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/graph"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 )
 
 // What the phases make of a provider's answer, exported for the consumer pacts in
@@ -53,19 +54,19 @@ func RegisteredStorageID(answer api.Response, projectSlug, repo string) (string,
 
 // QitsProjectSlug is qits-project: the qits project's slug in a listing.
 func QitsProjectSlug(listing api.Response) (string, bool, error) {
-	return pipelineQitsProjectSlug(listing)
+	return pipelineProjectSlugIn(listing, model.Project)
 }
 
 // CreatedProjectSlug is the slug of the project a create answer names (qits-3398).
 func CreatedProjectSlug(answer api.Response) (string, bool, error) {
-	return pipelineCreatedProjectSlug(answer)
+	return pipelineCreatedProjectSlug(answer, model.Project)
 }
 
 // ProjectCreate is the project the bootstrap creates: description, dns type, domain and value for
 // a domain.
 func ProjectCreate(domain string) [4]string {
 	return [4]string{PipelineProjectDescription, PipelineProjectDnsType,
-		pipelineProjectDnsDomain(domain), pipelineProjectDnsValue(domain)}
+		pipelineProjectDnsDomain(model.Project, domain), pipelineProjectDnsValue(domain)}
 }
 
 // ProjectSlugs is environment and summary: every project slug in a listing.

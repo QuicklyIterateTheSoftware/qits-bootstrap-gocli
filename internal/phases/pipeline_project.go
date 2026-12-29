@@ -48,40 +48,68 @@ func (p *pipelinePhases) qitsProject() engine.Phase {
 				return errors.New("listing the projects at " + b.Projects.Base() +
 					" answered " + listing.Describe())
 			}
-			slug, found, err := pipelineQitsProjectSlug(listing)
+			slug, err := p.settleProject(ctx, pc, listing, model.Project, PipelineProjectDescription)
 			if err != nil {
 				return err
-			}
-			if found {
-				pc.Log("  qits-projects already holds the '" + model.Project + "' project")
-			} else {
-				domain, err := b.Config.RequiredDomain()
-				if err != nil {
-					return err
-				}
-				pc.Status("creating the '" + model.Project + "' project")
-				created, err := b.Projects.CreateProject(ctx, model.Project, model.Project,
-					PipelineProjectDescription, pipelineProjectDnsDomain(domain),
-					PipelineProjectDnsType, pipelineProjectDnsValue(domain))
-				if err != nil {
-					return err
-				}
-				var ok bool
-				if slug, ok, err = pipelineCreatedProjectSlug(created); err != nil {
-					return err
-				} else if !ok {
-					return errors.New("creating the '" + model.Project + "' project in " +
-						b.Projects.Base() + " answered " + created.Describe())
-				}
-				pc.Log("  created the '" + model.Project + "' project and its wrapper")
 			}
 			// THE SLUG IS ALL THIS RUN KEEPS: the git host and the deployer's manual door both take
 			// the project by it.
 			b.State.ProjectSlug = slug
 			pc.Log("  the slug of the '" + model.Project + "' project is " + slug)
-			pc.Note(slug)
+			// THE FURTHER PROJECTS (qits-5767), with the same listing and the same create. Their slug is
+			// this program's: a service of theirs is addressed by it (nodes.<domain>).
+			slugs := []string{slug}
+			for _, project := range model.FurtherProjects {
+				held, err := p.settleProject(ctx, pc, listing, project.Slug, project.Description)
+				if err != nil {
+					return err
+				}
+				if held != project.Slug {
+					return errors.New("qits-projects holds the '" + project.Slug + "' project under the slug " +
+						held + ", and this platform needs it under " + project.Slug + ": its services are " +
+						"addressed by the slug. Rename that project in qits-projects, then run the " +
+						"bootstrap again")
+				}
+				slugs = append(slugs, held)
+			}
+			pc.Note(strings.Join(slugs, " "))
 			return nil
 		}}
+}
+
+// settleProject is the slug of the project called name: the one that the listing holds, or the one
+// this creates.
+func (p *pipelinePhases) settleProject(ctx context.Context, pc engine.PhaseContext, listing api.Response,
+	name, description string) (string, error) {
+	b := p.boot
+	slug, found, err := pipelineProjectSlugIn(listing, name)
+	if err != nil {
+		return "", err
+	}
+	if found {
+		pc.Log("  qits-projects already holds the '" + name + "' project")
+		return slug, nil
+	}
+	domain, err := b.Config.RequiredDomain()
+	if err != nil {
+		return "", err
+	}
+	pc.Status("creating the '" + name + "' project")
+	created, err := b.Projects.CreateProject(ctx, name, name, description, pipelineProjectDnsDomain(name, domain),
+		PipelineProjectDnsType, pipelineProjectDnsValue(domain))
+	if err != nil {
+		return "", err
+	}
+	slug, ok, err := pipelineCreatedProjectSlug(created, name)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", errors.New("creating the '" + name + "' project in " + b.Projects.Base() + " answered " +
+			created.Describe())
+	}
+	pc.Log("  created the '" + name + "' project and its wrapper")
+	return slug, nil
 }
 
 // PipelineProjectDescription is the description the bootstrap gives the project it creates.
@@ -90,8 +118,8 @@ const PipelineProjectDescription = "The qits repositories themselves, created by
 // PipelineProjectDnsType is the type of the project's dns record: an alias of the node's name.
 const PipelineProjectDnsType = "CNAME"
 
-// pipelineProjectDnsDomain is the project's domain: qits.<domain>.
-func pipelineProjectDnsDomain(domain string) string { return model.Project + "." + domain }
+// pipelineProjectDnsDomain is a project's domain: qits.<domain> for the project qits.
+func pipelineProjectDnsDomain(slug, domain string) string { return slug + "." + domain }
 
 // pipelineProjectDnsValue is what the project's domain is an alias of: node.<domain>, the node's
 // own name.
@@ -100,29 +128,29 @@ func pipelineProjectDnsValue(domain string) string { return "node." + domain }
 // pipelineCreatedProjectSlug is the slug of the project a create answer names, or none when the
 // create failed. Kept pure so the shape of qits-projects' answer is provable without one. An error
 // when the answer names no slug.
-func pipelineCreatedProjectSlug(answer api.Response) (string, bool, error) {
+func pipelineCreatedProjectSlug(answer api.Response, name string) (string, bool, error) {
 	if !answer.OK() {
 		return "", false, nil
 	}
-	slug, err := pipelineSlugOf(api.Parse(answer.Body).Path("project"), answer)
+	slug, err := pipelineSlugOf(api.Parse(answer.Body).Path("project"), answer, name)
 	return slug, err == nil, err
 }
 
-// pipelineQitsProjectSlug is the qits project's slug in a listing answer, if that listing names the
-// project.
+// pipelineProjectSlugIn is the slug of the project called name in a listing answer, if that listing
+// names the project.
 //
 // Matched on the SLUG as well as the name, because the two are different fields with the same
 // value here and only one of them is what other things are named after. Kept pure so the shape of
 // qits-projects' listing is provable without one. An error when the listing holds the project
 // without a slug.
-func pipelineQitsProjectSlug(listing api.Response) (string, bool, error) {
+func pipelineProjectSlugIn(listing api.Response, name string) (string, bool, error) {
 	if !listing.OK() {
 		return "", false, nil
 	}
 	for _, entry := range api.Parse(listing.Body).Path("entries").Elements() {
 		project := entry.Path("project")
-		if model.Project == api.Text(project, "name") || model.Project == api.Text(project, "slug") {
-			slug, err := pipelineSlugOf(project, listing)
+		if name == api.Text(project, "name") || name == api.Text(project, "slug") {
+			slug, err := pipelineSlugOf(project, listing, name)
 			return slug, err == nil, err
 		}
 	}
@@ -132,10 +160,10 @@ func pipelineQitsProjectSlug(listing api.Response) (string, bool, error) {
 // pipelineSlugOf is the slug of a project in an answer of qits-projects, which gives every project
 // one. Without it the run stops: a guessed one could send every repository to an address that does
 // not exist.
-func pipelineSlugOf(project api.Node, answer api.Response) (string, error) {
+func pipelineSlugOf(project api.Node, answer api.Response, name string) (string, error) {
 	slug := api.Text(project, "slug")
 	if strings.TrimSpace(slug) == "" {
-		return "", errors.New("qits-projects named the '" + model.Project +
+		return "", errors.New("qits-projects named the '" + name +
 			"' project without its slug, and every push and deployment of this run needs " +
 			"it: " + answer.Describe() + ". Run the bootstrap again once qits-projects " +
 			"answers with the slug")

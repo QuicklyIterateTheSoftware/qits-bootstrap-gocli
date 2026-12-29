@@ -41,9 +41,15 @@ import (
 //
 // THE EXCLUSIONS ARE NAMED, EACH WITH ITS REASON, and a stale one fails like a missing row.
 
-// excludedPaths are requests no row is owed for, by the path they end in, and why.
+// excludedPaths are requests no row is owed for, by the path they end in, or begin with where the key
+// ends in a slash, and why.
 var excludedPaths = map[string]string{
 	"/q/health/ready": "a readiness probe: Quarkus' own health route, no API of the service",
+	"/home": "PdAPI.MoveHome names the application and, in ?environment=, its environment (qits-5767):" +
+		" the provider's recording asks by the id <environment>:<application>, which refuses that query",
+	"/nodes/api/": "nodes-control is of the project nodes, and no repository of qits takes a Go module of" +
+		" another project: its golden masters cannot be read here (qits-5767). What is sent and read is" +
+		" held to its docs/contract.md by the fakes of pipeline_nodes_test.go",
 }
 
 // uncalledMethods are exported API methods no phase calls, so no request of theirs is ever made.
@@ -128,6 +134,7 @@ func factories(base string) map[string]any {
 		"EventsAPI":         eventsAPI(base),
 		"GitHostAPI":        githostAPI(base),
 		"IdpAPI":            idpAPI(base),
+		"NodesAPI":          api.NewNodesAPI(h, base+"/nodes", bearer),
 		"PdAPI":             pdAPI(base),
 		"ProjectsAPI":       projectsAPI(base),
 		"ReleaseAPI":        releaseAPI(base),
@@ -176,7 +183,7 @@ func TestEveryRequestAnAPITypeMakesHasARow(t *testing.T) {
 				path, _, _ := strings.Cut(strings.SplitN(request, " ", 2)[1], "?")
 				excluded := ""
 				for p := range excludedPaths {
-					if strings.HasSuffix(path, p) {
+					if strings.HasSuffix(path, p) || strings.HasSuffix(p, "/") && strings.HasPrefix(path, p) {
 						excluded = p
 					}
 				}

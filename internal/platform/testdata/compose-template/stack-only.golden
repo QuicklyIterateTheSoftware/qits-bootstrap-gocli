@@ -14,6 +14,11 @@
 # --resolve-image never because every image below is a LOCAL tag: qits/*:latest is built by
 # this bootstrap and no registry can resolve it to a digest.
 #
+# qits.platform.deployments.application IS WHAT THE DEPLOYER FINDS A HAND-STARTED COPY BY
+# (qits-5767): it has nodes-control take the copy over and remove it before the first
+# deployment of the application. Each value stands on one service only. The label
+# qits.platform.deployments.deployment stays away: it says that a deployment made the service.
+#
 # NO `name:` KEY. The stack name is the argument of `docker stack deploy`, and the loader
 # refuses the key outright — measured: "(root) Additional property name is not allowed".
 #
@@ -262,6 +267,8 @@ services:
     # and the database are public and stay on qits-net. See PlatformModel.seedNetworks.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-idp-goservice"
       replicas: 1
       restart_policy:
         condition: any
@@ -310,6 +317,8 @@ services:
     # qits-private already (qits-2811).
     networks: [qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-oci-postgresql-private"
       replicas: 1
       restart_policy:
         condition: any
@@ -381,6 +390,8 @@ services:
     # Private, so on qits-private as well — see qits-idp's block above.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-system-go"
       replicas: 1
       restart_policy:
         condition: any

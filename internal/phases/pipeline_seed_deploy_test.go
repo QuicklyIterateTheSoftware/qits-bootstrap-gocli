@@ -2,6 +2,7 @@ package phases
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api/apitest"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
 )
@@ -219,6 +221,62 @@ func TestPipelineASeedDeploymentThatDoesNotLandStopsTheBoot(t *testing.T) {
 			!strings.Contains(err.Error(), "Start the bootstrap again to resume") {
 			t.Errorf("%s: %v", status, err)
 		}
+	}
+}
+
+// nodes-control IS ASKED BEFORE THE COPY GOES (qits-5767): a wait for it is a wait that says so, and its no is a
+// failure whose cause a rerun does not mend.
+func TestPipelineASeedDeploymentSaysWhatNodesControlHoldsAgainstIt(t *testing.T) {
+	for _, c := range []struct{ status, detail, want, not string }{
+		{"QUEUED", "[waiting for nodes-control: node-away]", "Start the bootstrap again to resume", "Mend that cause"},
+		{"FAILED", "nodes-control would not take the successor of qits_prod-qits-system-go, so it was not removed: no-space",
+			"runs on. Mend that cause first", "Start the bootstrap again to resume"},
+	} {
+		http := apitest.New().Answer(pipelineTestEnvDoor, 202, "")
+		http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
+			if !pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
+				return pipelineTestEnvDeploymentsOf()
+			}
+			return api.Response{Status: 200, Body: `{"deployments":[{"id":"d-1","applicationName":"qits-system-go","version":"` +
+				pipelineTestEnvRelease + `","status":"` + c.status + `","detail":"` + c.detail + `"}]}`}
+		})
+		b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http,
+			map[string]string{"QITS_DEPLOY_TIMEOUT": "PT0.05S"})
+		err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{})
+		if err == nil || !strings.Contains(err.Error(), c.detail) || !strings.Contains(err.Error(), c.want) ||
+			strings.Contains(err.Error(), c.not) {
+			t.Errorf("%s: %v", c.status, err)
+		}
+	}
+}
+
+// BROKEN OFF BETWEEN THE COPY AND ITS SUCCESSOR (qits-5767): neither is there, and the failure names both and
+// the way out. While one of them runs it says nothing of it.
+func TestPipelineASeedDeploymentThatLostItsCopyNamesTheWayOut(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		services []string
+		want     string
+	}{
+		{"idp", []string{"prod-nodes-control"}, "seed-idp"},
+		{model.Githost, []string{"prod-nodes-control"}, "seed-stack"},
+		{model.Githost, []string{"qits_prod-qits-githost-goservice"}, ""},
+		{model.Githost, []string{"prod-qits-githost-goservice"}, ""},
+		{"dns", []string{"prod-nodes-control"}, ""}, // it has no copy
+		{"idp", nil, ""}, // Docker did not say
+	} {
+		b := testBoot(t, map[string]string{"QITS_ENV_NAME": "prod"}, proctest.NewScripted(func([]string) proc.ProcessResult {
+			return proctest.OK(c.services...)
+		}), nil)
+		said := newPipelinePhases(b).copyGone(context.Background(), c.name)
+		if c.want == "" && said != "" || c.want != "" && (!strings.Contains(said, "("+c.want+")") ||
+			!strings.Contains(said, "start the copy again and repeat") || !strings.Contains(said, "never run together") || !strings.Contains(said, "qits_prod-")) {
+			t.Errorf("%s with %v: %q", c.name, c.services, said)
+		}
+	}
+	// The next run does start it: neither is there, so the stack has it again.
+	if plan := pipelineSeedPlan(nil, []string{"prod-nodes-control"}, "prod"); !slices.Contains(plan.Deploy, "prod-qits-githost-goservice") {
+		t.Errorf("the stack starts %v", plan.Deploy)
 	}
 }
 

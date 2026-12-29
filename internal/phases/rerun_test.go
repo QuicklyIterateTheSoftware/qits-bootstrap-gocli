@@ -47,7 +47,7 @@ type rerunRun struct {
 }
 
 func rerun(t *testing.T, services []string, deployerReleased, joined bool, deployments []string,
-	phases []string) rerunRun {
+	phases []string, taken ...string) rerunRun {
 	t.Helper()
 	temp := t.TempDir()
 	var stacks []string
@@ -67,6 +67,9 @@ func rerun(t *testing.T, services []string, deployerReleased, joined bool, deplo
 					return proctest.OK(rerunDeployer)
 				}
 				return proctest.OK()
+			}
+			if strings.Contains(line, "label=qits.nodes.id") {
+				return proctest.OK(taken...)
 			}
 			return proctest.OK(services...)
 		}
@@ -283,6 +286,38 @@ func TestRerunAfterTheTrainTheReleasedDeployerIsLeftAlone(t *testing.T) {
 	rerunStandsAside(t, r, services)
 	if len(r.stacks) != 1 || strings.Contains(r.stacks[0], "\n  "+strings.TrimPrefix(rerunDeployer, "qits_")+":\n") {
 		t.Errorf("stacks %d, or the released deployer is in the stack", len(r.stacks))
+	}
+}
+
+// E: broken off right after nodes-takeover (qits-5767): nodes-control has postgres and the deployer, still under
+// the seed's names. A stack file over them would take its label off.
+func TestRerunAfterTheTakeoverTheStackLeavesWhatNodesControlRuns(t *testing.T) {
+	postgres := "qits_" + model.WireAlias(model.PrivatePostgres, rerunEnv)
+	services := []string{model.WireAlias(model.NodesControl, rerunEnv), postgres, rerunDeployer}
+
+	idp := "qits_" + model.WireAlias("idp", rerunEnv)
+	services = append(services, idp)
+	r := rerun(t, services, false, true, nil, []string{"seed-idp", "compose-file", "seed-stack"},
+		services...)
+
+	if len(r.stacks) != 1 {
+		t.Fatalf("%d stacks", len(r.stacks))
+	}
+	for _, name := range model.SeedStack {
+		if model.SeedDeployOnly[name] {
+			continue
+		}
+		alias := model.WireAlias(name, rerunEnv)
+		in := strings.Contains(r.stacks[0], "\n  "+alias+":\n")
+		// The registry's 443 is as in every rerun: nothing says here that the deployer has it.
+		if want := !slices.Contains(services, "qits_"+alias); in != want {
+			t.Errorf("%s in the stack: %v", alias, in)
+		}
+	}
+	for _, line := range r.runner.Lines() {
+		if strings.HasPrefix(line, "docker service rm") {
+			t.Errorf("ran %s", line)
+		}
 	}
 }
 

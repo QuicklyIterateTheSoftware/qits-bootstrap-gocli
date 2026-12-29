@@ -290,6 +290,47 @@ func TestPgAdminAQuadrupleThisProgramMayNotRecordIsRefusedAtAssembly(t *testing.
 	}
 }
 
+// nodes-control's rows (qits-5767): a database is recorded only where there is no row, as a row is the
+// authority on the password, and neither refusal repeats a secret.
+func TestPgRecordDatabaseNeverReplacesARow(t *testing.T) {
+	session := &pgTestStatements{}
+	if err := PgRecordDatabase(context.Background(), session, "nodes-control", "prod", "db", "nodes_control", pgTestPassword); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(session.sql, "on conflict (application_name, environment_name, resource_name) do nothing") {
+		t.Errorf("ran %s", session.sql)
+	}
+	if want := []any{"nodes-control", "prod", "db", "postgresql", "nodes_control", pgTestPassword}; !slices.Equal(session.args[1:], want) {
+		t.Errorf("bound %v", session.args[1:])
+	}
+	for _, bad := range [][5]string{{"nodes-control", "", "db", "nodes_control", pgTestPassword},
+		{"nodes-control", "prod", "db", "Nodes; drop", pgTestPassword}, {"nodes-control", "prod", "db", "nodes_control", "not-hex-at-all-now"}} {
+		session.sql = ""
+		err := PgRecordDatabase(context.Background(), session, bad[0], bad[1], bad[2], bad[3], bad[4])
+		if err == nil || session.sql != "" || strings.Contains(err.Error(), bad[4]) {
+			t.Errorf("%v: %v", bad[:4], err)
+		}
+	}
+	session.err = errors.New("refused for s3cr3t-and-long-enough")
+	err := PgWriteIdpClient(context.Background(), session, "nodes-control", "prod", "prod-nodes-control", "s3cr3t-and-long-enough")
+	if err == nil || strings.Contains(err.Error(), "s3cr3t") {
+		t.Errorf("the client: %v", err)
+	}
+}
+
+type pgTestStatements struct {
+	sql  string
+	args []any
+	err  error
+}
+
+func (p *pgTestStatements) PgExec(context.Context, string) error { return nil }
+
+func (p *pgTestStatements) PgQuery(_ context.Context, sql string, args ...any) ([][]string, error) {
+	p.sql, p.args = sql, args
+	return nil, p.err
+}
+
 // pgTestPostgres is a postgres that answers the only two things this file asks of one: whether a
 // name is in pg_catalog, and here is a statement. A fake rather than a server, because the question
 // is which statements are assembled — and these tests run without docker like every other.

@@ -261,3 +261,28 @@ func (p *PdAPI) NewestRequest(ctx context.Context, repoID, applicationName, vers
 	}
 	return Missing, false, nil
 }
+
+// HomeNodes is the home of a service that nodes-control runs, in ServiceHomes and MoveHome.
+const HomeNodes = "nodes"
+
+// ServiceHomes is GET /deployments/api/service-homes (qits-5767): who runs each service, "docker" or
+// "nodes", or one of the states between them, and as problem why the last move did not happen.
+func (p *PdAPI) ServiceHomes(ctx context.Context) ([]Node, error) {
+	h, err := p.headers()
+	if err != nil {
+		return nil, err
+	}
+	return listed(p.http.Get(ctx, p.base()+"/api/service-homes", h), "services")
+}
+
+// MoveHome is PUT /deployments/api/applications/{application}/home (qits-5767): nodes-control takes
+// the running service over. It keeps running, and only gets labels. The 202 comes before anything is
+// done, and ServiceHomes says how far it is. The same call again is right at any time.
+func (p *PdAPI) MoveHome(ctx context.Context, application, environment, home string) (Response, error) {
+	h, err := p.headers()
+	if err != nil {
+		return Response{}, err
+	}
+	return p.http.PutJSON(ctx, p.base()+"/api/applications/"+PathEncode(application)+"/home?environment="+
+		FormEncode(environment), Object("home", home), h), nil
+}

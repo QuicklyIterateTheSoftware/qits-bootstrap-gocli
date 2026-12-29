@@ -671,7 +671,13 @@ func (p *pipelinePhases) rerunFailed(ctx context.Context, pc engine.PhaseContext
 // requestHelp is pipelineRequestHelp for this installation.
 func (p *pipelinePhases) requestHelp(request api.Node, repoID string) string {
 	b := p.boot
-	return pipelineRequestHelp(request, b.Config.ReleaseURL()+"/release/api/repositories/"+repoID+
+	project := b.ProjectSlug()
+	for repository, id := range b.State.RepositoryIDs {
+		if id == repoID {
+			project = b.projectSlugOfRepository(repository)
+		}
+	}
+	return pipelineRequestHelp(request, project, b.Config.ReleaseURL()+"/release/api/repositories/"+repoID+
 		"/release-requests/"+api.Text(request, "qualifiedId"), b.Config.EnvName,
 		filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName), b.Config.PublicIP)
 }
@@ -681,8 +687,8 @@ func (p *pipelinePhases) requestHelp(request api.Node, repoID string) string {
 // bootstrap's own client (pipelineClientCurl). It holds no role that approves or lifts a hold, so
 // for those this names who does.
 //
-// url is the request at qits-release, server the address of this one.
-func pipelineRequestHelp(request api.Node, url, envName, stateFile, server string) string {
+// project is the slug of the repository's project, url the request at qits-release, server the address of this one.
+func pipelineRequestHelp(request api.Node, project, url, envName, stateFile, server string) string {
 	id := api.Text(request, "qualifiedId")
 	lines := []string{"", "To look into it on this server, without the web app and the qits CLI:"}
 	lines = append(lines, "  the request:")
@@ -723,7 +729,7 @@ func pipelineRequestHelp(request api.Node, url, envName, stateFile, server strin
 		lines = append(lines, "Only a signed-in person or an agent approves it. Without an account yet, run this on "+
 			"your own computer, with a user of this server who may use docker for <user>, and open the link it prints:",
 			"  "+pipelineConnectDevice(server, envName))
-		lines = append(lines, "Then: qits release-request approve --project="+model.Project+
+		lines = append(lines, "Then: qits release-request approve --project="+project+
 			" --request="+id+", and start the bootstrap again.")
 	case PipelineStopStates[state]:
 		lines = append(lines, "Start the bootstrap again: it opens a new request.")

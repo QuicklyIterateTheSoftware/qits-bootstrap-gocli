@@ -98,6 +98,9 @@ func DeploymentSettingsOf(in DeploymentInputs) ([]Setting, error) {
 	// Every pull carries a bearer since the registry flip; false is a deployer that can pull
 	// nothing.
 	rows.plain(deployments, "QITS_PLATFORM_DEPLOYMENTS_REGISTRY_AUTH", "true")
+	// NEW SERVICES ARE nodes-control's FROM THE FIRST ONE ON (qits-5767). The seed stack spells the same
+	// for the hand-started deployer.
+	rows.plain(deployments, "QITS_DEPLOYMENTS_NEW_SERVICE_HOME", "nodes")
 	// The host side of the edge's `${QITS_PORT}:8080` publish, resolved by the deployer from its
 	// own QITS_PORT. Stated only when it is not the default the deployer already has. NO
 	// registry-host row beside it any more: the deployer DERIVES the registry host from QITS_DOMAIN

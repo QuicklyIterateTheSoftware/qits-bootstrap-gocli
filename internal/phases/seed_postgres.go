@@ -79,6 +79,13 @@ const (
 	SeedIdpEventstreamDatabase = "qits_idp_goservice_eventstream"
 )
 
+// nodes-control's two databases (qits-5767): the deployer's derivation from nodes-control, as its
+// deployments.yml names them.
+const (
+	SeedNodesControlDatabase            = "nodes_control"
+	SeedNodesControlEventstreamDatabase = "qits_nodes_control_eventstream"
+)
+
 // SeedSeedDatabases is every database seedPostgres creates, in the order it creates them.
 //
 // IT IS HERE SO A TEST CAN HOLD IT AGAINST THE GENERATED SEED STACK. A seed container is handed its
@@ -99,6 +106,8 @@ var SeedSeedDatabases = []string{
 	// The Go workspaces service's two (qits-3354), as its deployments.yml names them: nothing of
 	// the Java service's databases is reused.
 	SeedWorkspacesDatabase, SeedWorkspacesEventstreamDatabase,
+	// nodes-control's two (qits-5767). It is not in the stack: the phase nodes-control starts it.
+	SeedNodesControlDatabase, SeedNodesControlEventstreamDatabase,
 }
 
 // seedPgCredential is one of the passwords seedPostgres resolves: the key it is recorded under,
@@ -148,6 +157,10 @@ func (s *seedPhases) seedPgCredentials() []seedPgCredential {
 			db(SeedWorkspacesDatabase)},
 		{"PG_WORKSPACES_EVENTSTREAM_PASSWORD", "qits.pg.workspaces-eventstream-password",
 			&st.PgWorkspacesEventstreamPassword, db(SeedWorkspacesEventstreamDatabase)},
+		{"PG_NODES_CONTROL_PASSWORD", "qits.pg.nodes-control-password", &st.PgNodesControlPassword,
+			db(SeedNodesControlDatabase)},
+		{"PG_NODES_CONTROL_EVENTSTREAM_PASSWORD", "qits.pg.nodes-control-eventstream-password",
+			&st.PgNodesControlEventstreamPassword, db(SeedNodesControlEventstreamDatabase)},
 	}
 }
 
@@ -445,6 +458,10 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 				// service's since qits-3354, under its own names.
 				{SeedWorkspacesDatabase, "PG_WORKSPACES_PASSWORD", false},
 				{SeedWorkspacesEventstreamDatabase, "PG_WORKSPACES_EVENTSTREAM_PASSWORD", false},
+				// NODES-CONTROL'S TWO (qits-5767): every deployment goes through it, so it runs
+				// before the first one, its own.
+				{SeedNodesControlDatabase, "PG_NODES_CONTROL_PASSWORD", false},
+				{SeedNodesControlEventstreamDatabase, "PG_NODES_CONTROL_EVENTSTREAM_PASSWORD", false},
 			}
 			for _, p := range provisions {
 				if err := seedProvision(ctx, pc, admin, p.name, password(p.key),

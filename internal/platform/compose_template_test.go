@@ -302,9 +302,13 @@ func TestComposeTemplateEverySeedServiceIsHandedItsOwnIdpClientAndTheIdpItsSeedP
 			"QITS_RESOURCE_IDP_CLIENT_SECRET: \"secret-"+service+"\"")
 	}
 	// The six are the model's six, so a seventh seed client cannot be added without this list
-	// being wrong about it.
+	// being wrong about it. nodes-control's is the one that is not in the stack: the phase
+	// nodes-control starts that service (qits-5767).
 	var clients []string
 	for _, app := range model.SeedIdpClientApps {
+		if app == model.NodesControl {
+			continue
+		}
 		clients = append(clients, model.WireAlias(app, c1Env))
 	}
 	sort.Strings(clients)
@@ -1357,4 +1361,38 @@ func TestComposeTemplateTheWorkspacesSeedServiceIsTheGoService(t *testing.T) {
 		"QITS_CI_URL:")
 	c1NotContains(t, "compose", compose, "qits/workspaces:latest", "  "+c1Env+"-qits-workspaces:\n",
 		"qits_workspaces\n", "/qits_workspaces_eventstream")
+}
+
+// TestComposeTemplateEveryServiceSaysWhichApplicationItIs: the deployer finds a hand-started copy by
+// this label and by nothing else, each value stands once, and no service of the stack claims to be a
+// deployment (qits-5767).
+func TestComposeTemplateEveryServiceSaysWhichApplicationItIs(t *testing.T) {
+	stack := c1Compose(t)
+	seen := map[string]string{}
+	for _, service := range c1ServiceKeys(stack) {
+		application := strings.TrimPrefix(service, c1Env+"-")
+		label := "qits.platform.deployments.application: \"" + c1Env + ":" + application + "\""
+		block := c1ServiceBlock(t, stack, service)
+		if strings.Count(block, "\n    deploy:\n      labels:\n        "+label+"\n") != 1 {
+			t.Errorf("%s does not carry %s among the labels of the service", service, label)
+		}
+		if other, twice := seen[label]; twice {
+			t.Errorf("%s and %s carry the same label", service, other)
+		}
+		seen[label] = service
+		if strings.Contains(block, "qits.platform.deployments.deployment:") {
+			t.Errorf("%s says that a deployment made it", service)
+		}
+	}
+	if len(seen) != 10 {
+		t.Errorf("%d services carry the label, want 10", len(seen))
+	}
+}
+
+// TestComposeTemplateTheDeployerHasNodesControlMakeNewServices, and keeps Docker's socket until
+// qits-5768.
+func TestComposeTemplateTheDeployerHasNodesControlMakeNewServices(t *testing.T) {
+	block := c1ServiceBlock(t, c1Compose(t), c1Env+"-qits-deployments-goservice")
+	c1Contains(t, "the deployer", block, "QITS_DEPLOYMENTS_NEW_SERVICE_HOME: nodes",
+		"/var/run/docker.sock:/var/run/docker.sock", "qits-5768")
 }

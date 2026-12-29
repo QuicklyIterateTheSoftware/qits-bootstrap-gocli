@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -127,7 +128,12 @@ func (p *pipelinePhases) seedDeploy(name string) engine.Phase {
 				return err
 			}
 			if missed != "" {
-				return errors.New("the seed deployment of " + missed + ". Start the " +
+				if strings.Contains(missed, pipelineSuccessorRefused) {
+					return errors.New("the seed deployment of " + missed + ". The hand-started copy was not " +
+						"removed and runs on. Mend that cause first: a rerun before is refused again")
+				}
+				return errors.New("the seed deployment of " + missed + ". " +
+					p.copyGone(ctx, name) + "Start the " +
 					"bootstrap again to resume: it passes by what is done and hands this image " +
 					"over again. The deployer's own account: docker service logs --tail 100 " +
 					platform.DockerStackService(platform.DockerStack,
@@ -135,6 +141,34 @@ func (p *pipelinePhases) seedDeploy(name string) engine.Phase {
 			}
 			return p.seedRecord(ctx, pc, name, application)
 		}}
+}
+
+// pipelineSuccessorRefused begins the deployer's reason when nodes-control said, before the hand-started
+// copy was removed, that it would not take its successor (qits-5767).
+const pipelineSuccessorRefused = "nodes-control would not take the successor of"
+
+// copyGone is what a deployment that broke off between the removal of the hand-started copy and the
+// request for its successor left behind: nothing that serves (qits-5767). The deployer goes on by
+// itself, but not when it restarted in between and the copy was the idp's. A rerun puts the copy back:
+// seed-idp and seed-stack start what neither the deployer nor nodes-control has, with the labels of
+// the stack file. It is "" while either is there.
+func (p *pipelinePhases) copyGone(ctx context.Context, name string) string {
+	b := p.boot
+	deployed := model.WireAlias(name, b.Config.EnvName)
+	seed := platform.DockerStackService(platform.DockerStack, deployed)
+	services := b.Docker.ServiceNames(ctx)
+	if !slices.Contains(model.SeedStack, name) || model.SeedDeployOnly[name] || len(services) == 0 || slices.Contains(services, deployed) ||
+		slices.Contains(services, seed) {
+		return ""
+	}
+	phase := "seed-stack"
+	if name == "idp" {
+		phase = "seed-idp"
+	}
+	return "Neither the hand-started " + seed + " nor its successor " + deployed + " is there now: the copy was " +
+		"removed, and the deployer did not get to the successor. If it restarted in between, it cannot go on by " +
+		"itself. The way out is to start the copy again and repeat the deployment, which the next run does (" +
+		phase + ") when " + deployed + " is still not there. The two must never run together. "
 }
 
 // seedRecord is THE PRIVATE NAME OF A SERVICE DEPLOYED BEFORE qits-dns, WRITTEN INTO THE PUBLIC
@@ -643,7 +677,7 @@ func (p *pipelinePhases) handOver(ctx context.Context, repoID, repo, application
 	if found {
 		handed.before = api.Text(before, "id")
 	}
-	answer, err := pd.SoftwareReleased(ctx, repoID, p.boot.ProjectSlug(), repo, application, version)
+	answer, err := pd.SoftwareReleased(ctx, repoID, p.boot.projectSlugOfRepository(repo), repo, application, version)
 	return answer, handed, err
 }
 
@@ -752,6 +786,9 @@ func (p *pipelinePhases) missedDeployment(ctx context.Context, pc engine.PhaseCo
 					// A stale row is told apart by its ID, not its status, so no
 					// terminal word of an earlier run ends this wait.
 					deploymentState = "stale " + deploymentState + " row from an earlier run"
+				} else if detail := api.Text(row, "detail"); detail != "" {
+					// What it waits for, such as "[waiting for nodes-control …]" (qits-5767).
+					deploymentState += ": " + detail
 				}
 			}
 			// Before a row that failed: a release that waited for its file has a row too, which the

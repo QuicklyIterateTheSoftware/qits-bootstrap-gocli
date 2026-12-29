@@ -14,6 +14,11 @@
 # --resolve-image never because every image below is a LOCAL tag: qits/*:latest is built by
 # this bootstrap and no registry can resolve it to a digest.
 #
+# qits.platform.deployments.application IS WHAT THE DEPLOYER FINDS A HAND-STARTED COPY BY
+# (qits-5767): it has nodes-control take the copy over and remove it before the first
+# deployment of the application. Each value stands on one service only. The label
+# qits.platform.deployments.deployment stays away: it says that a deployment made the service.
+#
 # NO `name:` KEY. The stack name is the argument of `docker stack deploy`, and the loader
 # refuses the key outright — measured: "(root) Additional property name is not allowed".
 #
@@ -262,6 +267,8 @@ services:
     # and the database are public and stay on qits-net. See PlatformModel.seedNetworks.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-idp-goservice"
       replicas: 1
       restart_policy:
         condition: any
@@ -333,6 +340,8 @@ services:
       qits-private:
         aliases: ["certificates.qits.qits-dev.eu"]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-certificates-goservice"
       replicas: 1
       restart_policy:
         condition: any
@@ -381,6 +390,8 @@ services:
     # qits-private already (qits-2811).
     networks: [qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-oci-postgresql-private"
       replicas: 1
       restart_policy:
         condition: any
@@ -417,6 +428,10 @@ services:
     # costs nothing here. THE SEED ONLY: the deployed successor is started with
     # the socket's group by the deployer itself, for the socket bind its deployments.yml
     # declares, which keeps the image's own user and adds the group beside it.
+    #
+    # qits-5768 TAKES THIS GROUP AND THE SOCKET BELOW AWAY. nodes-control makes the services
+    # already (QITS_DEPLOYMENTS_NEW_SERVICE_HOME), but until then the deployer still reads
+    # and pulls through Docker.
     user: "1001:988"
     environment:
       # ADOPTER #1 of the generic resource contract, and TWO STORES, TWO TRIPLES — the same
@@ -494,6 +509,9 @@ services:
       # creates, so the swarm agent's own pull on every node carries it too. False —
       # its shipped default, and the rollback — is a deployer that can pull nothing.
       QITS_PLATFORM_DEPLOYMENTS_REGISTRY_AUTH: "true"
+      # NODES-CONTROL MAKES EVERY SERVICE THAT DOCKER DOES NOT HAVE YET (qits-5767). The
+      # deployer's stored settings say the same (deployment-settings), for its own successor.
+      QITS_DEPLOYMENTS_NEW_SERVICE_HOME: nodes
       # WHAT EVERY OTHER APPLICATION IS DEPLOYED WITH IS NOT HERE. The deployer takes each
       # deployment's environment from its settings store, which the deployment-settings
       # phase fills once this service answers; what IS env here is what this deployer
@@ -514,11 +532,13 @@ services:
       QITS_DOMAIN: qits-dev.eu
     volumes:
       # No data volume any more: the store is the postgres above, and /data held the H2 files
-      # and nothing else. The docker socket is what is left to mount.
+      # and nothing else. The docker socket is what is left to mount, until qits-5768.
       - /var/run/docker.sock:/var/run/docker.sock
     # Private, so on qits-private as well — see qits-idp's block above.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-deployments-goservice"
       replicas: 1
       restart_policy:
         condition: any
@@ -604,6 +624,8 @@ services:
     # Private, so on qits-private as well — see qits-idp's block above.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-artifacts-goservice"
       replicas: 1
       restart_policy:
         condition: any
@@ -715,6 +737,8 @@ services:
     # Private, so on qits-private as well — see qits-idp's block above.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-githost-goservice"
       replicas: 1
       restart_policy:
         condition: any
@@ -784,6 +808,8 @@ services:
     # Private, so on qits-private as well — see qits-idp's block above.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-projects-goservice"
       replicas: 1
       restart_policy:
         condition: any
@@ -855,6 +881,8 @@ services:
     # Private, so on qits-private as well — see qits-idp's block above.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-system-go"
       replicas: 1
       restart_policy:
         condition: any
@@ -918,6 +946,8 @@ services:
     # Private, so on qits-private as well — see qits-idp's block above.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-workspaces-goservice"
       replicas: 1
       restart_policy:
         condition: any
@@ -972,6 +1002,8 @@ services:
     # Private, so on qits-private as well — see qits-idp's block above.
     networks: [qits-net, qits-private]
     deploy:
+      labels:
+        qits.platform.deployments.application: "prod:qits-events-goservice"
       replicas: 1
       restart_policy:
         condition: any

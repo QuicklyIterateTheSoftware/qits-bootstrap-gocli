@@ -19,7 +19,8 @@ import (
 //
 // The nodes are the wrapper's submodules, keyed by repository name (the url's last segment, see
 // graph.ParseGitmodules) and sorted by it, less model.ReadOnlyRepos: those are read by the boot and
-// never hosted, deployed or replayed, so they are no part of the order.
+// never hosted, deployed or replayed, so they are no part of the order. The repositories of
+// model.FurtherProjects are nodes too (withFurther).
 //
 // Every fact is read once, when the source is made. A declaration that will not parse is the
 // repository's to fix and fails here, naming it — never a node with fewer pins than it holds.
@@ -78,7 +79,8 @@ type Checkouts interface {
 	Files(submodule graph.Submodule) (graph.RepositoryFiles, error)
 }
 
-// WorkingTree is the wrapper checkout on disk: each submodule's working tree at its .gitmodules
+// WorkingTree is the wrapper checkout on disk, without the further projects, which it does not hold
+// (order --wrapper): each submodule's working tree at its .gitmodules
 // path, its own gitlinks from git ls-tree HEAD.
 func WorkingTree(wrapper string) Checkouts { return workingTree{wrapper} }
 
@@ -102,7 +104,8 @@ func Fixture(estate string) Checkouts { return fixture{estate} }
 type fixture struct{ estate string }
 
 func (f fixture) Gitmodules() (string, error) {
-	return readFile(filepath.Join(f.estate, graph.GitmodulesPath+FixtureSuffix))
+	gitmodules, err := readFile(filepath.Join(f.estate, graph.GitmodulesPath+FixtureSuffix))
+	return withFurther(gitmodules), err
 }
 
 func (f fixture) Files(submodule graph.Submodule) (graph.RepositoryFiles, error) {
@@ -124,7 +127,21 @@ type atRef struct {
 	ref        string
 }
 
-func (a atRef) Gitmodules() (string, error) { return a.gitmodules, nil }
+func (a atRef) Gitmodules() (string, error) { return withFurther(a.gitmodules), nil }
+
+// withFurther is the wrapper's .gitmodules, and after it the repositories of the platform's further
+// projects (qits-5767, model.FurtherProjects). They are no submodules of the wrapper, and hosted,
+// released and deployed like one. One that the wrapper declares already counts once (ReadCheckouts).
+func withFurther(gitmodules string) string {
+	var out strings.Builder
+	out.WriteString(strings.TrimRight(gitmodules, "\n") + "\n")
+	for _, name := range model.FurtherRepositories() {
+		repository := model.Repo(name)
+		out.WriteString("[submodule \"" + repository + "\"]\n\tpath = " + repository +
+			"\n\turl = ../" + repository + ".git\n")
+	}
+	return out.String()
+}
 
 func (a atRef) Files(submodule graph.Submodule) (graph.RepositoryFiles, error) {
 	name, ok := model.SourceNameOf(submodule.Name)

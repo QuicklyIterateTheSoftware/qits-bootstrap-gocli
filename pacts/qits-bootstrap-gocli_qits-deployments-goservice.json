@@ -794,6 +794,135 @@
         "references": {
           "qits-call": {
             "app": "qits-deployments-goservice",
+            "operationId": "listServiceHomes"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: nodes-takeover, nodes-homes",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: nodes-takeover, nodes-homes: listServiceHomes",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "services at home in Docker and at nodes-control",
+          "params": {
+            "applicationId": "00000000-0000-4000-8000-000000000001:contract-app",
+            "environmentId": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/deployments/api/service-homes"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "services": [
+              {
+                "applicationName": "contract-app",
+                "environmentName": "dev",
+                "home": "docker",
+                "service": "dev-contract-app"
+              },
+              {
+                "applicationName": "contract-app",
+                "environmentName": "dev",
+                "home": "docker",
+                "service": "dev-contract-app"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.services": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 2,
+                  "min": 2
+                }
+              ]
+            },
+            "$.services[*].applicationName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.services[*].environmentName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.services[*].home": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.services[*].service": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-deployments-goservice",
             "operationId": "softwareReleased"
           },
           "qits-trigger": {

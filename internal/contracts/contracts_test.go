@@ -69,11 +69,11 @@ func TestOwnPacts(t *testing.T) {
 }
 
 // TestTheTableHoldsEveryJavaCase: the 61 cases of BootstrapContract, by provider, less the mint of a
-// register token (qits-5482) and with the deployment requests (qits-5531) and the name nothing holds (qits-4955). A row added or dropped changes this on purpose.
+// register token (qits-5482) and with the deployment requests (qits-5531) the name nothing holds (qits-4955) and the services' homes (qits-5767). A row added or dropped changes this on purpose.
 func TestTheTableHoldsEveryJavaCase(t *testing.T) {
 	want := map[string]int{
 		"qits-projects-goservice": 4, "qits-events-service": 2, "qits-release-service": 13,
-		"qits-maintenance-service": 2, "qits-deployments-goservice": 10, "qits-idp-service": 8,
+		"qits-maintenance-service": 2, "qits-deployments-goservice": 11, "qits-idp-service": 8,
 		"qits-githost-goservice": 5, "qits-artifacts-goservice": 9, "qits-system-goservice": 8,
 		"qits-certificates-service": 1,
 	}
@@ -88,8 +88,8 @@ func TestTheTableHoldsEveryJavaCase(t *testing.T) {
 			t.Errorf("%s: %d rows, want %d", provider, got[provider], n)
 		}
 	}
-	if total != 62 {
-		t.Errorf("%d rows, want 62", total)
+	if total != 63 {
+		t.Errorf("%d rows, want 63", total)
 	}
 }
 

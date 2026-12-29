@@ -438,7 +438,7 @@ it.
   qits-events, because both edge resolvers forward to it. qits-public is a train deploy only. A Go
   seed build resolves a pinned `qits-<app>-golden-masters` module from the provider's
   `golden-masters/` at that release, packed the way the CLI's contract packager publishes it. (3) `edge-ready`, then this host's target, with the
-  host joined to the private network between its declaration and its runner (`host-join`, see the
+  host joined to the private network before its runner (`host-join`, see the
   bullet below). qits-maintenance and qits-release are seed-deployed after the target, because
   the train needs both. (4) Only then the train: one qits-release request per publisher, then per
   deployable, in which the seed-deployed applications are deployed AGAIN from their release's
@@ -452,7 +452,19 @@ it.
   `deployment-settings` and `certificate-ready` — the spec is read name-addressed, the manual door
   deploys nothing without a platform environment, every deployment takes its environment from the
   settings store, and every `tls: wildcard` one takes the certificate qits-certificates holds
-  (qits-4836: nothing after that phase accepts the temporary one).
+  (qits-4836: nothing after that phase accepts the temporary one). Then the target's declaration,
+  nodes-control and its agent (next bullet).
+- **nodes-control AND ITS AGENT ARE THERE BEFORE THE FIRST DEPLOYMENT** (qits-5767;
+  `internal/phases/pipeline_nodes.go`, `internal/phases/node_agent.go`; the README has the steps). The
+  deployer makes services at nodes-control (`QITS_DEPLOYMENTS_NEW_SERVICE_HOME=nodes`, in the seed stack
+  and in its settings). Four rules. **Every hand-started service has
+  `qits.platform.deployments.application=<env>:<application>`** and never the deployment label: the
+  deployer finds the copy it replaces by it. **What has the label `qits.nodes.id` is out of every stack
+  file** (`(*Boot).deployedServices`): `docker stack deploy` would take the label off, and the agent
+  would lose the service. **nodes-control is a service of its own, not of the stack**, under the name the
+  deployer uses, and its credentials are the deployer's rows before it starts: its first deployment
+  updates it in place, and a new password would cut it off in the middle. **The calls of the homes are
+  in `pipeline_nodes.go` only.**
 - **The door the target dials is proved before it dials it, and a domain boot needs a real
   certificate.** `edge-ready` (`internal/phases/pipeline_edge.go`) polls `https://{system,idp,registry,projects}.qits.<domain>` — the
   names the target's runner dials (qits-system's target install script, the token endpoint,
@@ -647,7 +659,7 @@ it.
   in that repository's own `deployments.yml` — the deployer adds the socket's group itself, which
   is what makes the socket usable by a container running as uid 1001 — plus a comment saying why
   the power belongs there rather than behind an endpoint on one of the two. The seed stack grants
-  the two by hand (`user: "1001:<gid>"`). A socket holder that also PULLS needs a `config.json` of its
+  the two by hand (`user: "1001:<gid>"`); the deployer's goes with qits-5768. A socket holder that also PULLS needs a `config.json` of its
   own, and each writes it itself now (qits-2266): at boot, under `/tmp/qits-docker`,
   from the `QITS_RESOURCE_IDP_CLIENT_ID`/`_SECRET` pair the seed stack already hands it, naming
   the hosts that holder pulls from. The bootstrap no longer
@@ -683,8 +695,7 @@ it.
   `pipelineTargetDecision` (`internal/phases/pipeline_target.go`) is the one place that decides it, and its tests
   (`internal/phases/pipeline_target_test.go`) are the live
   platform's protection.
-- **The platform host joins its own private network, between the target's declaration and its
-  runner** (qits-2830). From `seed-deploy-edge` on, `registry.qits.<domain>` and every other private
+- **The platform host joins its own private network, before the target's runner starts** (qits-2830). From `seed-deploy-edge` on, `registry.qits.<domain>` and every other private
   name answer only inside WireGuard (qits-dns through the gateway's 100.96.0.1) — so every host-dockerd pull
   after it (a warm rerun's runner image, every train deploy, rollbacks, runner rollovers) needs the
   host's `qits0` node tunnel. `host-join` gets it the way an install line's `join_network` does:
@@ -695,7 +706,8 @@ it.
   tunnel's resolver, 100.96.0.1:53, and a 401 from `https://registry.qits.<domain>/v2/` resolved by
   it — neither dials the private edge, which qits-3261 retires (qits-3284). That is
   why qits-network-access is seed-deployed directly before the edge, and why `target-localhost`
-  only declares and checks the runner image while `target-runner` pulls and starts it. No Go call
+  only declares and checks the runner image while `target-runner` waits for qits-dns, pulls and
+  starts it. No Go call
   to qits-network-access: the helper is fetched by a host-side container, so there is no pact row.
   There is no `registry-mirrors` advice either — dockerd sends no credential to a mirror, so the
   entry gave no cache; preflight only says so when a daemon still names `mirror.qits.<domain>`.

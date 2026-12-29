@@ -192,6 +192,11 @@ func (p *pipelinePhases) summary() engine.Phase {
 				add("           Read it with: docker logs -f " +
 					b.State.TargetContainer)
 			}
+			add("nodes:     nodes-control makes and runs every service, through its agent on this " +
+				"host: a systemd")
+			add("           service, not a container. Read it with: journalctl -u nodes-agent-docker, " +
+				"and see what it")
+			add("           has with: qits nodes services list")
 			// THE PUBLIC FORM AND NOTHING ELSE. /git/<repoId> is the storage scheme — qits-projects'
 			// internal address for the bare — and the deployed git host serves it to that service's
 			// client alone. Printing it here would be printing an address a person is refused.

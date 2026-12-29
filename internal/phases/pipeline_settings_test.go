@@ -39,6 +39,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 	for _, row := range []string{"qits-deployments-goservice/prod/QITS_DOMAIN",
 		"qits-deployments-goservice/prod/QITS_PLATFORM_DEPLOYMENTS_POSTGRES_ADMIN_PASSWORD",
 		"qits-deployments-goservice/prod/QITS_PLATFORM_DEPLOYMENTS_REGISTRY_AUTH",
+		"qits-deployments-goservice/prod/QITS_DEPLOYMENTS_NEW_SERVICE_HOME",
 		"qits-certificates-goservice/prod/QITS_CERTIFICATES_ACME_WRITER",
 		"qits-certificates-goservice/prod/QITS_CERTIFICATES_ACME_MODE",
 		"qits-certificates-goservice/prod/QITS_CERTIFICATES_ACME_EMAIL",
@@ -71,7 +72,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 	}
 
 	puts := pipelineTestEnvPuts(http)
-	if len(puts) != 15 {
+	if len(puts) != 16 {
 		t.Fatalf("%d puts: %v", len(puts), puts)
 	}
 	for _, put := range puts {
@@ -122,7 +123,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 	if !strings.Contains(lines, "qits-deployments-goservice QITS_PLATFORM_DEPLOYMENTS_POSTGRES_ADMIN_PASSWORD (secret)") {
 		t.Errorf("no secret row line:\n%s", lines)
 	}
-	if note := pc.notes[len(pc.notes)-1]; note != "13 settings" {
+	if note := pc.notes[len(pc.notes)-1]; note != "14 settings" {
 		t.Errorf("note %q", note)
 	}
 
@@ -138,7 +139,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 	if err := newPipelinePhases(b).deploymentSettings().Action(ctx, &recorder{}); err != nil {
 		t.Fatal(err)
 	}
-	if puts := pipelineTestEnvPuts(http); len(puts) != 13 {
+	if puts := pipelineTestEnvPuts(http); len(puts) != 14 {
 		t.Errorf("rerun: %d puts", len(puts))
 	}
 	if !strings.Contains(http.Bodies["PUT "+base+"qits-release/prod/QITS_RELEASE_SEALING_KEY"], sealingKey) {
@@ -156,7 +157,7 @@ func TestPipelineTheSettingsArePutOneRowEachAndNoValueIsPrinted(t *testing.T) {
 	if err := newPipelinePhases(whole).deploymentSettings().Action(ctx, &recorder{}); err != nil {
 		t.Fatal(err)
 	}
-	if puts := pipelineTestEnvPuts(http); len(puts) != 13 {
+	if puts := pipelineTestEnvPuts(http); len(puts) != 14 {
 		t.Errorf("deployed: %d puts", len(puts))
 	}
 }

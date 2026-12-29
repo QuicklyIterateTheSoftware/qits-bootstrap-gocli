@@ -476,12 +476,12 @@ func (s *seedPhases) sources() engine.Phase {
 						"that directory and rerun", func(ctx context.Context) (proc.ProcessResult, error) {
 						return b.Git.PullFastForward(ctx, target, pc.Log), nil
 					}); err != nil {
-						return err
+						return seedNodesSourceError(name, err)
 					}
 				} else {
 					pc.Status("cloning " + repo + " from " + from)
 					if err := s.fetchClone(ctx, pc, "clone of "+repo, from, target+" cannot be written", target); err != nil {
-						return err
+						return seedNodesSourceError(name, err)
 					}
 				}
 				pc.Log(fmt.Sprintf("  %-26s %s  (%s)", repo, b.Git.ShortHead(ctx, target), from))
@@ -533,6 +533,19 @@ func (s *seedPhases) sources() engine.Phase {
 				" at their release")
 			return nil
 		}}
+}
+
+// seedNodesSourceError is why a run without this repository cannot go on, for those of other projects
+// that nodes-control is made of (qits-5767). The wrapper does not name them, so nothing else would
+// say what they are for.
+func seedNodesSourceError(name string, err error) error {
+	if !seedContains(model.FurtherRepositories(), name) && name != "public-ingress-golib" {
+		return err
+	}
+	return fmt.Errorf("%w\n%s is not in the wrapper, and no platform works without it: nodes-control is built "+
+		"from it, and every deployment goes through nodes-control. It has to be readable without a login "+
+		"in the same place as the other repositories (QITS_ORG_URL). Put a copy there, then run the "+
+		"bootstrap again", err, model.Repo(name))
 }
 
 // seedLocalSourceRefusal is WHY THIS REPOSITORY'S CHECKOUT IN THE WRAPPER CANNOT BE USED — or "",

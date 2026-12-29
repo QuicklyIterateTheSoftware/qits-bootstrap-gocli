@@ -13,6 +13,9 @@
 #                                    the root and in docker/, the root .gitmodules and the root go.mod
 #   <repo>/gitlinks                  `<path> <sha>` per gitlink its HEAD records
 #
+# nodes-control-goservice/ is no submodule of the wrapper (qits-5767, model.FurtherProjects): it is
+# kept as it is. Copy its files over by hand when they change.
+#
 # EVERY COPIED FILE IS STORED AS <name>.fixture (pom.xml.fixture, .gitmodules.fixture, ...), and
 # CheckoutProjectSource.Checkouts.fixture reads them under their real names. A recursive
 # `grep --include=pom.xml` over this repository — qits-ci's QA, release and golden-recordings steps
@@ -28,7 +31,7 @@ wrapper="$(cd "$wrapper" && pwd)"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 # Everything but this script is regenerated.
-find "$here" -mindepth 1 -maxdepth 1 ! -name refresh.sh -exec rm -rf {} +
+find "$here" -mindepth 1 -maxdepth 1 ! -name refresh.sh ! -name nodes-control-goservice -exec rm -rf {} +
 cp "$wrapper/.gitmodules" "$here/.gitmodules.fixture"
 
 is_dockerfile() {

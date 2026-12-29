@@ -45,6 +45,10 @@ func seedPreWrapper(t *testing.T, javaRunner bool, pinnedRunner string) *Boot {
 		SeedSystemPinsFile: "ARG SYSTEM_RUNNER=registry.qits.${QITS_DOMAIN}/" + pinnedRunner + ":" +
 			seedPreRelease + "\n"})
 	seedPreSubmodule(t, b, "qits-system-runner-godaemon", map[string]string{"a": "a"})
+	// The two of other projects, which no .gitmodules declares (qits-5767).
+	for _, repository := range []string{"nodes-control-goservice", "public-ingress-golib"} {
+		seedPreRepository(t, filepath.Join(b.State.WrapperDir, "services", repository), map[string]string{"a": "a"})
+	}
 	if javaRunner {
 		seedPreSubmodule(t, b, seedPreJavaRunner[0], map[string]string{"pom.xml": "<project><properties>" +
 			"<qits.runner.version>" + seedPreRelease + "</qits.runner.version></properties></project>\n"})
@@ -63,7 +67,11 @@ func seedPreSubmodule(t *testing.T, b *Boot, repository string, files map[string
 		"\n\turl = ../"+repository+".git\n")...), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	repo := filepath.Join(b.State.WrapperDir, path)
+	seedPreRepository(t, filepath.Join(b.State.WrapperDir, path), files)
+}
+
+func seedPreRepository(t *testing.T, repo string, files map[string]string) {
+	t.Helper()
 	for name, content := range files {
 		file := filepath.Join(repo, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -110,7 +118,7 @@ func TestSourcesTheRetiredJavaRunnerIsNotClonedWhetherTheWrapperDeclaresItOrNot(
 			cloned = append(cloned, entry.Name())
 		}
 		sort.Strings(cloned)
-		if want := "qits-bootstrap-gocli qits-landing-app qits-system-goservice qits-system-runner-godaemon"; strings.Join(cloned, " ") != want {
+		if want := "nodes-control-goservice public-ingress-golib qits-bootstrap-gocli qits-landing-app qits-system-goservice qits-system-runner-godaemon"; strings.Join(cloned, " ") != want {
 			t.Errorf("declared=%v: cloned %v", declared, cloned)
 		}
 		e, err := b.Estate(context.Background())
@@ -119,7 +127,7 @@ func TestSourcesTheRetiredJavaRunnerIsNotClonedWhetherTheWrapperDeclaresItOrNot(
 		}
 		repos := e.Repos()
 		sort.Strings(repos)
-		if strings.Join(repos, " ") != "system system-runner-godaemon" {
+		if strings.Join(repos, " ") != "nodes-control system system-runner-godaemon" {
 			t.Errorf("declared=%v: repos %v", declared, repos)
 		}
 	}

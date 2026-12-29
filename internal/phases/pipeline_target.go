@@ -630,14 +630,14 @@ func pipelineTargetIssued(answer api.Node, what string) (pipelineIssued, error) 
 // qits-system's database, which every successor of qits-system reads, and the runner simply
 // redials.
 //
-// After the seed deploys, which is where qits-system comes up — with its database, its outbox and
-// its idp client, all three provisioned by this boot because no deployer exists yet to do it — and
-// after names-ready, because the runner dials https://system.qits.<domain> and the idp through the
-// platform's own PRIVATE edge, which it reaches through qits-dns (qits-2811): the runner is created
-// with that resolver edge's VIP and upstreams as its --dns, joined to qits-private and only then
-// started (createJoinStart). No resolver edge, no runner: the lookup is awaited (bounded by
-// QITS_EDGE_READY_TIMEOUT) before anything is declared, and a miss fails the phase naming what is
-// missing — never a bridge-only runner that could not reach qits-system.
+// Declared before the seed deploys, at the seed's own qits-system, because a node of nodes-control is
+// a target of qits-system and nodes-control's agent comes before every deployment (qits-5767). The
+// deployed qits-system reads the same database. Its runner is started after names-ready, because it
+// dials https://system.qits.<domain> and the idp through the platform's own PRIVATE edge, which it
+// reaches through qits-dns (qits-2811): it is created with that resolver edge's VIP and upstreams as
+// its --dns, joined to qits-private and only then started (createJoinStart). No resolver edge, no
+// runner: target-runner awaits the lookup (bounded by QITS_EDGE_READY_TIMEOUT), and a miss fails it
+// naming what is missing — never a bridge-only runner that could not reach qits-system.
 //
 // pipelineTargetDecision is asked first, and a listing that is not ours ends the phase there.
 //
@@ -649,7 +649,7 @@ func pipelineTargetIssued(answer api.Node, what string) (pipelineIssued, error) 
 // The machine gate has to be on: the runner's socket reads its subject off a validated bearer, so
 // with QITS_MACHINE_AUTH=0 a runner registers and can never connect.
 //
-// Two phases with host-join between them (qits-2830): this one decides and declares,
+// Two phases with the agent, the seed deploys and host-join between them (qits-2830): this one decides and declares,
 // localhostRunner pulls and starts. The join needs the target's id, and a warm rerun's runner pull
 // is a host pull of the private registry, which only the joined host can make — so the id is
 // settled here, the host joins, and only then is anything pulled. A runner image neither on the
@@ -734,13 +734,6 @@ func (p *pipelinePhases) localhostTarget() engine.Phase {
 						"started — rerun without QITS_SKIP_BUILD")
 				}
 			}
-			// Before anything is declared: nothing is declared for a runner that cannot reach
-			// the private edge.
-			resolvers, err := p.awaitResolverEdge(ctx, pc, b.Config.EdgeReadyTimeout,
-				"This host's target runner and its leases")
-			if err != nil {
-				return err
-			}
 			hostMemory := b.hostMemory()
 			slots := platform.TargetSlotsFor(hostMemory,
 				PipelineTargetMinWorkspace+PipelineTargetMinDesk)
@@ -813,8 +806,7 @@ func (p *pipelinePhases) localhostTarget() engine.Phase {
 			b.State.TargetID = id
 			b.State.TargetName = name
 			p.setPendingTarget(&pipelinePendingTarget{ID: id, Name: name, Registered: registered,
-				Issued: issued, Version: version, Image: image, Pull: pull, Slots: slots,
-				Resolvers: resolvers})
+				Issued: issued, Version: version, Image: image, Pull: pull, Slots: slots})
 			pc.Note(name + " " + id)
 			return nil
 		}}
@@ -852,7 +844,6 @@ type pipelinePendingTarget struct {
 	Image      string
 	Pull       bool
 	Slots      int
-	Resolvers  platform.PrivateEdgeResolverSet
 }
 
 func (p *pipelinePhases) setPendingTarget(target *pipelinePendingTarget) {
@@ -889,9 +880,16 @@ func (p *pipelinePhases) localhostRunner() engine.Phase {
 					return err
 				}
 			}
+			// No runner is started that cannot reach the private names. Here and not before the
+			// declaration, which comes before qits-dns is there (qits-5767).
+			resolvers, err := p.awaitResolverEdge(ctx, pc, b.Config.EdgeReadyTimeout,
+				"This host's target runner and its leases")
+			if err != nil {
+				return err
+			}
 			container, err := p.startOrResume(ctx, pc, p.targetKind(ctx), target.ID, target.Name,
 				target.Registered, target.Issued, target.Version, target.Image, target.Slots,
-				target.Resolvers)
+				resolvers)
 			if err != nil {
 				return err
 			}

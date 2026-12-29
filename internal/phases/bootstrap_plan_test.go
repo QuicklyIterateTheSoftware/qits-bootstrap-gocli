@@ -205,7 +205,7 @@ func TestBootstrapPlanABootstrapFromNothingHasEveryPhaseAndEachOneOnlyOnce(t *te
 	// once, between the target's declaration and its runner (qits-2830). The registry's seed
 	// deploy and the two proofs follow the join (qits-3273).
 	planSubsequence(t, ids, "seed-image-network-access-goservice",
-		"seed-deploy-network-access-goservice", "target-localhost", "host-join",
+		"target-localhost", "seed-deploy-network-access-goservice", "host-join",
 		"seed-deploy-artifacts-goservice", "registry-tunnel", "names-ready", "target-runner",
 		"target-connected")
 	// qits-gateway is built after qits-network-access and seed-deployed right after it, so
@@ -215,7 +215,7 @@ func TestBootstrapPlanABootstrapFromNothingHasEveryPhaseAndEachOneOnlyOnce(t *te
 		"host-join")
 	// No edge is built or deployed (qits-3273).
 	planLacks(t, ids, "seed-image-edge", "seed-deploy-edge", "deploy-edge", "edge-cert", "certificates-writer")
-	end := []string{"deploy-deployments-goservice", "bumps-on", "cleanup-on", "summary",
+	end := []string{"deploy-deployments-goservice", "bumps-on", "cleanup-on", "nodes-homes", "summary",
 		"teardown-bootstrap-builder"}
 	planExactly(t, ids[len(ids)-len(end):], end...)
 	for _, phase := range phases {
@@ -436,15 +436,16 @@ func TestBootstrapPlanTheTargetIsStartedAndConnectedBeforeTheFirstRun(t *testing
 			ids := planIDs(t, arm.env)
 			planSubsequence(t, ids, "seed-health", "images-publish",
 				"publish-credential-release", "qits-project", "git-repos",
-				"seed-deploy-system", "target-localhost", "host-join", "seed-deploy-artifacts-goservice",
+				"target-localhost", "seed-deploy-system", "host-join", "seed-deploy-artifacts-goservice",
 				"registry-tunnel", "names-ready", "target-runner", "target-connected", "plan-train")
 			// The host joins the private network between the declaration and the runner's start
 			// (qits-2830); the registry's seed deploy frees 443 and the platform's names are proved
 			// through the tunnel right before the runner dials them (qits-3273).
-			target := slices.Index(ids, "target-localhost")
-			planExactly(t, ids[target-1:target+12],
-				"seed-deploy-gateway", "target-localhost", "host-join", "seed-deploy-artifacts-goservice",
-				"registry-tunnel", "names-ready", "target-runner", "target-connected",
+			join := slices.Index(ids, "host-join")
+			planExactly(t, ids[join-1:join+12],
+				"seed-deploy-gateway", "host-join", "seed-deploy-artifacts-goservice",
+				// The agent at its real address, as soon as the host resolves it (qits-5767).
+				"registry-tunnel", "node-agent-home", "names-ready", "target-runner", "target-connected",
 				// No release step starts before the node's mirror serves (qits-4827).
 				"target-mirrors",
 				// What the train needs, after the registry and the target (qits-4061).
@@ -481,7 +482,7 @@ func TestBootstrapPlanTheHostJoinsAfterTheTargetAndBeforeAnyPrivatePull(t *testi
 			}
 			// The gateway after the peers' source (qits-3284).
 			planExactly(t, ids[networkAccess+1:networkAccess+3],
-				"seed-deploy-gateway", "target-localhost")
+				"seed-deploy-gateway", "host-join")
 			join := slices.Index(ids, "host-join")
 			if join <= slices.Index(ids, "target-localhost") {
 				t.Error("host-join is not after target-localhost")
@@ -529,7 +530,7 @@ func TestBootstrapPlanTheSeedImagesAreDeployedAfterTheRepositoriesAndBeforeTheTa
 		t.Run(arm.name, func(t *testing.T) {
 			ids := planIDs(t, arm.env)
 			seedDeploys := planFiltered(ids, planPrefix("seed-deploy-"))
-			planExactly(t, seedDeploys, "seed-deploy-idp", "seed-deploy-certificates-goservice",
+			planExactly(t, seedDeploys, "seed-deploy-nodes-control", "seed-deploy-idp", "seed-deploy-certificates-goservice",
 				"seed-deploy-projects-goservice", "seed-deploy-workspaces-goservice", "seed-deploy-events-goservice",
 				"seed-deploy-dns", "seed-deploy-githost-goservice",
 				"seed-deploy-system",
@@ -539,9 +540,9 @@ func TestBootstrapPlanTheSeedImagesAreDeployedAfterTheRepositoriesAndBeforeTheTa
 			// Contiguous but the last three: nothing builds, publishes or pushes in the middle of
 			// step two. The registry's waits for the host's join (qits-3273); qits-maintenance's
 			// and qits-release's for the target (qits-4061).
-			first := slices.Index(ids, "seed-deploy-idp")
+			first := slices.Index(ids, "seed-deploy-nodes-control")
 			planExactly(t, ids[first:first+len(seedDeploys)-3], seedDeploys[:len(seedDeploys)-3]...)
-			planSubsequence(t, ids, "seed-deploy-gateway", "target-localhost", "host-join",
+			planSubsequence(t, ids, "seed-deploy-gateway", "host-join",
 				"seed-deploy-artifacts-goservice")
 			planSubsequence(t, ids, "seed-images-publish", "publish-credential-release", "qits-project",
 				"git-repos", "environment", "deployment-settings", "certificate-ready", "seed-names",
@@ -552,7 +553,9 @@ func TestBootstrapPlanTheSeedImagesAreDeployedAfterTheRepositoriesAndBeforeTheTa
 			// environment from them, and the environment reconcile before them is what proves the
 			// deployer answers writes. Between the two, the names the deployed services ask for
 			// (qits-4838).
-			planExactly(t, ids[first-4:first], "environment", "deployment-settings", "certificate-ready", "seed-names")
+			// And nodes-control with its agent, which every deployment goes through (qits-5767).
+			planExactly(t, ids[first-8:first], "environment", "deployment-settings", "certificate-ready", "seed-names",
+				"target-localhost", "nodes-control", "node-agent", "nodes-takeover")
 			if n := planCount(ids, planIs("deployment-settings")); n != 1 {
 				t.Errorf("deployment-settings %d times", n)
 			}

@@ -348,22 +348,27 @@ func pipelinePushCommand(config, reference string, pair api.Pair) (*proc.Cmd, er
 // area. Java: PipelinePhases.QITS_CLI_DAEMON.
 const PipelineQitsCliDaemon = "qits-platform-access-cli"
 
-// daemonPublish is THE LAST PUBLISH OF THE BOOT: the qits binaries into the store's daemon area.
+// daemonPublish is THE LAST PUBLISH OF THE BOOT: the qits binaries into the store's daemon area, and
+// the nodes' agent beside them (qits-5767), which nodes-control offers to machines that join later.
 // Like store-seed and the image pushes above it, it meets the stack's store, gated where the
 // machine gate is on. It presents the publishing credential store-seed commissioned — the same
 // commission, minted afresh — and the phase below hands that credential back. It published the
 // qits-ci-daemon binary too until qits-ci left the seed (qits-4058).
 func (p *pipelinePhases) daemonPublish() engine.Phase {
-	return engine.Phase{ID: "daemon-publish", Title: "publish the qits binaries to the registry",
+	return engine.Phase{ID: "daemon-publish", Title: "publish the qits binaries and the nodes' agent to the registry",
 		Action: func(ctx context.Context, pc engine.PhaseContext) error {
 			cli, err := p.publishCliBinaries(ctx, pc)
 			if err != nil {
 				return err
 			}
-			if cli == 0 {
-				return engine.Skip("every qits binary is already published")
+			agent, err := p.publishNodesAgent(ctx, pc)
+			if err != nil {
+				return err
 			}
-			pc.Note(strconv.Itoa(cli) + " qits binaries")
+			if cli+agent == 0 {
+				return engine.Skip("every qits binary and the nodes' agent are already published")
+			}
+			pc.Note(strconv.Itoa(cli) + " qits binaries, " + strconv.Itoa(agent) + " files of the nodes' agent")
 			return nil
 		}}
 }
@@ -380,32 +385,65 @@ func (p *pipelinePhases) publishCliBinaries(ctx context.Context, pc engine.Phase
 		return 0, err
 	}
 	for _, version := range workspace.Cli {
-		published, err := b.Artifacts.DaemonPublished(ctx, PipelineQitsCliDaemon, version)
+		published, err := p.publishFile(ctx, pc, PipelineQitsCliDaemon, version, "the qits binary", seed.cliBinary(version))
 		if err != nil {
 			return cli, err
 		}
 		if published {
-			pc.Log("  " + PipelineQitsCliDaemon + " " + version + " already published")
-			continue
+			cli++
 		}
-		file := seed.cliBinary(version)
-		if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
-			return cli, errors.New("the qits binary " + version + " is neither on " +
-				"disk (" + file + ") nor published — rerun without QITS_SKIP_BUILD")
-		}
-		authorization, err := b.PublishAuthorization(ctx, pc)
-		if err != nil {
-			return cli, err
-		}
-		answer := b.Artifacts.PublishDaemon(ctx, PipelineQitsCliDaemon, version, file, authorization)
-		if answer.Status != 201 {
-			return cli, errors.New(PipelineQitsCliDaemon + " " + version +
-				" publish answered " + answer.Describe())
-		}
-		pc.Log("  published " + PipelineQitsCliDaemon + " " + version)
-		cli++
 	}
 	return cli, nil
+}
+
+// publishNodesAgent is the files of the nodes' agent at nodes-control's release version, on the same
+// terms. It answers how many were published.
+func (p *pipelinePhases) publishNodesAgent(ctx context.Context, pc engine.PhaseContext) (int, error) {
+	seed := newSeedPhases(p.boot)
+	version := seed.nodesControlVersion(ctx)
+	if version == "" {
+		pc.Log("  " + model.Repo(model.NodesControl) + " has no release tag reachable from main — no agent to publish")
+		return 0, nil
+	}
+	count := 0
+	for _, file := range seedAgentFiles {
+		published, err := p.publishFile(ctx, pc, file.name, version, "the nodes' agent", seed.agentFile(version, file.name))
+		if err != nil {
+			return count, err
+		}
+		if published {
+			count++
+		}
+	}
+	return count, nil
+}
+
+// publishFile is one file at artifacts/daemons/<daemon>/<version>, unless the store holds it. It
+// answers whether it was published.
+func (p *pipelinePhases) publishFile(ctx context.Context, pc engine.PhaseContext, daemon, version, what, file string) (bool, error) {
+	b := p.boot
+	published, err := b.Artifacts.DaemonPublished(ctx, daemon, version)
+	if err != nil {
+		return false, err
+	}
+	if published {
+		pc.Log("  " + daemon + " " + version + " already published")
+		return false, nil
+	}
+	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
+		return false, errors.New(what + " " + version + " is neither on " +
+			"disk (" + file + ") nor published — rerun without QITS_SKIP_BUILD")
+	}
+	authorization, err := b.PublishAuthorization(ctx, pc)
+	if err != nil {
+		return false, err
+	}
+	answer := b.Artifacts.PublishDaemon(ctx, daemon, version, file, authorization)
+	if answer.Status != 201 {
+		return false, errors.New(daemon + " " + version + " publish answered " + answer.Describe())
+	}
+	pc.Log("  published " + daemon + " " + version)
+	return true, nil
 }
 
 // publishCredentialRelease is THE PUBLISH PHASE IS OVER, SO THE PUBLISHING IDENTITY GOES BACK.

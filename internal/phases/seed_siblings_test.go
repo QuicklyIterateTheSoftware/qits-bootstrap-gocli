@@ -30,7 +30,8 @@ import (
 //	QITS_SEED_SIBLINGS=<wrapper checkout> go test -tags port_seed ./internal/phases/ -run TestSeedSiblings -v
 //
 // The directory is a checkout of qits-qits: its .gitmodules, and each submodule checked out with
-// its tags at the path declared there. Without the variable nothing is checked and the test is
+// its tags at the path declared there, and beside them nodes-control-goservice and
+// public-ingress-golib in services/, which are of other projects (qits-5767). Without the variable nothing is checked and the test is
 // skipped, because a lone clone has no siblings. With it, a repository that is not there is a
 // failure.
 //
@@ -211,6 +212,15 @@ func seedSibKeys[V any](m map[string]V) []string {
 
 func (r *seedSibRun) declared(name string) error {
 	repository := model.Repo(name)
+	// The repositories of other projects are no submodules (qits-5767): the gate clones them beside
+	// the wrapper's, to where a run looks for them.
+	if seedContains(model.FurtherRepositories(), name) || name == "public-ingress-golib" {
+		if !r.b.Git.IsCheckout(r.b.State.WrapperCheckout(name)) {
+			return errors.New(r.b.State.WrapperCheckout(name) + " holds no checkout, and a bootstrap builds from " +
+				repository + ": " + seedNamedBuilds()[name])
+		}
+		return nil
+	}
 	if !r.b.State.WrapperDeclares(name) {
 		return errors.New("the wrapper declares no submodule " + repository +
 			", and a bootstrap builds from it: " + seedNamedBuilds()[name])

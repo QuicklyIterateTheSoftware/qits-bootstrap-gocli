@@ -217,6 +217,8 @@ func seedNamedBuilds() map[string]string {
 	built[model.WorkspaceDaemon] = "qits/workspace"
 	built["oci-workspace"] = "qits/workspace-base"
 	built[SeedMirrorNodeRepo] = SeedMirrorNodeImage
+	// Before the read-only repositories below, which it is one of.
+	built["public-ingress-golib"] = "a Go module of qits/" + model.NodesControl
 	built["platform-access-monorepo"] = "the qits binary, qits/qits-platform-access-mcp-service, pacts"
 	// Contract sources only: their pacts at the pinned releases.
 	for _, readOnly := range model.ReadOnlyRepos {

@@ -136,6 +136,8 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 		// edges, which forward to it. A Go build: its platform libraries come from their
 		// release trees, its golden-masters modules from the providers' golden-masters/.
 		phases = append(phases, seed.seedImage("dns"))
+		// nodes-control and the program of its agent, from one build (qits-5767).
+		phases = append(phases, seed.seedImage(model.NodesControl))
 		// THE TWO THE TRAIN NEEDS (qits-4061): qits-maintenance, which a consumer's release
 		// request waits on, and qits-release, which every request goes to. Go builds, and
 		// seed-deployed only: the deployer creates their databases and idp clients.
@@ -278,6 +280,14 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	// AND THE PRIVATE NAMES THE DEPLOYED SERVICES ASK FOR, before the first of them asks: a "no
 	// such name" stays in a resolver for up to an hour (qits-4838).
 	phases = append(phases, pipeline.seedNames())
+	// nodes-control AND ITS AGENT, BEFORE THE FIRST DEPLOYMENT (qits-5767): the deployer has every service
+	// made by nodes-control, whose agent on this host talks to Docker. The agent joins as this host's
+	// target, so the target is declared here already; its runner starts further down. Then
+	// nodes-control takes over the three services no deployment works without. See pipeline_nodes.go.
+	phases = append(phases, pipeline.localhostTarget())
+	phases = append(phases, pipeline.nodesControl())
+	phases = append(phases, pipeline.nodeAgent())
+	phases = append(phases, pipeline.nodesTakeover())
 	// STEP TWO OF FOUR: THE PLATFORM, UP AS IT RUNS IN STEADY STATE, BEFORE ANYTHING IS BUILT.
 	// Step one is everything above — the local builds, out of the qits-maven-seed volume, with
 	// the bootstrap ingress serving the progress page. Here the deployer puts each seed image
@@ -291,11 +301,11 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 			phases = append(phases, pipeline.seedDeploy(name))
 		}
 	}
-	// STEP THREE: THE TARGET, AND IT HAS TO BE CONNECTED BEFORE THE FIRST RUN IS ASKED FOR.
+	// STEP THREE: THE TARGET'S RUNNER, AND IT HAS TO BE CONNECTED BEFORE THE FIRST RUN IS ASKED FOR.
 	// Every qits-release step is a lease on a qits-system target, so every release request
 	// below is this host's target's or nobody's — a request with no target stays queued until
 	// its wait gives up. Separate
-	// phases because they fail differently: the first declares the target, target-runner
+	// phases because they fail differently: target-localhost declared the target above, target-runner
 	// starts its container, and the last waits for qits-system to say the target is connected
 	// and lifts the quarantine a new target starts in. After the seed deploys, because the target registers with the qits-system
 	// the platform runs in steady state — qits-system is a seed service for exactly this —
@@ -317,13 +327,14 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	// UDP 47812 and reports itself to qits-network-access, which then hands out its key and
 	// endpoint; it was seed-deployed before the edge for that. Before the cutover it is in
 	// standby and the join goes to the private edge, as it always did. Nothing here chooses.
-	phases = append(phases, pipeline.localhostTarget())
 	phases = append(phases, pipeline.hostJoin())
 	// THE REGISTRY'S SEED DEPLOY, NOW THAT THE HOST HAS ITS TUNNEL (qits-3273). It removes the
 	// seed registry and its 443; from here on the host pulls through qits0, and
 	// registry-tunnel proves that before the runner's pull needs it.
 	phases = append(phases, pipeline.seedDeploy(model.SeedDeployedAfterHostJoin))
 	phases = append(phases, pipeline.registryTunnel())
+	// The host resolves the platform's names through its tunnel now, nodes-control's among them.
+	phases = append(phases, pipeline.nodeAgentHome())
 	// THE NAMES THE TARGET DIALS, proved before it dials (qits-3273: no edge). The runner
 	// reaches qits-system, the idp and the registry by their names, resolved by qits-dns to
 	// the services themselves, over a certificate it trusts — public, or the platform CA's.
@@ -359,6 +370,8 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	// Its clean-up too, held back the same way: only now is everything the bootstrap put into
 	// the store released again, and named by what runs.
 	phases = append(phases, pipeline.cleanupOn())
+	// Every service is nodes-control's by now, and none has a second copy (qits-5767).
+	phases = append(phases, pipeline.nodesHomes())
 	phases = append(phases, pipeline.summary())
 	// LAST, AND AFTER THE SUMMARY ON PURPOSE. The summary phase only BUILDS the account —
 	// BootstrapCommand prints it once the engine has run everything — so a phase below it still

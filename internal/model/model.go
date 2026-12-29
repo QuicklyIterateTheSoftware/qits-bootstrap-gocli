@@ -117,6 +117,11 @@ const (
 	// deployments.
 	Deployments = "deployments-goservice"
 
+	// NodesControl is nodes-control, the control service of the nodes network (qits-5767). Its
+	// repository, nodes-control-goservice, is of the project nodes and no submodule of the
+	// wrapper: see FurtherProjects.
+	NodesControl = "nodes-control"
+
 	// Toggles is the feature toggles service's model name: toggles-goservice (qits-4662). It is
 	// qits-toggles-goservice, the Go service that replaced the retired Java qits-toggles-service;
 	// it deploys as qits-toggles-goservice (wire alias <env>-qits-toggles-goservice) and serves the
@@ -235,7 +240,7 @@ var Core = []string{
 	Artifacts, Githost, Projects,
 	Deployments, "idp", Certificates, Events, "system",
 	Workspaces, NetworkAccess, "gateway", "dns", Maintenance, Release,
-	"oci-postgresql",
+	"oci-postgresql", NodesControl,
 }
 
 // SeedDeployOnly is the Core entries with no block in the generated seed STACK: built here and
@@ -245,11 +250,17 @@ var Core = []string{
 // (qits-3284), qits-dns the fourth (qits-3256), qits-maintenance and qits-release the fifth and
 // sixth (qits-4061); see Core.
 //
+// nodes-control (qits-5767) has no block either, for another reason: the stack would start it as
+// qits_<alias>, and it has to have its final name, because it replaces every other service and
+// cannot replace itself by another one. The phase nodes-control starts it with docker service
+// create.
+//
 // A member with no release yet is passed by: its seed image is not built (SeedPhases.seedImage),
 // and its seed deploy has no version to hand over. Nothing else reads its image, and a repository
 // that has never released may hold no Dockerfile at all.
 var SeedDeployOnly = map[string]bool{
 	NetworkAccess: true, "gateway": true, "dns": true, Maintenance: true, Release: true,
+	NodesControl: true,
 }
 
 // Reason is a model name with the reason it is listed.
@@ -343,7 +354,11 @@ func ReasonOf(list []Reason, name string) (string, bool) {
 //
 // qits-maintenance and qits-release (qits-4061) are listed here for their seed images and
 // records, but deployed apart: see SeedDeployedForTheTrain.
+//
+// nodes-control is the first of all (qits-5767): every deployment goes through it, its own
+// included, so a way that does not work shows here, before any other service was touched.
 var SeedDeployed = []string{
+	NodesControl,
 	"idp", Certificates, Projects, Workspaces, Events, "dns",
 	Githost, "system", NetworkAccess, "gateway", Maintenance, Release,
 	Artifacts,
@@ -416,7 +431,55 @@ const MavenGroupPath = "eu/wohlben/qits"
 // consumer pinned the Go git host's (qits-3299); it is read no more. Kept out of the platform's
 // repositories on purpose: those get a git-host repository, a main push and an inventory row, and
 // none of these is this platform's to host.
-var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app"}
+//
+//   - public-ingress-golib is a library that nodes-control is built with (qits-5767). It is of the
+//     project public, whose service, the public ingress, a new platform does without.
+var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app", "public-ingress-golib"}
+
+// FurtherProject is a project of the platform beside Project, with the repositories of it that a
+// platform needs.
+type FurtherProject struct {
+	// Slug is the project's name and slug.
+	Slug string
+	// Description is what the bootstrap gives the project it creates.
+	Description string
+	// Repositories is model names.
+	Repositories []string
+}
+
+// FurtherProjects is THE ONE LIST OF THE PROJECTS BESIDE qits THAT A PLATFORM DOES NOT WORK WITHOUT
+// (qits-5767). Their repositories are no submodules of the wrapper, so nothing derives them:
+// sources clones them from the git org, git-repos hosts them under their own project, and the
+// train releases them like any other. Another project is added here.
+//
+// The project's own wrapper (nodes-nodes) is not listed. qits-projects makes it with the project,
+// as it makes qits-qits, and nothing in a boot reads it.
+var FurtherProjects = []FurtherProject{
+	{Slug: "nodes", Description: "The machines of the platform and the network between them.",
+		Repositories: []string{NodesControl}},
+}
+
+// FurtherRepositories is the model names of FurtherProjects' repositories.
+func FurtherRepositories() []string {
+	var names []string
+	for _, project := range FurtherProjects {
+		names = append(names, project.Repositories...)
+	}
+	return names
+}
+
+// ProjectOf is the slug of the project that a repository belongs to: its FurtherProject's, else
+// Project.
+func ProjectOf(name string) string {
+	for _, project := range FurtherProjects {
+		for _, repository := range project.Repositories {
+			if repository == name {
+				return project.Slug
+			}
+		}
+	}
+	return Project
+}
 
 // ArchivedPrefix names an archived repository (qits-3743). Archiving removes a repository from
 // the wrapper's .gitmodules, which already drops it from the bootstrap's build list; any entry
@@ -469,7 +532,7 @@ func IsArchivedRepository(name string) bool {
 // pins its golden masters any more.
 var RetiredRepos = map[string]bool{
 	"qits-toggles-service": true,
-	"qits-docs-service": true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
+	"qits-docs-service":    true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
 	"qits-eventstream-javalib": true, "qits-userflows-javalib": true,
 	"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true,
 	"qits-mirror-node-daemon": true, "qits-onboarding-goservice": true,
@@ -571,7 +634,7 @@ func RepoPath(name string) string {
 var GoSeedImages = map[string]bool{
 	Githost: true, Workspaces: true, Artifacts: true, Events: true, Certificates: true,
 	Projects: true, Deployments: true, "idp": true, "system": true, NetworkAccess: true,
-	"gateway": true, "dns": true, Maintenance: true, Release: true,
+	"gateway": true, "dns": true, Maintenance: true, Release: true, NodesControl: true,
 }
 
 // GoSeedImage is whether this seed image is built with Go — see GoSeedImages.
@@ -705,6 +768,11 @@ var repositories = map[string]string{
 	// qits-projects-frontend left with the Java qits-projects (qits-3398).
 	"spa-workspaces": "qits-workspaces-frontend",
 	"spa-idp":        "qits-idp-frontend",
+
+	// The repositories of other projects, which have no qits- prefix (qits-5767): see
+	// FurtherProjects and ReadOnlyRepos.
+	NodesControl:           "nodes-control-goservice",
+	"public-ingress-golib": "public-ingress-golib",
 }
 
 // Repo is the repository this name is hosted and checked out as — the git-host repository, the
@@ -748,6 +816,8 @@ func DataVolume(name string) string { return Application(name) + "-data" }
 // The Go idp and the Go qits-system spell qits-idp-goservice (qits-4785) and qits-system-go
 // (qits-4784), because each ran beside the Java service it replaced.
 //
+// nodes-control is of another project, so its application has no qits- prefix (qits-5767).
+//
 // SeedSiblingsTest compares every application of the model with the deployments.yml that
 // declares it (qits-4789).
 var spelledApplications = map[string]string{
@@ -755,6 +825,7 @@ var spelledApplications = map[string]string{
 	"oci-postgresql":           "qits-oci-postgresql-private",
 	"idp":                      "qits-idp-goservice",
 	"system":                   "qits-system-go",
+	NodesControl:               "nodes-control",
 }
 
 // NameOf is the model name a git-host repository belongs to — the inverse of Repo: the
@@ -883,7 +954,7 @@ const PrivateNetwork = "qits-private"
 var PrivateExposureApps = map[string]bool{
 	"idp": true, Certificates: true, Projects: true, Workspaces: true, Events: true,
 	Artifacts: true, Githost: true, "system": true, Deployments: true, NetworkAccess: true,
-	"gateway": true, "dns": true, Maintenance: true, Release: true,
+	"gateway": true, "dns": true, Maintenance: true, Release: true, NodesControl: true,
 }
 
 // PrivateExposure is whether the application named is exposure: private — see
@@ -1126,7 +1197,10 @@ func ReservedSlugs(envName string, deploys []string) string {
 func ReservedSlugList(envName string, deploys []string) []string {
 	labels := map[string]bool{}
 	for _, app := range deploys {
-		labels[BrowserLabel(app)] = true
+		// A further project's service is served under its own project's name (qits-5767).
+		if ProjectOf(app) == Project {
+			labels[BrowserLabel(app)] = true
+		}
 	}
 	// A declared host is served too (qits-3354): a project called `workspaces` would own a name it
 	// is never reached at.
@@ -1254,9 +1328,12 @@ func SeedClients() []string {
 // service took the Java one's place (qits-3354) and refuses to start without it too. The Go
 // registry (qits-3560) refuses to start without it as well: it validates callers and fetches its
 // certificate with it. The Java registry it replaced held no client in the seed.
+//
+// nodes-control (qits-5767) is started by the phase nodes-control, before the deployer has made
+// anything, and refuses to start without its client.
 var SeedIdpClientApps = []string{
 	Projects, Deployments, Certificates, "system",
-	Workspaces, Githost, Artifacts, Events,
+	Workspaces, Githost, Artifacts, Events, NodesControl,
 }
 
 // BootstrapClientID is the one client whose secret this program still records itself, and the

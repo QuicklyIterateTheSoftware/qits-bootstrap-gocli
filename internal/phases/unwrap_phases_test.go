@@ -179,6 +179,63 @@ func TestUnwrapAMachineWithNoStackIsWarnedAboutAndSweptOn(t *testing.T) {
 	}
 }
 
+// nodes-control's AGENT GOES FIRST (qits-5767), or it makes every service again. One that cannot be taken off
+// stops the unwrap before anything is removed; a host nobody can ask does not.
+func TestUnwrapTheAgentGoesBeforeAnyServiceAndStopsTheUnwrapWhenItStays(t *testing.T) {
+	b := testBoot(t, map[string]string{}, nil, nil)
+	if first := UnwrapPlan(b, false, false, false)[0].ID; first != "nodes-agent" {
+		t.Errorf("first is %s", first)
+	}
+	for exit, stops := range map[int]bool{0: false, nodeAgentStillThere: true, 125: false} {
+		runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
+			if strings.Contains(strings.Join(argv, " "), "nodes-agent uninstall") {
+				return proc.ProcessResult{ExitCode: exit, Tail: []string{"its words"}}
+			}
+			return proctest.OK()
+		})
+		err := unwrapRun(t, runner, "nodes-agent", &recorder{})
+		if stops != (err != nil) || stops && !strings.Contains(err.Error(), "sudo /usr/local/bin/nodes-agent uninstall") {
+			t.Errorf("exit %d: %v", exit, err)
+		}
+		if lines := runner.Lines(); len(lines) != 2 || !strings.Contains(lines[0], "/etc/hosts") {
+			t.Errorf("ran %v", lines)
+		}
+	}
+	// A dry run touches nothing.
+	runner := proctest.NewScripted(func([]string) proc.ProcessResult { return proctest.OK() })
+	pc := &recorder{}
+	if err := newUnwrapPhases(testBoot(t, map[string]string{}, runner, nil), false, false, true).nodesAgent().
+		Action(context.Background(), pc); err != nil || len(runner.Lines()) != 0 || len(pc.logs) != 2 {
+		t.Errorf("a dry run: %v, ran %v, said %v", err, runner.Lines(), pc.logs)
+	}
+}
+
+// What nodes-control runs is swept by its label and by the application's, services and containers.
+func TestUnwrapSweepsWhatNodesControlRuns(t *testing.T) {
+	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		line := strings.Join(argv, " ")
+		switch {
+		case strings.HasPrefix(line, "docker service ls") && strings.Contains(line, "label=qits.platform.deployments.application"):
+			return proctest.OK("prod-nodes-control")
+		case strings.HasPrefix(line, "docker service ls") && strings.Contains(line, "label=qits.nodes.id"):
+			return proctest.OK("theirs")
+		case strings.HasPrefix(line, "docker ps") && strings.Contains(line, "label=qits.nodes.id"):
+			return proctest.OK("a-container")
+		}
+		return proctest.OK()
+	})
+	for _, phase := range []string{"services", "containers"} {
+		if err := unwrapRun(t, runner, phase, &recorder{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, want := range []string{"docker service rm prod-nodes-control", "docker service rm theirs", "docker rm -f a-container"} {
+		if !unwrapContains(runner.Lines(), want) {
+			t.Errorf("no %q in %v", want, runner.Lines())
+		}
+	}
+}
+
 // Services before containers, and by their own vocabulary: removing a task's container removes
 // nothing, because swarm starts another one.
 func TestUnwrapEveryQitsServiceIsSweptByLabelAndByName(t *testing.T) {

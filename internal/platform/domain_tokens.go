@@ -41,8 +41,9 @@ const (
 	// domainTokensExportDir is where qits-certificates writes, inside its container (export-dir).
 	domainTokensExportDir = "/work/seed-tls"
 
-	// domainTokensRegistryTLSDir is where the seed registry reads, inside its container.
-	domainTokensRegistryTLSDir = "/run/qits/seed-tls"
+	// SeedTLSDir is where the seed registry reads, and the hand-started nodes-control (qits-5767),
+	// inside their containers.
+	SeedTLSDir = "/run/qits/seed-tls"
 )
 
 // DomainTokens is the token values for this domain, with the defaults a fixture wants: staging,
@@ -177,15 +178,15 @@ func domainTokensRegistryTLS(domain string) string {
 		"      # the temporary platform-CA certificate first, the real one later. The\n" +
 		"      # registry starts from these files and then fetches each newer\n" +
 		"      # certificate from qits-certificates itself.\n" +
-		"      QITS_TLS_CERT_FILE: " + domainTokensRegistryTLSDir + "/current/tls.crt\n" +
-		"      QITS_TLS_KEY_FILE: " + domainTokensRegistryTLSDir + "/current/tls.key\n" +
+		"      QITS_TLS_CERT_FILE: " + SeedTLSDir + "/current/tls.crt\n" +
+		"      QITS_TLS_KEY_FILE: " + SeedTLSDir + "/current/tls.key\n" +
 		"      QITS_SERVED_HOSTS: registry.qits." + domain
 }
 
 // domainTokensRegistryTLSVolume is the seed TLS volume, as one more entry of the seed registry's
 // volumes:. Read-only.
 const domainTokensRegistryTLSVolume = "\n" +
-	"      - " + SeedTLSVolume + ":" + domainTokensRegistryTLSDir + ":ro"
+	"      - " + SeedTLSVolume + ":" + SeedTLSDir + ":ro"
 
 // HetznerTokenRefusal is why a swarm-secret-only configuration is refused, and "" when this run
 // can hand the deployed edge a token. QITS_DNS_HETZNER_SECRET names a secret this program can

@@ -74,7 +74,9 @@ func SeedRecordsNames() []string {
 }
 
 // SeedRecordsNamesOf is SeedRecordsNames for a given seed order, less the registry
-// (SeedRecordsRegistryHost).
+// (SeedRecordsRegistryHost) and the services of further projects: their names are not
+// <host>.qits, and nodes-control, the one there is, is dialled at its alias by the deployer
+// (qits-5767).
 func SeedRecordsNamesOf(seed []string) []string {
 	resolver := seedRecordsIndex(seed, SeedRecordsResolver)
 	var names []string
@@ -83,7 +85,7 @@ func SeedRecordsNamesOf(seed []string) []string {
 			seedRecordsIndex(SeedRecordsAskedEarly, name) >= 0) {
 			continue
 		}
-		if !model.PrivateExposure(name) || SeedRecordsRegistry(name) {
+		if !model.PrivateExposure(name) || SeedRecordsRegistry(name) || model.ProjectOf(name) != model.Project {
 			continue
 		}
 		names = append(names, name)

@@ -2,6 +2,7 @@ package phases
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -111,7 +112,7 @@ func UnwrapPlan(b *Boot, withVolumes, withDataVolumes, dryRun bool) []engine.Pha
 }
 
 func (u *unwrapPhases) build() []engine.Phase {
-	phases := []engine.Phase{u.stackDown(), u.composeDown(), u.services(), u.containers()}
+	phases := []engine.Phase{u.nodesAgent(), u.stackDown(), u.composeDown(), u.services(), u.containers()}
 	switch {
 	case u.withVolumes:
 		phases = append(phases, u.volumes())
@@ -121,6 +122,41 @@ func (u *unwrapPhases) build() []engine.Phase {
 		phases = append(phases, u.volumesKept())
 	}
 	return append(phases, u.selfDetach(), u.networks(), u.images())
+}
+
+// nodesAgent is nodes-control's AGENT, BEFORE ANY SERVICE (qits-5767): it makes every service again that
+// disappears, whether nodes-control answers or not. So an agent that cannot be taken off stops the
+// unwrap. The temporary way of a bootstrap that broke off goes with it; its container is taken by
+// the container sweep's label.
+func (u *unwrapPhases) nodesAgent() engine.Phase {
+	return engine.Phase{ID: "nodes-agent", Title: "take nodes-control's agent off this host", Action: func(ctx context.Context, pc engine.PhaseContext) error {
+		if u.dryRun {
+			pc.Log("  would run on this host, where the agent is installed: " + NodeAgentPath + " uninstall")
+			pc.Log("  would take this line out of /etc/hosts, where it is: … " + NodeAgentHostsMarker)
+			return nil
+		}
+		hosts, err := nodeAgentHostsRemove()
+		if err != nil {
+			return err
+		}
+		if removed := u.boot.Docker.Run(ctx, proc.CmdOf(hosts).WithTimeout(time.Minute), pc.Log); !removed.OK() {
+			pc.Warn("the temporary line in /etc/hosts was not looked for: " + removed.TailText(1))
+		}
+		uninstall, err := nodeAgentUninstall()
+		if err != nil {
+			return err
+		}
+		result := u.boot.Docker.Run(ctx, proc.CmdOf(uninstall).WithTimeout(5*time.Minute), pc.Log)
+		if result.ExitCode == nodeAgentStillThere {
+			return errors.New("nodes-control's agent is still on this host, and would make every service again " +
+				"that the unwrap removes. Nothing else was removed. The lines above are its own. Run `sudo " +
+				NodeAgentPath + " uninstall`, and then the unwrap again")
+		}
+		if !result.OK() {
+			pc.Warn("whether nodes-control's agent is on this host is not known: " + result.TailText(1))
+		}
+		return nil
+	}}
 }
 
 // stackDown is the seed stack, through swarm, so its own bookkeeping goes with it.
@@ -173,6 +209,8 @@ func (u *unwrapPhases) composeDown() engine.Phase {
 // is not removing anything: swarm starts another one, and the container sweep would report a
 // platform it left running. So services go first and by their own vocabulary.
 //
+// The application's label and nodes-control's (qits-5767) are on what nodes-control runs.
+//
 // Three ways in, for the same reason the container sweep has three: the seed stack's own namespace
 // label, the deployer's two label namespaces — which is what a service created by a swarm
 // deployment driver carries — and the name shapes this platform uses, qits-… at the start, -qits-
@@ -184,6 +222,9 @@ func (u *unwrapPhases) services() engine.Phase {
 			names.add(u.boot.Docker.ServiceNamesFiltered(ctx, "label="+namespace+".environment")...)
 			names.add(u.boot.Docker.ServiceNamesFiltered(ctx, "label="+namespace+".app-name")...)
 			names.add(u.boot.Docker.ServiceNamesFiltered(ctx, "label="+namespace+".target")...)
+		}
+		for _, label := range []string{PipelineApplicationLabel, PipelineNodesLabel} {
+			names.add(u.boot.Docker.ServiceNamesFiltered(ctx, "label="+label)...)
 		}
 		names.add(u.boot.Docker.ServiceNamesFiltered(ctx, "label=com.docker.stack.namespace="+platform.DockerStack)...)
 		for _, name := range u.boot.Docker.ServiceNames(ctx) {
@@ -214,6 +255,7 @@ func (u *unwrapPhases) containers() engine.Phase {
 			ids.add(u.byFilter(ctx, "label="+namespace+".app-name")...)
 			ids.add(u.byFilter(ctx, "label="+namespace+".target")...)
 		}
+		ids.add(u.byFilter(ctx, "label="+PipelineNodesLabel)...)
 		ids.add(u.byFilter(ctx, "label=com.docker.compose.project=qits")...)
 		ids.add(u.byFilter(ctx, "label=qits.bootstrap.temporary=true")...)
 		ids.add(u.namedQits(ctx)...)

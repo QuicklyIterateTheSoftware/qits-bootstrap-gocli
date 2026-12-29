@@ -1,6 +1,7 @@
 package phases
 
 import (
+	"context"
 	"slices"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
@@ -10,6 +11,22 @@ import (
 // PipelineDeploymentLabel is on every service the deployer created or updated, and on no service of
 // the seed stack. Java: PipelinePhases.DEPLOYMENT_LABEL.
 const PipelineDeploymentLabel = "qits.platform.deployments.deployment"
+
+// PipelineApplicationLabel names the application of a service, as <environment name>:<application>
+// on one that this program starts: the deployer finds the hand-started copy by it (qits-5767).
+const PipelineApplicationLabel = "qits.platform.deployments.application"
+
+// PipelineNodesLabel is on every service that nodes-control runs, one it took over with its name kept
+// included (qits-5767). No stack file may write over such a service: docker stack deploy would take
+// the label off, and the agent would lose the service.
+const PipelineNodesLabel = "qits.nodes.id"
+
+// deployedServices is the services that are no longer the seed's: those the deployer made or
+// updated, and those nodes-control runs.
+func (b *Boot) deployedServices(ctx context.Context) []string {
+	return append(b.Docker.ServiceNamesFiltered(ctx, "label="+PipelineDeploymentLabel),
+		b.Docker.ServiceNamesFiltered(ctx, "label="+PipelineNodesLabel)...)
+}
 
 // pipelineSeedPlanRecord is what this run deploys, what it leaves alone, and what it takes away — decided
 // from the container list and the service list together, because the platform has both shapes on

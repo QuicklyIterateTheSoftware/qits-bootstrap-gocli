@@ -34,6 +34,11 @@ environment
 deployment-settings
 certificate-ready
 seed-names
+target-localhost
+nodes-control
+node-agent
+nodes-takeover
+seed-deploy-nodes-control
 seed-deploy-idp
 seed-deploy-certificates-goservice
 seed-deploy-projects-goservice
@@ -44,10 +49,10 @@ seed-deploy-githost-goservice
 seed-deploy-system
 seed-deploy-network-access-goservice
 seed-deploy-gateway
-target-localhost
 host-join
 seed-deploy-artifacts-goservice
 registry-tunnel
+node-agent-home
 names-ready
 target-runner
 target-connected
@@ -78,6 +83,7 @@ release-system-golib
 release-oci-workspace
 release-workspace-godaemon
 deploy-idp
+deploy-nodes-control
 deploy-artifacts-goservice
 deploy-certificates-goservice
 deploy-dns
@@ -100,5 +106,6 @@ deploy-workspaces-goservice
 deploy-deployments-goservice
 bumps-on
 cleanup-on
+nodes-homes
 summary
 teardown-bootstrap-builder

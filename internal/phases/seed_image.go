@@ -149,7 +149,13 @@ func (s *seedPhases) goSeedImage(ctx context.Context, pc engine.PhaseContext, na
 	} else {
 		result = b.Docker.BuildFromStdin(ctx, "qits/"+name+":latest", dockerfile, repo, nil, contexts, pc.Log)
 	}
-	return Must(result, "build of qits/"+name+" failed")
+	if err := Must(result, "build of qits/"+name+" failed"); err != nil {
+		return err
+	}
+	if name == model.NodesControl {
+		return s.nodesAgent(ctx, pc, repo, dockerfile)
+	}
+	return nil
 }
 
 // seedAlreadyServing is who already serves this application, when anything does — and the two

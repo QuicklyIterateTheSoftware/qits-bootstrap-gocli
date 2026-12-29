@@ -118,6 +118,9 @@ type Boot struct {
 	// System is qits-system's targets doors, for this host's target.
 	System *api.SystemAPI
 	Pd     *api.PdAPI
+	// Nodes is nodes-control, on its alias: private, like the deployer that dials it there
+	// (qits-5767).
+	Nodes *api.NodesAPI
 	// Certificates is qits-certificates, on its alias: whether the real certificate is held
 	// (qits-4836).
 	Certificates *api.CertificatesAPI
@@ -235,6 +238,7 @@ func newBootWith(cfg config.BootstrapConfig, log *proc.RunLog, runner proc.Runne
 	b.Maintenance = api.NewMaintenanceAPI(http, b.Addresses.Route(MaintenanceLabel, cfg.MaintenanceURL()), bearer)
 	b.System = api.NewSystemAPI(http, cfg.SystemURL(), bearer)
 	b.Pd = api.NewPdAPI(http, b.Addresses.Route(DeploymentsLabel, cfg.PlatformDeploymentsURL()), bearer)
+	b.Nodes = api.NewNodesAPI(http, "http://"+model.WireAlias(model.NodesControl, cfg.EnvName)+":8080/nodes", bearer)
 	b.Certificates = api.NewCertificatesAPI(http, cfg.CertificatesURL(), bearer)
 	b.Idp = api.NewIdpAPIRoute(http, b.Addresses.Route(IdpLabel, cfg.IdpDialURL()))
 	b.Projects = api.NewProjectsAPI(http, b.Addresses.Route(ProjectsLabel, cfg.ProjectsURL()), bearer)
@@ -475,7 +479,7 @@ func (b *Boot) StorageID(name string) string {
 // One method, so no phase decides this for itself.
 func (b *Boot) GitURL(name string) string {
 	if b.State.RepositoriesRegistered {
-		return b.Githost.GitURL(b.ProjectSlug(), model.Repo(name))
+		return b.Githost.GitURL(b.ProjectSlugOf(name), model.Repo(name))
 	}
 	return b.Githost.StorageURL(b.StorageID(name))
 }
@@ -488,6 +492,21 @@ func (b *Boot) ProjectSlug() string {
 		return model.Project
 	}
 	return b.State.ProjectSlug
+}
+
+// ProjectSlugOf is the slug of the project that a repository belongs to: a further project's
+// (model.FurtherProjects), else the platform's own.
+func (b *Boot) ProjectSlugOf(name string) string {
+	if slug := model.ProjectOf(name); slug != model.Project {
+		return slug
+	}
+	return b.ProjectSlug()
+}
+
+// projectSlugOfRepository is ProjectSlugOf by the repository's name at the git host.
+func (b *Boot) projectSlugOfRepository(repository string) string {
+	name, _ := model.NameOf(repository)
+	return b.ProjectSlugOf(name)
 }
 
 // RegistryHost is THE REGISTRY NAME THE HOST'S DAEMON PUSHES AND PULLS THROUGH, AND THERE IS ONE:

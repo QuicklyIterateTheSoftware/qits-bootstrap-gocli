@@ -30,7 +30,15 @@ func pipelineTestReposRow(id, name, projectSlug string) string {
 }
 
 func pipelineTestReposByName(repo string) string {
-	return "GET " + pipelineTestReposGithost + "/githost/api/projects/qits/repositories/" + repo
+	return "GET " + pipelineTestReposGithost + "/githost/api/projects/" + pipelineTestReposProject(repo) + "/repositories/" + repo
+}
+
+// pipelineTestReposProject is the project that the git host holds a repository under (qits-5767).
+func pipelineTestReposProject(repo string) string {
+	if repo == "nodes-control-goservice" {
+		return "nodes"
+	}
+	return "qits"
 }
 
 func pipelineTestReposRegistered(status int, body string) (string, bool, error) {
@@ -75,7 +83,7 @@ func pipelineTestReposGithostOf(t *testing.T, system api.Response) *apitest.Cann
 	http := apitest.New().Answer("GET "+pipelineTestReposGithost+"/githost/q/health/ready", 200, "")
 	for _, name := range pipelineEstate(t).Repos() {
 		repo := model.Repo(name)
-		http.Answer(pipelineTestReposByName(repo), 200, pipelineTestReposRow("s-"+repo, repo, "qits"))
+		http.Answer(pipelineTestReposByName(repo), 200, pipelineTestReposRow("s-"+repo, repo, pipelineTestReposProject(repo)))
 	}
 	http.Answer(pipelineTestReposByName("qits-system-goservice"), system.Status, system.Body)
 	return http
@@ -131,6 +139,9 @@ func TestPipelineAnInterruptedRunGoesOnWithTheStorageIdItRecorded(t *testing.T) 
 	if got := http.Bodies[pipelineTestReposAdopt]; got != `{"repositoryId":"`+pipelineTestEnvStorageID+
 		`","name":"qits-system-goservice"}` {
 		t.Errorf("adopt body %s", got)
+	}
+	if got := b.GitURL(model.NodesControl); got != pipelineTestReposGithost+"/git/nodes/nodes-control-goservice" {
+		t.Errorf("git url %s", got)
 	}
 	if got := b.GitURL("system"); got != pipelineTestReposGithost+"/git/qits/qits-system-goservice" {
 		t.Errorf("git url %s", got)

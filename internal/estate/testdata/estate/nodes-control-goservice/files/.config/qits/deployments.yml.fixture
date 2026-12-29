@@ -1,0 +1,36 @@
+# How qits-deployments deploys nodes-control (qits-5011), which owns nodes.<domain>, the landing host
+# of the project nodes.
+#
+# endpoints.yml beside it says what is public.
+application: nodes-control
+host: landing
+routes: /nodes, /join
+exposure: private
+
+health_path: /nodes/q/health/ready
+api-docs: /nodes/q/openapi
+
+tls: wildcard
+ingress: direct
+certificate_reload: memory
+
+# Two tasks can run at once: every write locks the network's row, and each task sees the other's
+# changes. qits-dns and the agents notice no gap.
+update_order: start-first
+
+memory: 256m
+
+# The database nodes_control, the one of the event listeners, and this application's own idp client.
+resources: postgresql:db, postgresql:eventstream:qits_nodes_control_eventstream, idp:client
+
+# Rollback notes (nodes-78):
+# - Do not roll back while a node shows installing in `qits nodes update show`; wait for current or
+#   stopped (before nodes-17 is live in the target version, a new agent without contact would stay
+#   on the node).
+# - While the service stands rolled back, publish no release of it (not even a held one): if it
+#   carries the same agent as the running service, nodes receive it even though deployment is held
+#   (if that happens, release the later version anew so its higher number reaches all nodes).
+# - If uploads stall, lift the upload limit first (`--mbit 0`), then roll back.
+# - Active share uses in `qits nodes shares list` require 2026.1227.105351+.
+rollback_floor: 2026.1226.154309
+rollback_floor_reason: qits-events refuses events without declared retention (qits-5391) and drops them

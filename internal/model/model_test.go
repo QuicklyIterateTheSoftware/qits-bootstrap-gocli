@@ -382,6 +382,8 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 		"release": "qits-release-service",
 		// The Go registry (qits-3560), by the plain derivation.
 		"artifacts-goservice": "qits-artifacts-goservice",
+		// The one repository of another project (qits-5767).
+		"nodes-control": "nodes-control-goservice",
 	}
 	var expectedNames []string
 	for name, repo := range expected {
@@ -486,6 +488,7 @@ func TestAWireAliasCarriesTheTierOnlyWhenThereIsOneToCarry(t *testing.T) {
 func TestEveryDeployableIsAnOrdinaryServiceOfTheOneEnvironment(t *testing.T) {
 	deploys := fixtureEstate(t).Deploys()
 	sameSet(t, "deploys", deploys, []string{
+		"nodes-control",
 		"observability-goservice", "idp", "stt-goservice", "projects-goservice",
 		"workspaces-goservice", "events-goservice", "artifacts-goservice",
 		"githost-goservice",
@@ -558,14 +561,15 @@ func TestTheSeedIsEveryServiceTheRestIsBuiltAndReachedThrough(t *testing.T) {
 	// seed stack. The registry is the Go service since qits-3560; the Java one left the seed, and
 	// the train deploys it. qits-maintenance and qits-release are in it since 2026-12-17
 	// (qits-4061): the train releases every repository through qits-release, and waits on
-	// qits-maintenance.
+	// qits-maintenance. nodes-control is in it since 2026-12-29 (qits-5767): every deployment goes
+	// through it.
 	sameSet(t, "core", model.Core, []string{
 		"artifacts-goservice", "githost-goservice", "projects-goservice",
 		"deployments-goservice", "idp", "certificates-goservice", "events-goservice", "system",
 		"workspaces-goservice", "network-access-goservice", "gateway", "dns", "maintenance-goservice",
-		"release", "oci-postgresql"})
+		"release", "oci-postgresql", "nodes-control"})
 	sameSet(t, "seed deploy only", keys(model.SeedDeployOnly), []string{"network-access-goservice",
-		"gateway", "dns", "maintenance-goservice", "release"})
+		"gateway", "dns", "maintenance-goservice", "release", "nodes-control"})
 	// qits-public is a train deploy, never seeded: no service the boot brings up claims a path on
 	// it.
 	hasNone(t, "core", model.Core, "public")
@@ -588,10 +592,11 @@ func TestTheSeedIsEveryServiceTheRestIsBuiltAndReachedThrough(t *testing.T) {
 // train. The edge is last, because its cutover takes the bootstrap ingress's door away;
 // qits-network-access directly before it, so it is running when the edge's deployment brings the
 // private edge up (qits-2830); qits-gateway between the two, after the peers' source and before
-// the edge whose tunnel it takes over (qits-3284).
+// the edge whose tunnel it takes over (qits-3284). nodes-control is the first of all: every
+// deployment goes through it, its own too (qits-5767).
 func TestTheSeedDeployedAreTheCoreLessTheDeployerInTrainOrder(t *testing.T) {
 	eq(t, "seed deployed", model.SeedDeployed, []string{
-		"idp", "certificates-goservice", "projects-goservice", "workspaces-goservice", "events-goservice", "dns",
+		"nodes-control", "idp", "certificates-goservice", "projects-goservice", "workspaces-goservice", "events-goservice", "dns",
 		"githost-goservice", "system", "network-access-goservice",
 		"gateway", "maintenance-goservice", "release", "artifacts-goservice"})
 	// The registry's seed deploy waits for host-join (qits-3273), and it is the last of this
@@ -1015,18 +1020,18 @@ func TestAClientIdIsAWireAliasSoItFollowsTheEnvironment(t *testing.T) {
 	eq(t, "prod", prod, []string{"prod-qits-projects-goservice",
 		"prod-qits-deployments-goservice", "prod-qits-certificates-goservice", "prod-qits-system-go",
 		"prod-qits-workspaces-goservice", "prod-qits-githost-goservice",
-		"prod-qits-artifacts-goservice", "prod-qits-events-goservice"})
+		"prod-qits-artifacts-goservice", "prod-qits-events-goservice", "prod-nodes-control"})
 	eq(t, "preprod", preprod, []string{"preprod-qits-projects-goservice",
 		"preprod-qits-deployments-goservice",
 		"preprod-qits-certificates-goservice", "preprod-qits-system-go",
 		"preprod-qits-workspaces-goservice", "preprod-qits-githost-goservice",
-		"preprod-qits-artifacts-goservice", "preprod-qits-events-goservice"})
+		"preprod-qits-artifacts-goservice", "preprod-qits-events-goservice", "preprod-nodes-control"})
 	// The registry row and the generated files are keyed by the APPLICATION instead, because a
 	// placeholder cannot be spelled with an environment name the template does not know yet.
 	eq(t, "applications", applications, []string{"qits-projects-goservice", "qits-deployments-goservice",
 		"qits-certificates-goservice", "qits-system-go", "qits-workspaces-goservice",
 		"qits-githost-goservice", "qits-artifacts-goservice",
-		"qits-events-goservice"})
+		"qits-events-goservice", "nodes-control"})
 	// The mirror holds no client at all: it has no auth surface. The git host does since the Go
 	// service (qits-3155), which mints the bearer for its events from it.
 	hasNone(t, "idp clients", model.SeedIdpClientApps, "mirror")
@@ -1204,8 +1209,12 @@ func TestEveryDeployableAndEveryEdgeAppReservesItsLabel(t *testing.T) {
 	deploys := fixtureEstate(t).Deploys()
 	slugs := model.ReservedSlugList("dev", deploys)
 	for _, name := range deploys {
-		hasAll(t, "slugs", slugs, model.BrowserLabel(name))
+		if model.ProjectOf(name) == model.Project {
+			hasAll(t, "slugs", slugs, model.BrowserLabel(name))
+		}
 	}
+	// nodes-control is served under the project nodes (qits-5767), so its label is free here.
+	hasNone(t, "slugs", slugs, "nodes-control")
 	hasAll(t, "slugs", slugs, model.EdgeApps...)
 }
 
@@ -1229,14 +1238,15 @@ func TestTheNewestCalverTagIsTheRelease(t *testing.T) {
 	}
 }
 
-// Two repositories the boot reads and never hosts (qits-889): the pact consumers that are no part
-// of the pipeline — this Go CLI since it replaced the Java one (qits-4295), and the landing app.
+// Three repositories the boot reads and never hosts (qits-889): the pact consumers that are no part
+// of the pipeline — this Go CLI since it replaced the Java one (qits-4295), and the landing app —
+// and the library of the project public that nodes-control is built with (qits-5767).
 // Cloned — they are in the source list — and named nowhere a repository gets created, pushed or
 // replayed. qits-platform-access-monorepo was the third until it had to deploy
 // (qits-3494); phase 1 still reads its binary pin and pacts.
 func TestTheReadOnlyRepositoriesAreClonedButNeverHosted(t *testing.T) {
 	e := fixtureEstate(t)
-	eq(t, "read only", model.ReadOnlyRepos, []string{"bootstrap-gocli", "landing-app"})
+	eq(t, "read only", model.ReadOnlyRepos, []string{"bootstrap-gocli", "landing-app", "public-ingress-golib"})
 	hasAll(t, "source repos", e.SourceRepos(), e.Repos()...)
 	hasAll(t, "source repos", e.SourceRepos(), model.ReadOnlyRepos...)
 	hasNone(t, "repos", e.Repos(), model.ReadOnlyRepos...)
@@ -1375,4 +1385,19 @@ func TestTheInnermostDoorHasNoEnvironmentForThisProject(t *testing.T) {
 	if _, ok := model.GoldenMastersApp("qits--golden-masters"); ok {
 		t.Error("an empty app is no golden-masters package")
 	}
+}
+
+// The repositories of the further projects are hosted like the platform's own, each under its own
+// project, and keep their names without qits- (qits-5767).
+func TestTheFurtherProjectsRepositoriesAreHostedUnderTheirOwnProject(t *testing.T) {
+	e := fixtureEstate(t)
+	eq(t, "further repositories", model.FurtherRepositories(), []string{model.NodesControl})
+	hasAll(t, "repos", e.Repos(), model.FurtherRepositories()...)
+	hasAll(t, "deploys", e.Deploys(), model.FurtherRepositories()...)
+	eq(t, "project", model.ProjectOf(model.NodesControl), "nodes")
+	eq(t, "project of the others", model.ProjectOf(model.Githost), model.Project)
+	eq(t, "repository", model.Repo(model.NodesControl), "nodes-control-goservice")
+	eq(t, "application", model.Application(model.NodesControl), "nodes-control")
+	eq(t, "alias", model.WireAlias(model.NodesControl, "dev"), "dev-nodes-control")
+	eq(t, "application in the estate", e.Application(model.NodesControl), "nodes-control")
 }

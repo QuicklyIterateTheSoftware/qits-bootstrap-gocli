@@ -37,13 +37,16 @@ type seedIdpRun struct {
 }
 
 // seedIdpDocker is a docker whose service list is services and whose deployer-labelled list is
-// released. No container runs.
-func seedIdpDocker(services, released []string) proc.Runner {
+// released; taken is what nodes-control took over. No container runs.
+func seedIdpDocker(services, released []string, taken ...string) proc.Runner {
 	return proctest.NewScripted(func(argv []string) proc.ProcessResult {
 		line := strings.Join(argv, " ")
 		if strings.HasPrefix(line, "docker service ls") {
 			if strings.Contains(line, "label="+PipelineDeploymentLabel) {
 				return proctest.OK(released...)
+			}
+			if strings.Contains(line, "label="+PipelineNodesLabel) {
+				return proctest.OK(taken...)
 			}
 			return proctest.OK(services...)
 		}
@@ -234,14 +237,19 @@ func TestSeedIdpADeployerManagedClientIsNeitherProbedNorTouched(t *testing.T) {
 	projects := model.WireAlias(model.Projects, "prod")
 	deployments := model.WireAlias(model.Deployments, "prod")
 	cases := map[string]struct {
-		services, released []string
-		alias, application string
+		services, released, taken []string
+		alias, application        string
 	}{
 		"a service under the bare alias": {services: []string{projects}, alias: projects,
 			application: model.Application(model.Projects)},
 		"a release under the seed's service name": {
 			services:    []string{platform.DockerStackService(platform.DockerStack, deployments)},
 			released:    []string{platform.DockerStackService(platform.DockerStack, deployments)},
+			alias:       deployments,
+			application: model.Application(model.Deployments)},
+		"a seed service that nodes-control took over": { // qits-5767
+			services:    []string{platform.DockerStackService(platform.DockerStack, deployments)},
+			taken:       []string{platform.DockerStackService(platform.DockerStack, deployments)},
 			alias:       deployments,
 			application: model.Application(model.Deployments)},
 	}
@@ -253,7 +261,7 @@ func TestSeedIdpADeployerManagedClientIsNeitherProbedNorTouched(t *testing.T) {
 					delete(rows, c.application)
 				}
 				http := apitest.New().Answer(seedIdpToken, 200, seedIdpIssued)
-				run := seedIdpPhase(t, http, seedIdpDocker(c.services, c.released), rows, nil)
+				run := seedIdpPhase(t, http, seedIdpDocker(c.services, c.released, c.taken...), rows, nil)
 				if run.err != nil {
 					t.Fatal(run.err)
 				}

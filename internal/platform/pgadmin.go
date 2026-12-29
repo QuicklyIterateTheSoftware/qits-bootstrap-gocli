@@ -76,6 +76,9 @@ const (
 	// spelling.
 	pgIdpClientType = "idp-client"
 
+	// pgDatabaseType is the same for a database.
+	pgDatabaseType = "postgresql"
+
 	// pgIdpResource is pd_resource.resource_name for the one idp resource an application
 	// declares.
 	pgIdpResource = "idp"
@@ -526,9 +529,22 @@ func PgRecordIdpClient(ctx context.Context, jdbcURL, user, password, application
 		return false, nil
 	}
 	defer registry.Close(context.WithoutCancel(ctx))
+	return PgWriteIdpClient(ctx, registry, applicationName, environmentName, clientID, secret) == nil, nil
+}
+
+// PgWriteIdpClient is the row of PgRecordIdpClient, on a connection that is there. It checks nothing
+// but the values.
+func PgWriteIdpClient(ctx context.Context, registry PgSession, applicationName, environmentName, clientID,
+	secret string) error {
+	if !pgClientIDPattern.MatchString(applicationName) || !pgClientIDPattern.MatchString(environmentName) ||
+		!pgClientIDPattern.MatchString(clientID) || !pgClientSecretPattern.MatchString(secret) {
+		// The value is deliberately not in the message.
+		return fmt.Errorf("not a (application, environment, client, secret) quadruple this "+
+			"program may record: %s / %s / %s", applicationName, environmentName, clientID)
+	}
 	// created_at is INSERT-ONLY: the update arm leaves it, so a row keeps saying when the
 	// credential first existed rather than when it was last touched.
-	_, err = registry.Conn.Exec(ctx,
+	_, err := registry.PgQuery(ctx,
 		"insert into pd_resource (id, application_name, environment_name,"+
 			" resource_name, resource_type, database_name, role_name,"+
 			" client_id, password, created_at, last_provisioned_at)"+
@@ -540,7 +556,41 @@ func PgRecordIdpClient(ctx context.Context, jdbcURL, user, password, application
 			" last_provisioned_at = now()",
 		ids.New().String(), applicationName, environmentName, pgIdpResource, pgIdpClientType,
 		clientID, secret)
-	return err == nil, nil
+	if err != nil {
+		return pgWrap(err, secret)
+	}
+	return nil
+}
+
+// PgRecordDatabase records one database of an application in the deployer's registry, in the shape
+// the deployer's own ResourceProvisioning writes, and only when there is no row yet: a row is the
+// authority on the password (qits-5767).
+//
+// For nodes-control alone. The first deployment of every other seed service finds the role without
+// a row, gives it a fresh password and starts the successor with it. nodes-control carries out its
+// own first deployment, so a new password there would stop it in the middle of that.
+//
+// The error is a tuple this program may not record, or the driver's: the table exists by now, as
+// the deployer answers.
+func PgRecordDatabase(ctx context.Context, registry PgSession, applicationName, environmentName,
+	resourceName, database, password string) error {
+	if !pgClientIDPattern.MatchString(applicationName) || !pgClientIDPattern.MatchString(environmentName) ||
+		!pgIdentifierPattern.MatchString(resourceName) || !pgIdentifierPattern.MatchString(database) ||
+		!pgPasswordPattern.MatchString(password) {
+		return fmt.Errorf("not a database this program may record: %s / %s / %s / %s", applicationName,
+			environmentName, resourceName, database)
+	}
+	_, err := registry.PgQuery(ctx,
+		"insert into pd_resource (id, application_name, environment_name,"+
+			" resource_name, resource_type, database_name, role_name,"+
+			" client_id, password, created_at, last_provisioned_at)"+
+			" values ($1, $2, $3, $4, $5, $6, $6, null, $7, now(), now())"+
+			" on conflict (application_name, environment_name, resource_name) do nothing",
+		ids.New().String(), applicationName, environmentName, resourceName, pgDatabaseType, database, password)
+	if err != nil {
+		return pgWrap(err, password)
+	}
+	return nil
 }
 
 // PgHasDatabase is whether the server behind admin has a database of that name — the question

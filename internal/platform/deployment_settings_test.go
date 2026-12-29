@@ -56,6 +56,7 @@ func TestDeploymentSettingsCoverEveryPerInstallationKeyAndNothingElse(t *testing
 		"qits-deployments-goservice QITS_DOMAIN",
 		"qits-deployments-goservice QITS_PLATFORM_DEPLOYMENTS_POSTGRES_ADMIN_PASSWORD",
 		"qits-deployments-goservice QITS_PLATFORM_DEPLOYMENTS_REGISTRY_AUTH",
+		"qits-deployments-goservice QITS_DEPLOYMENTS_NEW_SERVICE_HOME",
 		"qits-certificates-goservice QITS_CERTIFICATES_ACME_WRITER",
 		"qits-certificates-goservice QITS_CERTIFICATES_ACME_MODE",
 		"qits-certificates-goservice QITS_CERTIFICATES_ACME_EMAIL",
@@ -90,6 +91,7 @@ func TestDeploymentSettingsTheValuesAreThisRunsAndOneSecretIsOneValue(t *testing
 	for _, c := range []struct{ application, key, want string }{
 		{"qits-deployments-goservice", "QITS_DOMAIN", "qits-dev.eu"},
 		{"qits-deployments-goservice", "QITS_PLATFORM_DEPLOYMENTS_REGISTRY_AUTH", "true"},
+		{"qits-deployments-goservice", "QITS_DEPLOYMENTS_NEW_SERVICE_HOME", "nodes"},
 		{"qits-certificates-goservice", "QITS_CERTIFICATES_ACME_EMAIL", "hostmaster@qits-dev.eu"},
 		// The admin password the deployer provisions with IS the superuser's postgres password.
 		{"qits-deployments-goservice", "QITS_PLATFORM_DEPLOYMENTS_POSTGRES_ADMIN_PASSWORD", "pg-superuser-secret"},

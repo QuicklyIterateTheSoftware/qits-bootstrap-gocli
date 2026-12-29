@@ -1037,7 +1037,6 @@ func TestPipelineATargetRunnerImageTheStoreDoesNotHoldStopsThePhaseNamingIt(t *t
 
 	pipelineTestTargetErr(t, pipelineTestTargetStart(f.tgBoot(runner, http), &recorder{}),
 		"qits/qits-system-runner-go:"+pipelineTestTargetTgPin, "rerun without QITS_SKIP_BUILD")
-	pipelineTestTargetEqual(t, "calls", pipelineTestTargetCalls(http), []string{"GET " + pipelineTestTargetTargets})
 	if pipelineTestTargetRunOf(runner) != nil {
 		t.Error("created a runner")
 	}
@@ -1055,10 +1054,10 @@ func TestPipelineARefusedCreateFailsThePhase(t *testing.T) {
 		"POST " + pipelineTestTargetTargets})
 }
 
-// No qits-dns, no runner — and nothing declared for one (qits-2811): the lookup is awaited,
-// bounded, before the target is declared, and its miss is the phase's failure. Never a bridge-only
-// runner that could not reach qits-system.
-func TestPipelineWithoutAResolverEdgeTheTargetPhaseFailsNamingTheMissAndDeclaresNothing(t *testing.T) {
+// No qits-dns, no runner (qits-2811): target-runner awaits the lookup, bounded, before it creates one,
+// and its miss is the phase's failure. Never a bridge-only runner that could not reach qits-system.
+// The target is declared by then: nodes-control's agent needed it before qits-dns was there (qits-5767).
+func TestPipelineWithoutAResolverEdgeNoRunnerIsCreatedAndTheMissIsNamed(t *testing.T) {
 	f := pipelineTestTargetNew(t)
 	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
 		line := strings.Join(argv, " ")
@@ -1080,7 +1079,6 @@ func TestPipelineWithoutAResolverEdgeTheTargetPhaseFailsNamingTheMissAndDeclares
 
 	pipelineTestTargetErr(t, pipelineTestTargetStart(b, &recorder{}), "no resolver is deployed yet",
 		"qits-dns", "This host's target runner and its leases need qits-dns")
-	pipelineTestTargetEqual(t, "calls", pipelineTestTargetCalls(http), []string{"GET " + pipelineTestTargetTargets})
 	if pipelineTestTargetRunOf(runner) != nil {
 		t.Error("created a runner")
 	}
@@ -1090,8 +1088,9 @@ func TestPipelineWithoutAResolverEdgeTheTargetPhaseFailsNamingTheMissAndDeclares
 	}) {
 		t.Errorf("started something:\n%s", strings.Join(runner.Lines(), "\n"))
 	}
-	if _, err := os.Stat(f.stateFile()); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("state written: %v", err)
+	// A rerun finds it as its own.
+	if !strings.Contains(f.state(), "LOCALHOST_TARGET_ID="+pipelineTestTargetRunnerID) {
+		t.Errorf("recorded %s", f.state())
 	}
 }
 

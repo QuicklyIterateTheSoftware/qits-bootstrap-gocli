@@ -553,6 +553,16 @@ func rows() []row {
 			}
 			return want(found, "no deployment of %s", op.Params["applicationName"])
 		})
+	// $.services[*].problem and changedAt are read too, but they are null for a service nobody moved.
+	add(deployments, phase("nodes-takeover, nodes-homes"), "services at home in Docker and at nodes-control", "listServiceHomes",
+		[]string{"$.services[*].service", "$.services[*].applicationName", "$.services[*].environmentName", "$.services[*].home"}, nil, viaHTTP,
+		func(ctx context.Context, base string, _ contracts.Operation, _ api.Node) error {
+			homes, err := pdAPI(base).ServiceHomes(ctx)
+			if err != nil {
+				return err
+			}
+			return want(len(homes) > 0 && api.Text(homes[0], "home") != "", "no home in %v", homes)
+		})
 	// A refused version's request (qits-5531). gateDetail and declinedBy are read too, but the recording
 	// holds them null: its request is one that deployed.
 	add(deployments, phase("deploy-<application>, seed-deploy-<application>, bumps-on"), "an application deployed in an environment", "listDeploymentRequests",

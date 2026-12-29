@@ -98,9 +98,9 @@ func (s *seedPhases) refuseSeededIdp(ctx context.Context, stateFile string) erro
 
 // idpClients is THE SEED SERVICES' IDP CLIENTS, created against the idp that is already running.
 //
-// Eight applications (model.SeedIdpClientApps) and one act each: leave the deployer's alone, find
+// Nine applications (model.SeedIdpClientApps) and one act each: leave the deployer's alone, find
 // a working secret, or make one. Everything else on this platform declares an idp:client resource
-// and is handed its triple by qits-deployments at deploy time; these eight are up before there is
+// and is handed its triple by qits-deployments at deploy time; these nine are up before there is
 // a deployer to hand them anything, so the bootstrap stands in — and it stands in by writing the
 // SAME registry row the deployer would, so the deployer inherits the credential rather than
 // rotating it out from under a running service on its first sweep.
@@ -151,7 +151,7 @@ func (s *seedPhases) idpClients() engine.Phase {
 			env := b.Config.EnvName
 			clients := api.NewServiceClientsAPI(b.HTTP, b.Config.IdpDialURL(),
 				b.State.BootstrapClientID, b.State.BootstrapSecret)
-			// The registry, read ONCE: one connection for eight questions, and every row is
+			// The registry, read ONCE: one connection for nine questions, and every row is
 			// answered from the same snapshot.
 			recorded, err := s.readIdpClients(ctx, env)
 			if err != nil {
@@ -165,7 +165,7 @@ func (s *seedPhases) idpClients() engine.Phase {
 			pc.Log("  " + strconv.Itoa(len(recorded)) + " idp client" + plural + " already in the deployer's registry")
 			// What the deployer runs, asked once, the way seedStackUp asks it.
 			managed := pipelineSeedPlan(b.Docker.RunningNames(ctx), b.Docker.ServiceNames(ctx), env).Managed
-			released := b.Docker.ServiceNamesFiltered(ctx, "label="+PipelineDeploymentLabel)
+			released := s.boot.deployedServices(ctx)
 			registryWrote := true
 			for _, app := range model.SeedIdpClientApps {
 				clientID := model.WireAlias(app, env)

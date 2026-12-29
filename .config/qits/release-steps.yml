@@ -38,10 +38,10 @@ build:
       clone_main() {
         attempt=1
         while ! timeout 180 git clone -q --filter=blob:none --branch main \
-                  "$origin_parent/$1" "$2"; do
+                  "${3:-$origin_parent}/$1" "$2"; do
           rm -rf "$2"
           if [ "$attempt" -ge 3 ]; then
-            echo "cannot clone main of $1 from $origin_parent/$1" >&2
+            echo "cannot clone main of $1 from ${3:-$origin_parent}/$1" >&2
             return 1
           fi
           echo "cloning $1 failed (attempt $attempt of 3); trying again in 5s" >&2
@@ -70,6 +70,10 @@ build:
         count=$((count + 1))
       done
       echo "cloned main of the wrapper and of its $count submodules"
+      # The repositories of other projects that the bootstrap builds (model.FurtherProjects, qits-5767).
+      # No wrapper of ours names them; the test looks for them below services/.
+      clone_main nodes-control-goservice "$siblings/services/nodes-control-goservice" "${node_git%/}/nodes"
+      clone_main public-ingress-golib "$siblings/services/public-ingress-golib" "${node_git%/}/public"
 
       # The modules come from the shared cache the archetype's `go modules` step filled. -v: the
       # cases that wait for a phase not ported yet skip and say which, and the log should show it.

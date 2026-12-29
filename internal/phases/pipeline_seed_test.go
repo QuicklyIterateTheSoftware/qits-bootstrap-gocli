@@ -916,7 +916,7 @@ func TestPipelineAColdStoreIsPushedEverySeedDeployedImageAtItsReleaseTag(t *test
 		pipelineTestSeedContainsNone(t, "line", line, "qits/edge", "qits-deployments:")
 	}
 	want := []string{}
-	for _, app := range []string{"qits-idp-goservice", "qits-certificates-goservice", "qits-projects-goservice",
+	for _, app := range []string{"nodes-control", "qits-idp-goservice", "qits-certificates-goservice", "qits-projects-goservice",
 		"qits-workspaces-goservice", "qits-events-goservice", "qits-dns", "qits-githost-goservice",
 		"qits-system-go", "qits-network-access-goservice", "qits-gateway",
 		"qits-maintenance-goservice", "qits-release", "qits-artifacts-goservice"} {
@@ -949,7 +949,7 @@ func TestPipelineASeedImageTheStoreHoldsIsLeftAlone(t *testing.T) {
 	}
 	rerun := pipelineTestSeedPushBoot(t, again, pipelineTestSeedSeedStore(held), map[string]string{"QITS_MACHINE_AUTH": "0"})
 	err := newPipelinePhases(rerun).seedImagesPublish().Action(context.Background(), &recorder{})
-	pipelineTestSeedSkipped(t, err, "the registry holds all 13 seed-deployed images")
+	pipelineTestSeedSkipped(t, err, "the registry holds all 14 seed-deployed images")
 	for _, line := range again.Lines() {
 		if strings.HasPrefix(line, "docker tag") || strings.Contains(line, " push ") {
 			t.Errorf("ran %q", line)
@@ -981,7 +981,7 @@ func TestPipelineASeedImageThatIsNeitherStoredNorBuiltStopsTheBoot(t *testing.T)
 
 	err := newPipelinePhases(b).seedImagesPublish().Action(context.Background(), &recorder{})
 
-	pipelineTestSeedFailed(t, err, "qits/idp:latest", "rerun without QITS_SKIP_BUILD")
+	pipelineTestSeedFailed(t, err, "qits/nodes-control:latest", "rerun without QITS_SKIP_BUILD")
 	for _, line := range runner.Lines() {
 		pipelineTestSeedContainsNone(t, "line", line, " push ")
 	}
