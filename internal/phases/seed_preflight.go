@@ -486,6 +486,9 @@ func (s *seedPhases) sources() engine.Phase {
 				}
 				pc.Log(fmt.Sprintf("  %-26s %s  (%s)", repo, b.Git.ShortHead(ctx, target), from))
 			}
+			if err := s.furtherWrappers(ctx, pc); err != nil {
+				return err
+			}
 			// WHICH CHECKOUTS CARRY VERSION IDENTITY is a fact the declarations state (qits-3), so
 			// it is read off them here, at main, with every checkout on main — before any of them
 			// is stood at a tag, which is what the answer decides. A cycle stops the boot here.
@@ -533,6 +536,35 @@ func (s *seedPhases) sources() engine.Phase {
 				" at their release")
 			return nil
 		}}
+}
+
+// furtherWrappers clones or refreshes the real wrappers of the further projects, for project-files
+// (qits-5916): here, because a wrapper that cannot be read should stop the run before anything is built.
+func (s *seedPhases) furtherWrappers(ctx context.Context, pc engine.PhaseContext) error {
+	b := s.boot
+	for _, project := range model.FurtherProjects {
+		repo, target := project.Wrapper(), b.furtherWrapperDir(project)
+		from := b.Config.OrgURL + "/" + repo + ".git"
+		if local := filepath.Join(b.State.WrapperDir, "services", repo); b.Git.IsCheckout(local) {
+			from = local // where the checkouts of its repositories are looked for too
+		}
+		pc.Status("reading " + repo + " from " + from)
+		hint := target + " cannot be written or brought up to date. Delete that directory and rerun"
+		var err error
+		if b.Git.IsCheckout(target) {
+			err = b.Fetch(ctx, pc, "refresh of "+repo, from, hint, func(ctx context.Context) (proc.ProcessResult, error) {
+				return b.Git.PullFastForward(ctx, target, pc.Log), nil
+			})
+		} else {
+			err = s.fetchClone(ctx, pc, "clone of "+repo, from, hint, target)
+		}
+		if err != nil {
+			return fmt.Errorf("%w\n%s says how the names of the project %s are made. It has to be readable without "+
+				"a login in the same place as the other repositories (QITS_ORG_URL)", err, repo, project.Slug)
+		}
+		pc.Log(fmt.Sprintf("  %-26s %s  (%s)", repo, b.Git.ShortHead(ctx, target), from))
+	}
+	return nil
 }
 
 // seedNodesSourceError is why a run without this repository cannot go on, for those of other projects

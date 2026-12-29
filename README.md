@@ -209,13 +209,23 @@ with nodes-control called its database `nodes_control`: `seed-postgres` renames 
 data and password, and the phase `nodes-control` tells a running nodes-control. When both databases are
 there, the run stops, because only a person can say which one counts.
 
+**The projects' own files** (qits-5916). The git host makes a new wrapper from a template, whose
+`project.yml` says that service names carry the environment. nodes-control would then answer only at
+`<env>.nodes.<domain>` after its first deployment, and nothing could be deployed any more. So
+`project-files` sets `supports_environments` and adds the missing name sources in the wrappers of `qits`
+and `nodes`, from the real `project.yml` of qits-qits and nodes-nodes, and waits until qits-deployments
+knows it. Everything else in the file stays, on a kept volume too. The desk settings of the real
+qits-qits are not taken over: a new platform would start working through a backlog by itself. No boot
+makes the project `public`. A platform whose nodes-control was already deployed under the wrong name is not
+mended by a rerun: `unwrap` it, keep the volumes, and bootstrap again.
+
 **The deployer still has the Docker socket**, in the seed stack, because it reads and pulls through
 Docker until qits-5768. That ticket takes it away.
 
 **The sources** of nodes-control are not in the wrapper: they are of the projects `nodes` and `public`.
-`sources` clones `nodes-control-goservice` and `public-ingress-golib` from GitHub, without a login.
-`public-ingress-golib` cannot be read there without one today, so `sources` stops with that sentence
-until it can, and so does the release check of this repository (`check the seeds' sibling files`). `order --wrapper` reads the wrapper only and does not show nodes-control.
+`sources` clones `nodes-control-goservice`, `public-ingress-golib` and the wrapper `nodes-nodes` from
+GitHub, without a login, and stops when one cannot be read. A checkout in the wrapper's `services/` is
+taken instead. `order --wrapper` reads the wrapper only and does not show nodes-control.
 
 **What was tried for real, and what was not** (2026-12-29). Built with Go, by the commands of
 nodes-control's Dockerfile: the service and the agent, with one build mark. The service then ran

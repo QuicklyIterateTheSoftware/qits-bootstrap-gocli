@@ -424,6 +424,14 @@ func (g *Git) CommitOf(ctx context.Context, repo, ref string) string {
 	return ""
 }
 
+// CloneWithBearer is main of a repository at the platform git host, without a working tree. The bearer is
+// for this one command and is not written into the clone.
+func (g *Git) CloneWithBearer(ctx context.Context, url, to, bearer string, out func(string)) proc.ProcessResult {
+	return g.runner.Run(ctx, proc.NewCmd("git", "-c", "http.extraHeader=Authorization: Bearer "+bearer, "clone",
+		"--quiet", "--no-checkout", "--no-tags", "--single-branch", "--branch", "main", url, to).
+		WithEnv("GIT_TERMINAL_PROMPT", "0").WithTimeout(10*time.Minute).Mask(bearer), out)
+}
+
 // Push is a push to the platform git host. options are push options; qits.token is the
 // bootstrap's standing exception to "release is the only door into main". The error is a bearer
 // this program may not present (Java: IllegalArgumentException).

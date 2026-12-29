@@ -546,8 +546,8 @@ func TestBootstrapPlanTheSeedImagesAreDeployedAfterTheRepositoriesAndBeforeTheTa
 			planSubsequence(t, ids, "seed-deploy-gateway", "host-join",
 				"seed-deploy-artifacts-goservice")
 			planSubsequence(t, ids, "seed-images-publish", "publish-credential-release", "qits-project",
-				"git-repos", "environment", "deployment-settings", "certificate-ready", "seed-names",
-				"seed-deploy-idp")
+				"git-repos", "project-files", "environment", "deployment-settings", "certificate-ready", "seed-names",
+				"nodes-control", "seed-deploy-nodes-control", "seed-deploy-idp")
 			// THE CERTIFICATE IS THE LAST THING BEFORE THE FIRST DEPLOYMENT (qits-4836): the
 			// deployer hands it to every service, from the first on. THE SETTINGS ARE RIGHT BEFORE
 			// IT: every seed deploy — the certificates writer's ACME rows above all — reads its

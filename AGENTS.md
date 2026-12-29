@@ -448,7 +448,7 @@ it.
   BEFORE the door is posted** (`platform.BootstrapSeedDeployedPrefix`) and emptied only when the release image's row is ACTIVE; it is the
   only thing that tells the train a healthy ACTIVE row at the right version is a placeholder. **The
   deployer is not seed-deployed**: its self-update stays last of the train.
-  Before the first seed deploy come `qits-project`, `git-repos`, `environment`,
+  Before the first seed deploy come `qits-project`, `git-repos`, `project-files` (qits-5916), `environment`,
   `deployment-settings` and `certificate-ready` — the spec is read name-addressed, the manual door
   deploys nothing without a platform environment, every deployment takes its environment from the
   settings store, and every `tls: wildcard` one takes the certificate qits-certificates holds

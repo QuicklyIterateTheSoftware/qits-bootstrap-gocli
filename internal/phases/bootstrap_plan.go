@@ -262,6 +262,9 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	// project <app>.qits.<domain> at all.
 	phases = append(phases, pipeline.qitsProject())
 	phases = append(phases, pipeline.gitRepositories())
+	// HOW THE NAMES OF EACH PROJECT ARE MADE, BEFORE THE CERTIFICATE AND THE FIRST DEPLOYMENT (qits-5916):
+	// both follow it, and nodes-control deployed under another name is out of everybody's reach.
+	phases = append(phases, pipeline.projectFiles())
 	// Before the first deployment too: without a designated platform environment the manual
 	// door answers 202 and deploys nothing.
 	phases = append(phases, pipeline.environment())

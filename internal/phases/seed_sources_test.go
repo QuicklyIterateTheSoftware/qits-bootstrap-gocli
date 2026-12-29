@@ -45,8 +45,8 @@ func seedPreWrapper(t *testing.T, javaRunner bool, pinnedRunner string) *Boot {
 		SeedSystemPinsFile: "ARG SYSTEM_RUNNER=registry.qits.${QITS_DOMAIN}/" + pinnedRunner + ":" +
 			seedPreRelease + "\n"})
 	seedPreSubmodule(t, b, "qits-system-runner-godaemon", map[string]string{"a": "a"})
-	// The two of other projects, which no .gitmodules declares (qits-5767).
-	for _, repository := range []string{"nodes-control-goservice", "public-ingress-golib"} {
+	// Those of other projects, which no .gitmodules declares (qits-5767).
+	for _, repository := range []string{"nodes-control-goservice", "public-ingress-golib", "nodes-nodes"} {
 		seedPreRepository(t, filepath.Join(b.State.WrapperDir, "services", repository), map[string]string{"a": "a"})
 	}
 	if javaRunner {
@@ -118,7 +118,7 @@ func TestSourcesTheRetiredJavaRunnerIsNotClonedWhetherTheWrapperDeclaresItOrNot(
 			cloned = append(cloned, entry.Name())
 		}
 		sort.Strings(cloned)
-		if want := "nodes-control-goservice public-ingress-golib qits-bootstrap-gocli qits-landing-app qits-system-goservice qits-system-runner-godaemon"; strings.Join(cloned, " ") != want {
+		if want := "nodes-control-goservice nodes-nodes public-ingress-golib qits-bootstrap-gocli qits-landing-app qits-system-goservice qits-system-runner-godaemon"; strings.Join(cloned, " ") != want {
 			t.Errorf("declared=%v: cloned %v", declared, cloned)
 		}
 		e, err := b.Estate(context.Background())

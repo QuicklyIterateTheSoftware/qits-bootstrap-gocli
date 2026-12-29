@@ -63,6 +63,7 @@ daemon-publish
 publish-credential-release
 qits-project
 git-repos
+project-files
 environment
 deployment-settings
 certificate-ready

@@ -452,12 +452,18 @@ type FurtherProject struct {
 // sources clones them from the git org, git-repos hosts them under their own project, and the
 // train releases them like any other. Another project is added here.
 //
-// The project's own wrapper (nodes-nodes) is not listed. qits-projects makes it with the project,
-// as it makes qits-qits, and nothing in a boot reads it.
+// The project's own wrapper (nodes-nodes) is not listed: qits-projects makes it with the project, as it
+// makes qits-qits. sources clones the real one too, for its project.yml (qits-5916).
 var FurtherProjects = []FurtherProject{
 	{Slug: "nodes", Description: "The machines of the platform and the network between them.",
 		Repositories: []string{NodesControl}},
 }
+
+// WrapperOf is the name of a project's wrapper repository.
+func WrapperOf(slug string) string { return slug + "-" + slug }
+
+// Wrapper is the name of the project's wrapper repository.
+func (p FurtherProject) Wrapper() string { return WrapperOf(p.Slug) }
 
 // FurtherRepositories is the model names of FurtherProjects' repositories.
 func FurtherRepositories() []string {

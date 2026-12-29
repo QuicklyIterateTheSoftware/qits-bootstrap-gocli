@@ -76,6 +76,16 @@ func TestSeedSiblings(t *testing.T) {
 		}
 	}
 	r.check(t, "seed-deploy", "", "each hand-started service, as the deployer derives it", func() error { return r.firstDeployments(t) })
+	const table = "migrations/V0005__project.sql" // what project-files reads at the deployer (qits-5916)
+	r.check(t, "project-files", model.Deployments, table, func() error {
+		text, err := r.read(model.Deployments, table)
+		for _, part := range []string{"CREATE TABLE pd_project (", " slug ", " present ", " supports_environments "} {
+			if err == nil && !strings.Contains(text, part) {
+				err = errors.New(part + " is not there")
+			}
+		}
+		return err
+	})
 	for _, image := range SeedStepImages {
 		image := image
 		r.check(t, "step-image-"+image, "oci", image+"/Dockerfile", func() error {
