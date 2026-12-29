@@ -106,12 +106,6 @@
 	branch = main
 	ignore = all
 	update = merge
-[submodule "qits-containers-service"]
-	path = components/qits-containers/qits-containers-service
-	url = ../qits-containers-service.git
-	ignore = all
-	update = merge
-	branch = main
 [submodule "qits-idp-frontend"]
 	path = components/qits-idp/qits-idp-frontend
 	url = ../qits-idp-frontend.git

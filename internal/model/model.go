@@ -443,11 +443,6 @@ func IsArchivedRepository(name string) bool {
 // (qits-4264). They are skipped exactly like an archived entry: never cloned, hosted, replayed or
 // deployed.
 //
-// qits-containers-service is retired with epic qits-3745. Nothing on the platform calls it any
-// more: qits-orchestrator's gc asks every target through qits-system (qits-4263), and this
-// program neither seeds nor probes it. The wrapper drops its submodule when the service is
-// decommissioned (qits-4265); until then a boot of that wrapper would otherwise derive it as a
-// deploy of the train. Remove the entry once the wrapper no longer declares it.
 // qits-toggles-service is replaced by Toggles (qits-4662). While the wrapper declares both, a boot
 // would otherwise deploy both.
 //
@@ -473,7 +468,7 @@ func IsArchivedRepository(name string) bool {
 // qits-onboarding-goservice is retired (qits-5483): the idp connects people's devices, and no go.mod
 // pins its golden masters any more.
 var RetiredRepos = map[string]bool{
-	"qits-containers-service": true, "qits-toggles-service": true,
+	"qits-toggles-service": true,
 	"qits-docs-service": true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
 	"qits-eventstream-javalib": true, "qits-userflows-javalib": true,
 	"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true,

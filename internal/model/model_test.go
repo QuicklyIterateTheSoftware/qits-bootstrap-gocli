@@ -818,15 +818,10 @@ func TestTheRetiredDocsServiceIsNoPartOfTheBoot(t *testing.T) {
 	}
 }
 
-// qits-containers-service is retired (qits-4264), and the boot skips it while the wrapper still
-// declares it: not cloned, hosted, replayed or deployed, exactly as an archived entry. Nothing on
-// the platform calls it any more.
+// qits-containers-service is retired (epic qits-3745, qits-4264) and dropped from the wrapper
+// (qits-4265, qits-4291). Nothing on the platform calls it any more, and it is no part of the
+// estate or the seed.
 func TestTheRetiredContainerOrchestratorIsNoPartOfTheBoot(t *testing.T) {
-	eq(t, "retired", model.IsRetiredRepository("qits-containers-service"), true)
-	eq(t, "retired path", model.IsRetiredRepository("components/qits-containers/qits-containers-service"), true)
-	eq(t, "excluded", model.IsExcludedFromBuild("qits-containers-service"), true)
-	eq(t, "archived submodule", model.IsArchivedSubmodule("qits-containers-service",
-		"components/qits-containers/qits-containers-service", "qits-containers-service"), true)
 	// The docker driver split out of it went with the Java bootstrap (qits-4295).
 	e := fixtureEstate(t)
 	hasNone(t, "repos", e.Repos(), "containers", "containers-service")

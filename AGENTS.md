@@ -218,8 +218,7 @@ it.
   port knob: a seed build reaches nothing of the platform over the network at all.
   The container orchestrator (qits-containers-service) was the one service dialled at its own
   alias, off the gateway's route table; it is retired (epic qits-3745) and this CLI neither seeds,
-  probes nor deploys it (qits-4264). `model.RetiredRepos` skips its submodule like an
-  archived one until the wrapper drops it (qits-4265).
+  probes nor deploys it (qits-4264).
 - **Every network this program creates is an ATTACHABLE OVERLAY, and preflight makes the daemon a
   swarm manager.** A swarm service cannot attach a local bridge — measured — and an attachable
   overlay carries plain `docker run` containers just as well: the ci steps, the workspace and agent

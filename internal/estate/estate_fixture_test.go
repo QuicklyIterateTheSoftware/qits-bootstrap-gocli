@@ -105,10 +105,10 @@ func TestBootOrderEstateTheDeploysAreTheRepositoriesThatDeclareADeployment(t *te
 		// As release, the application qits-release, not as release-service (qits-3493).
 		"release",
 	})
-	// The retired container orchestrator is skipped while the wrapper still declares it
-	// (qits-4264): nothing deploys or pushes it. The Go toggles service replaced the Java one
-	// (qits-4662). qits-docs is retired (qits-4628): the registry serves the docs bundles. The
-	// retired edge left the estate (qits-3261): nothing deploys or pushes it.
+	// The retired container orchestrator left the estate (qits-3745, qits-4265, qits-4291):
+	// nothing deploys or pushes it. The Go toggles service replaced the Java one (qits-4662).
+	// qits-docs is retired (qits-4628): the registry serves the docs bundles. The retired edge
+	// left the estate (qits-3261): nothing deploys or pushes it.
 	assertNone(t, "deploys", order.Deploys, "containers", "containers-service", "toggles", "toggles-service",
 		"docs", "docs-service", "edge", "onboarding", "onboarding-goservice")
 	assertNone(t, "pushes", order.Pushes, "containers", "containers-service", "docs", "docs-service", "edge",
