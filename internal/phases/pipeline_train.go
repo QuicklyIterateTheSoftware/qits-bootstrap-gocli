@@ -39,9 +39,9 @@ func pipelineBootstrapNote(mainSha string) string {
 		") through qits-release.\n"
 }
 
-// pipelineBootstrapMessage is the message of the bootstrap commit.
+// pipelineBootstrapMessage is the message of the bootstrap commit, after platform.GitCommitSubject.
 func pipelineBootstrapMessage(mainSha string) string {
-	return "The bootstrap releases main at " + mainSha + "\n"
+	return "the bootstrap releases main at " + mainSha + "\n"
 }
 
 // release is ONE REPOSITORY RELEASED THROUGH qits-release (qits-4061), the way every other release

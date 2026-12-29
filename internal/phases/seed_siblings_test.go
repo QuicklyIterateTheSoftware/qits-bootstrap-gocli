@@ -76,6 +76,7 @@ func TestSeedSiblings(t *testing.T) {
 		}
 	}
 	r.check(t, "seed-deploy", "", "each hand-started service, as the deployer derives it", func() error { return r.firstDeployments(t) })
+	r.check(t, "push", model.Githost, "internal/refrules", func() error { return r.pushRules(t) })
 	const table = "migrations/V0005__project.sql" // what project-files reads at the deployer (qits-5916)
 	r.check(t, "project-files", model.Deployments, table, func() error {
 		text, err := r.read(model.Deployments, table)

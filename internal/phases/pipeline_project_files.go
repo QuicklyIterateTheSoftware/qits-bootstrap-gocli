@@ -100,7 +100,7 @@ func (p *pipelinePhases) projectFile(ctx context.Context, pc engine.PhaseContext
 		return false, environments, nil
 	}
 	commit, err := b.Git.CommitAddingFile(ctx, repo, "HEAD", PipelineProjectFile, wanted,
-		"chore: the names of this project are made as in the real "+wrapper)
+		pipelineProjectFileMessage(wrapper))
 	if err != nil {
 		return false, false, err
 	}
@@ -110,6 +110,11 @@ func (p *pipelinePhases) projectFile(ctx context.Context, pc engine.PhaseContext
 	}
 	pc.Log("  " + wrapper + ": supports_environments and names set as in the real wrapper")
 	return true, environments, nil
+}
+
+// pipelineProjectFileMessage is the message of that commit, after platform.GitCommitSubject.
+func pipelineProjectFileMessage(wrapper string) string {
+	return "the names of this project are made as in the real " + wrapper
 }
 
 // awaitProjectAtTheDeployer waits until qits-deployments has read how the project's names are made.

@@ -452,6 +452,9 @@ const (
 	// GitCommitName and GitCommitEmail are the author and committer of CommitAddingFile.
 	GitCommitName  = "qits-bootstrap"
 	GitCommitEmail = "qits-bootstrap@qits.invalid"
+	// GitCommitSubject begins every message of CommitAddingFile. The git host refuses a commit whose first
+	// line has none of its forms, and this is the one for the platform's own commits (qits-5916).
+	GitCommitSubject = "chore(platform): "
 )
 
 // CommitAddingFile is ONE COMMIT ON TOP OF base THAT ADDS ONE FILE, WRITTEN WITHOUT TOUCHING THE
@@ -460,8 +463,10 @@ const (
 // Author and committer are fixed, and both dates are base's committer date, so the same base
 // always gives the same commit and a rerun pushes nothing new.
 //
+// Its message is GitCommitSubject and what.
+//
 // It answers the new commit's sha, or the git step that failed.
-func (g *Git) CommitAddingFile(ctx context.Context, repo, base, path, content, message string) (string, error) {
+func (g *Git) CommitAddingFile(ctx context.Context, repo, base, path, content, what string) (string, error) {
 	date, err := gitMust(g.in(ctx, repo, nil, "show", "-s", "--format=%ct %cz", base),
 		"reading the date of "+base)
 	if err != nil {
@@ -494,7 +499,7 @@ func (g *Git) CommitAddingFile(ctx context.Context, repo, base, path, content, m
 		return "", err
 	}
 	return gitMust(g.runner.Run(ctx, proc.NewCmd("git", "-C", repo, "-c",
-		"commit.gpgsign=false", "commit-tree", tree, "-p", base, "-m", message).
+		"commit.gpgsign=false", "commit-tree", tree, "-p", base, "-m", GitCommitSubject+what).
 		WithEnv("GIT_AUTHOR_NAME", GitCommitName).WithEnv("GIT_AUTHOR_EMAIL", GitCommitEmail).
 		WithEnv("GIT_AUTHOR_DATE", date).WithEnv("GIT_COMMITTER_NAME", GitCommitName).
 		WithEnv("GIT_COMMITTER_EMAIL", GitCommitEmail).WithEnv("GIT_COMMITTER_DATE", date),

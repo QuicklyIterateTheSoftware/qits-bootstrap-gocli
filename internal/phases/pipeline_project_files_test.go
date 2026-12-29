@@ -180,6 +180,9 @@ func TestProjectFilesGivesTheNewWrappersTheirRealSettings(t *testing.T) {
 				t.Errorf("%s has no %s:\n%s", slug, part, text)
 			}
 		}
+		if subject := w.git(slug, "log", "-1", "--format=%s", "main"); !strings.HasPrefix(subject, "chore(platform): the names") {
+			t.Errorf("%s: %s", slug, subject)
+		}
 		if strings.Contains(text, "front_desk") || w.git(slug, "rev-list", "--count", "main") != "2" ||
 			w.git(slug, "show", "main:README.md") != "kept" {
 			t.Errorf("%s:\n%s", slug, text)

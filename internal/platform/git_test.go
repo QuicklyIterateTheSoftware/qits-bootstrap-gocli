@@ -173,6 +173,9 @@ func TestGitTheBootstrapCommitAddsOneFileOnMainAndIsTheSameEveryRun(t *testing.T
 	if again, err := git.CommitAddingFile(ctx, repo, main, "BOOTSTRAP.md", "released\n", "boot\n"); err != nil || again != commit {
 		t.Fatalf("a second run made %q (%v), want %q", again, err, commit)
 	}
+	if _, subject := gitTestRun(t, "git", "-C", repo, "log", "-1", "--format=%s", commit); subject != "chore(platform): boot\n" {
+		t.Fatalf("subject %q", subject)
+	}
 	if _, parent := gitTestRun(t, "git", "-C", repo, "rev-parse", commit+"^"); strings.TrimSpace(parent) != main {
 		t.Fatalf("parent %q, want %q", parent, main)
 	}
