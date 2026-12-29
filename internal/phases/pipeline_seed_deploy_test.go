@@ -121,6 +121,36 @@ func TestPipelineAnApplicationAlreadyLiveAtItsReleaseIsNeitherDeployedNorRecorde
 	}
 }
 
+// A recovery (qits-5767): the row of before is ACTIVE at this version, and what runs under its name is the
+// copy that was started by hand. It is deployed.
+func TestPipelineAHandStartedServiceIsNotTakenForItsDeployment(t *testing.T) {
+	const task = "prod-nodes-control.1.abc"
+	for _, c := range []struct {
+		labelled proc.ProcessResult
+		live     bool
+		err      string
+	}{
+		{proctest.OK("prod-qits-system-go"), false, ""},
+		{proctest.OK("prod-qits-system-go", "prod-nodes-control"), true, ""},
+		{proctest.Failed("Cannot connect to the Docker daemon"), false, "Cannot connect"},
+	} {
+		runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
+			if strings.HasPrefix(strings.Join(argv, " "), "docker service ls") {
+				return c.labelled
+			}
+			return proctest.OK(task + "|Up 3 minutes (healthy)")
+		})
+		http := apitest.New().Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf(
+			pipelineTestEnvRow("d-0", "nodes-control", pipelineTestEnvRelease, "ACTIVE", "prod-nodes-control")).Body)
+		b, _ := pipelineTestEnvDeployBoot(t, runner, http, nil)
+		live, err := newPipelinePhases(b).alreadyLive(context.Background(), &recorder{}, model.NodesControl, "nodes-control",
+			pipelineTestEnvRelease)
+		if live != c.live || (err != nil) != (c.err != "") || err != nil && !strings.Contains(err.Error(), c.err) {
+			t.Errorf("%v: live %v, %v", c.labelled, live, err)
+		}
+	}
+}
+
 // The swarm driver's row names the service, and docker lists its task (qits-4839).
 func TestPipelineAServiceAlreadyLiveAtItsReleaseIsNotDeployedAgain(t *testing.T) {
 	for _, task := range []string{"prod-qits-system-go.1.abc|Up 3 hours (healthy)",

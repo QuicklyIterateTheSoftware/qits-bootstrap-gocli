@@ -575,7 +575,8 @@ func (p *pipelinePhases) nodesTakeover() engine.Phase {
 }
 
 // takeOver is one of them. The deployer answers before anything is done, so its list is what says how it
-// went: `nodes` is done, and a problem that was not there before is why it did not happen.
+// went: `nodes` is done, and a problem that was not there before is why it did not happen. The list outlives
+// the services with the deployer's volume, so `nodes` counts only with nodes-control's label at Docker.
 func (p *pipelinePhases) takeOver(ctx context.Context, pc engine.PhaseContext, application string) error {
 	b := p.boot
 	env := b.Config.EnvName
@@ -588,11 +589,22 @@ func (p *pipelinePhases) takeOver(ctx context.Context, pc engine.PhaseContext, a
 			if err != nil {
 				return "", err
 			}
-			home := pipelineHomeOf(homes, env, application)
-			state, problem := api.Text(home, "home"), pipelineHomeProblem(home)
-			if state == api.HomeNodes {
-				return "", nil
+			home, stale := api.Missing, false
+			for _, row := range pipelineHomesOf(homes, env, application) {
+				if api.Text(row, "home") != api.HomeNodes {
+					home = row
+					continue
+				}
+				labelled, err := b.serviceNames(ctx, "label="+PipelineNodesLabel)
+				if err != nil {
+					return err.Error(), nil // Docker is asked again
+				}
+				if slices.Contains(labelled, api.Text(row, "service")) {
+					return "", nil
+				}
+				stale = true
 			}
+			state, problem := api.Text(home, "home"), pipelineHomeProblem(home)
 			if state == "docker" && problem != "" && refused == "" && !asked.IsZero() && problem != before {
 				return "", errors.New(application + " was not taken over by nodes-control: " + problem +
 					". It runs on as it was. Rerun once that is mended")
@@ -617,6 +629,9 @@ func (p *pipelinePhases) takeOver(ctx context.Context, pc engine.PhaseContext, a
 			if refused != "" {
 				return refused, nil
 			}
+			if state == "" && stale {
+				return "at home in nodes by the deployer's list, but Docker's service has no label " + PipelineNodesLabel, nil
+			}
 			if state == "" {
 				return "the deployer does not list it yet", nil
 			}
@@ -630,14 +645,16 @@ func (p *pipelinePhases) takeOver(ctx context.Context, pc engine.PhaseContext, a
 	return nil
 }
 
-// pipelineHomeOf is the row of an application, api.Missing when the deployer lists none.
-func pipelineHomeOf(homes []api.Node, env, application string) api.Node {
+// pipelineHomesOf is the rows of an application. After a recovery it has two: the service of before, and
+// the hand-started one.
+func pipelineHomesOf(homes []api.Node, env, application string) []api.Node {
+	var rows []api.Node
 	for _, home := range homes {
 		if api.Text(home, "applicationName") == application && api.Text(home, "environmentName") == env {
-			return home
+			rows = append(rows, home)
 		}
 	}
-	return api.Missing
+	return rows
 }
 
 // pipelineHomeProblem is why the last move of a service did not happen, with when: the same reason a
@@ -656,28 +673,54 @@ func (p *pipelinePhases) nodesHomes() engine.Phase {
 	return engine.Phase{ID: "nodes-homes", Title: "check that nodes-control has every service",
 		Action: func(ctx context.Context, pc engine.PhaseContext) error {
 			count := 0
+			var gone []string
 			err := p.awaitNodes(ctx, pc, "every service to be nodes-control's", p.nodesWait(PipelineNodesWait),
 				func(ctx context.Context) (string, error) {
 					homes, err := p.boot.Pd.ServiceHomes(ctx)
 					if err != nil {
 						return "", err
 					}
-					count = len(homes)
-					return pipelineHomesLeft(homes), nil
+					services, err := p.boot.serviceNames(ctx, "")
+					if err != nil {
+						return err.Error(), nil
+					}
+					labelled, err := p.boot.serviceNames(ctx, "label="+PipelineNodesLabel)
+					if err != nil {
+						return err.Error(), nil
+					}
+					var left string
+					left, gone = pipelineHomesLeft(homes, services, labelled)
+					count = len(homes) - len(gone)
+					return left, nil
 				})
 			if err != nil {
 				return pipelineAdvice(err, "`qits deployments homes compare` says what stands against a move, and "+
 					"`qits deployments homes move` makes it. The platform runs")
+			}
+			if len(gone) > 0 {
+				pc.Warn("the deployer lists services that Docker does not have, of an earlier life of the platform: " +
+					strings.Join(gone, ", ") + ". Deploy them again or retire them")
 			}
 			pc.Note(strconv.Itoa(count) + " services")
 			return nil
 		}}
 }
 
-// pipelineHomesLeft is what is not as it is to be at the end, "" when everything is.
-func pipelineHomesLeft(homes []api.Node) string {
+// pipelineHomesLeft is what is not as it is to be at the end, "" when everything is, by the names of
+// Docker's services and of those with nodes-control's label. Beside it, what the deployer still lists at
+// nodes-control and Docker has no more: this run deployed none of these, and it cannot mend them.
+func pipelineHomesLeft(homes []api.Node, services, labelled []string) (string, []string) {
+	var gone []string
+	homes = slices.DeleteFunc(slices.Clone(homes), func(home api.Node) bool {
+		service := api.Text(home, "service")
+		lost := api.Text(home, "home") == api.HomeNodes && !slices.Contains(services, service)
+		if lost {
+			gone = append(gone, service)
+		}
+		return lost
+	})
 	if len(homes) == 0 {
-		return "the deployer lists no service"
+		return "the deployer lists no service that Docker has", gone
 	}
 	left := []string{}
 	copies := map[string]int{}
@@ -686,6 +729,8 @@ func pipelineHomesLeft(homes []api.Node) string {
 		copies[api.Text(home, "environmentName")+":"+application]++
 		if state := api.Text(home, "home"); state != api.HomeNodes {
 			left = append(left, strings.TrimSpace(api.Text(home, "service")+" is "+state+" "+api.Text(home, "problem")))
+		} else if service := api.Text(home, "service"); !slices.Contains(labelled, service) {
+			left = append(left, service+" has no label "+PipelineNodesLabel)
 		}
 	}
 	for application, n := range copies {
@@ -694,10 +739,25 @@ func pipelineHomesLeft(homes []api.Node) string {
 		}
 	}
 	slices.Sort(left)
-	return strings.Join(left, "; ")
+	return strings.Join(left, "; "), gone
 }
 
 // --- shared -----------------------------------------------------------------------------------
+
+// serviceNames is the names of Docker's services that a filter picks, all of them without one. An answer
+// that did not come is an error, and no "there is none".
+func (b *Boot) serviceNames(ctx context.Context, filter string) ([]string, error) {
+	var filters []string
+	if filter != "" {
+		filters = []string{filter}
+	}
+	has := b.Docker.Run(ctx, proc.CmdOf(docker.Argv{Binary: platform.DockerBin}.ServiceLs(filters, "{{.Name}}")).
+		WithTimeout(time.Minute), nil)
+	if err := Must(has, "asking Docker for its services failed"); err != nil {
+		return nil, err
+	}
+	return strings.Fields(has.Trimmed()), nil
+}
 
 // awaitNodes is a wait for a state: missing answers what is still missing, "" when nothing is. A listing
 // that was not answered, or an idp that gave no bearer while it was replaced, is asked again.

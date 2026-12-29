@@ -126,6 +126,13 @@ func pipelineTestEnvDeployDocker(containers []string) *proctest.Scripted {
 			return proctest.OK(pipelineTestEnvMainSha)
 		case strings.HasPrefix(line, "docker ps --format"):
 			return proctest.OK(containers...)
+		case strings.HasPrefix(line, "docker service ls --filter label="+PipelineDeploymentLabel+" "):
+			var services []string
+			for _, container := range containers {
+				service, _, _ := strings.Cut(container, ".")
+				services = append(services, service)
+			}
+			return proctest.OK(services...)
 		case strings.HasPrefix(line, "docker network inspect --format {{.Id}} qits-private"):
 			return proctest.OK("ovl0123456789")
 		case strings.HasPrefix(line, "docker service ls -q --filter label="):

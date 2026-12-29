@@ -174,6 +174,12 @@ it yet. Until `node-agent-home` the host reaches nodes-control through the conta
 `qits-bootstrap-node-agent` (127.0.0.1:18091) and one marked line in `/etc/hosts`. A run that stopped
 leaves both, because the agent needs them; the next run removes them. `unwrap` does too.
 
+**`unwrap` and the agent.** The agent makes every service again that disappears, so `unwrap` takes it off
+first. On a machine that has one, give `unwrap` the `QITS_DOMAIN` of the bootstrap: it removes only an
+agent that joined `https://nodes.<domain>`. It stops, before it removes any service, when it cannot look for
+the agent, when the agent is another platform's, and when the agent does not go. The message says what
+to do. A machine without an agent needs no domain.
+
 **A step that waits** says what it waits for and what is still missing. It gives up after 10 minutes,
 or after `QITS_EDGE_READY_TIMEOUT` when that is shorter, and says what to look at. Then start the bootstrap again: each
 of these phases asks what is there before it changes anything. On a finished platform none of them
@@ -192,7 +198,8 @@ it, with the same labels and volumes and without `qits.nodes.id`.
 **A machine set up again over its kept volumes.** nodes-control's database still wants the services of
 before, and the agent would start them. So `node-agent` removes, before the join, each entry whose id
 no Docker service carries as the label `qits.nodes.id`. The volumes stay, and the deployments of the
-run make the services again. If the database was restored from a backup, look at the shared networks
+run make the services again. The deployer's list (`service-homes`) outlives the services too and still
+says `nodes`, so `nodes-takeover` and `nodes-homes` believe it only for a service that has the label. If the database was restored from a backup, look at the shared networks
 afterwards (`qits nodes shares list`): one that was switched on after the backup has to be switched on again.
 
 **The deployer still has the Docker socket**, in the seed stack, because it reads and pulls through
@@ -201,7 +208,7 @@ Docker until qits-5768. That ticket takes it away.
 **The sources** of nodes-control are not in the wrapper: they are of the projects `nodes` and `public`.
 `sources` clones `nodes-control-goservice` and `public-ingress-golib` from GitHub, without a login.
 `public-ingress-golib` cannot be read there without one today, so `sources` stops with that sentence
-until it can. `order --wrapper` reads the wrapper only and does not show nodes-control.
+until it can, and so does the release check of this repository (`check the seeds' sibling files`). `order --wrapper` reads the wrapper only and does not show nodes-control.
 
 **What was tried for real, and what was not** (2026-12-29). Built with Go, by the commands of
 nodes-control's Dockerfile: the service and the agent, with one build mark. The service then ran

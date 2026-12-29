@@ -486,6 +486,20 @@ func (p *pipelinePhases) alreadyLive(ctx context.Context, pc engine.PhaseContext
 				}
 			}
 		}
+		// The hand-started nodes-control has the same name as its deployment (qits-5767), and only a
+		// deployment has the deployer's label.
+		if running {
+			service, _, _ := strings.Cut(containerName, ".")
+			deployed, err := b.serviceNames(ctx, "label="+PipelineDeploymentLabel)
+			if err != nil {
+				return false, err
+			}
+			if !slices.Contains(deployed, service) {
+				pc.Log("  " + application + " has an ACTIVE row at " + version +
+					" but runs as it was started by hand — deploying")
+				return false, nil
+			}
+		}
 		if running {
 			pc.Log("  " + application + " already ACTIVE at " + version)
 			return true, nil

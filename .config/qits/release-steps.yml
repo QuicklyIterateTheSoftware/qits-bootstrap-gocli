@@ -12,6 +12,10 @@
 # not the gitlinks of the wrapper. So a break that a sibling released stops the next release of THIS
 # repository. That is the point; the failed case names the seed, the repository and the file.
 #
+# AND WHETHER GITHUB GIVES EVERYBODY WHAT A BARE MACHINE CLONES (qits-5767): every repository of the phase
+# sources, and the release tags of the platform's Go modules. A repository that needs a login fails
+# the step, because a bootstrap would stop on it.
+#
 # NO TOKEN: a build step gets none, so the siblings come from the node's git mirror. A target without
 # a healthy mirror gives the step no QITS_NODE_GIT_URL, and the step then fails and says so.
 build:

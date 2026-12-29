@@ -44,6 +44,7 @@ func TestSeedSiblings(t *testing.T) {
 	if r == nil {
 		return
 	}
+	r.check(t, "sources", "", "every repository it clones, on GitHub", r.publicSources)
 	names := seedSibKeys(seedNamedBuilds())
 	for _, name := range names {
 		name := name
@@ -812,6 +813,28 @@ func (r *seedSibRun) goStore() error {
 	return nil
 }
 
+// publicSources: EVERY REPOSITORY THAT THE PHASE sources CLONES CAN BE READ ON GITHUB WITHOUT A LOGIN (qits-5767).
+// The siblings of this check come from the node's mirror, which says nothing of that.
+func (r *seedSibRun) publicSources() error {
+	wanted := []publicTagsWanted{{Repository: config.WrapperRepo, Why: "the wrapper"}}
+	for _, name := range r.b.State.SourceRepos() {
+		wanted = append(wanted, publicTagsWanted{Repository: model.Repo(name), Why: "cloned by the phase sources"})
+	}
+	return r.publicly(wanted)
+}
+
+// publicly is an error for each of these that GitHub does not give to everybody.
+func (r *seedSibRun) publicly(wanted []publicTagsWanted) error {
+	missing := publicTagsMissing(wanted, func(repository string) (map[string]bool, bool) {
+		return publicTagsLsRemote(config.ORGURL + "/" + repository)
+	})
+	fmt.Printf("        %d asked of GitHub, %d not there\n", len(wanted), len(missing))
+	if len(missing) > 0 {
+		return errors.New(strings.Join(missing, "; "))
+	}
+	return nil
+}
+
 // publicTags: EVERY RELEASE A PLATFORM GO MODULE IS PACKED FROM HAS ITS TAG IN THE PUBLIC COPY of
 // its repository (qits-4831), because a bare machine clones from there.
 func (r *seedSibRun) publicTags() error {
@@ -829,17 +852,7 @@ func (r *seedSibRun) publicTags() error {
 			strings.TrimPrefix(source.Ref, "refs/tags/"), pin.Module.Path + " " + pin.Module.Version +
 				", pinned by " + strings.Join(publicTagsSorted(pin.Consumers), ", ")})
 	}
-	missing, err := publicTagsMissing(wanted, func(repository string) (map[string]bool, bool) {
-		return publicTagsLsRemote(config.ORGURL + "/" + repository)
-	})
-	if err != nil {
-		return err
-	}
-	fmt.Printf("        %d module versions, %d without a public tag\n", len(wanted), len(missing))
-	if len(missing) > 0 {
-		return errors.New(strings.Join(missing, "; "))
-	}
-	return nil
+	return r.publicly(wanted)
 }
 
 // npmStore: EVERY @qits NPM VERSION A LOCK OF THE TRAIN PINS CAN BE BUILT FROM A RELEASE

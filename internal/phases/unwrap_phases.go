@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -125,15 +126,20 @@ func (u *unwrapPhases) build() []engine.Phase {
 }
 
 // nodesAgent is nodes-control's AGENT, BEFORE ANY SERVICE (qits-5767): it makes every service again that
-// disappears, whether nodes-control answers or not. So an agent that cannot be taken off stops the
-// unwrap. The temporary way of a bootstrap that broke off goes with it; its container is taken by
-// the container sweep's label.
+// disappears, whether nodes-control answers or not. So an agent that cannot be taken off, or
+// looked for, stops the unwrap, and so does one of another platform: the sweeps below take what it
+// runs. The temporary way of a bootstrap that broke off goes with it; its container is taken by the
+// container sweep's label.
 func (u *unwrapPhases) nodesAgent() engine.Phase {
 	return engine.Phase{ID: "nodes-agent", Title: "take nodes-control's agent off this host", Action: func(ctx context.Context, pc engine.PhaseContext) error {
 		if u.dryRun {
 			pc.Log("  would run on this host, where the agent is installed: " + NodeAgentPath + " uninstall")
 			pc.Log("  would take this line out of /etc/hosts, where it is: … " + NodeAgentHostsMarker)
 			return nil
+		}
+		installed, err := u.nodeAgentOfThisPlatform(ctx)
+		if err != nil {
+			return err
 		}
 		hosts, err := nodeAgentHostsRemove()
 		if err != nil {
@@ -142,21 +148,58 @@ func (u *unwrapPhases) nodesAgent() engine.Phase {
 		if removed := u.boot.Docker.Run(ctx, proc.CmdOf(hosts).WithTimeout(time.Minute), pc.Log); !removed.OK() {
 			pc.Warn("the temporary line in /etc/hosts was not looked for: " + removed.TailText(1))
 		}
+		if !installed {
+			return nil
+		}
 		uninstall, err := nodeAgentUninstall()
 		if err != nil {
 			return err
 		}
 		result := u.boot.Docker.Run(ctx, proc.CmdOf(uninstall).WithTimeout(5*time.Minute), pc.Log)
-		if result.ExitCode == nodeAgentStillThere {
-			return errors.New("nodes-control's agent is still on this host, and would make every service again " +
-				"that the unwrap removes. Nothing else was removed. The lines above are its own. Run `sudo " +
-				NodeAgentPath + " uninstall`, and then the unwrap again")
-		}
 		if !result.OK() {
-			pc.Warn("whether nodes-control's agent is on this host is not known: " + result.TailText(1))
+			return errors.New("nodes-control's agent was not taken off this host, and would make every service again " +
+				"that the unwrap removes. No service was removed. It said: " + result.TailText(3) + "\nRun `sudo " +
+				NodeAgentPath + " uninstall`, and then the unwrap again")
 		}
 		return nil
 	}}
+}
+
+// nodeAgentOfThisPlatform is whether there is an agent to take off. One that joined another platform's
+// nodes-control, or that does not say which, is an error.
+func (u *unwrapPhases) nodeAgentOfThisPlatform(ctx context.Context) (bool, error) {
+	argv, err := nodeAgentInstalledRead()
+	if err != nil {
+		return false, err
+	}
+	read := u.boot.Docker.Run(ctx, proc.CmdOf(argv).WithTimeout(5*time.Minute), nil)
+	if !read.OK() {
+		return false, errors.New("whether nodes-control's agent is on this host is not known, and it would make every " +
+			"service again that the unwrap removes. Nothing was removed. Docker said: " + read.TailText(3) +
+			"\nThis check needs the image " + HostJoinHelperImage + " and a privileged container. See that `docker pull " +
+			HostJoinHelperImage + "` works, and then run the unwrap again")
+	}
+	if !slices.Contains(read.Captured, nodeAgentInstalled) {
+		return false, nil
+	}
+	at := nodeAgentURLIn(read.Out())
+	byHand := "If it is to go all the same, run `sudo " + NodeAgentPath + " uninstall`, and then the unwrap again"
+	if at == "" {
+		return false, errors.New("nodes-control's agent is on this host, and " + nodeAgentControlFile + " does not say " +
+			"of which platform it is. Nothing was removed. " + byHand)
+	}
+	domain, err := u.boot.Config.RequiredDomain()
+	if err != nil {
+		return false, errors.New("nodes-control's agent is on this host and joined " + at + ". Whether that is this " +
+			"platform is not known without its domain. Nothing was removed. Set QITS_DOMAIN as for the bootstrap, " +
+			"and then run the unwrap again")
+	}
+	if at != nodeAgentURL(domain) && at != nodeAgentTemporaryURL(domain) {
+		return false, errors.New("nodes-control's agent on this host joined " + at + ", and this platform's is " +
+			nodeAgentURL(domain) + ". Nothing was removed, as the unwrap would take the services of the other " +
+			"platform too. Check QITS_DOMAIN. " + byHand)
+	}
+	return true, nil
 }
 
 // stackDown is the seed stack, through swarm, so its own bookkeeping goes with it.

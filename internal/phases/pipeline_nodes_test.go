@@ -65,11 +65,13 @@ type nodesWorld struct {
 	lost       map[string]string // id: name, of services that nodes-control wants and Docker lacks
 	endingFor  int               // so many polls show them as ending
 	ending     bool
-	foreignRow string // one more service row
-	noAgent    bool   // the agent never manages the swarm
-	connected  bool   // the agent holds its connection, whatever /etc/hosts says
-	forgotten  int    // so many moves are answered with 202 and forgotten
-	noRegistry bool   // the deployer's database is not there
+	foreignRow string          // one more service row
+	noAgent    bool            // the agent never manages the swarm
+	connected  bool            // the agent holds its connection, whatever /etc/hosts says
+	stale      map[string]bool // the deployer lists the application as nodes-control's from an earlier life, under the name it was deployed with
+	gone       bool            // nodes-control has nobody to ask, and removes an entry at once
+	forgotten  int             // so many moves are answered with 202 and forgotten
+	noRegistry bool            // the deployer's database is not there
 
 	// changes is every command and call that changed something.
 	changes []string
@@ -90,7 +92,7 @@ func newNodesWorld(t *testing.T) *nodesWorld {
 	w := &nodesWorld{t: t, temp: t.TempDir(), services: map[string]map[string]string{
 		"qits_prod-qits-deployments-goservice":  {},
 		"qits_prod-qits-oci-postgresql-private": {}},
-		homes: map[string]string{}, problems: map[string]string{}, lost: map[string]string{},
+		homes: map[string]string{}, problems: map[string]string{}, lost: map[string]string{}, stale: map[string]bool{},
 		healthy: true, tunnel: true, registry: &testDatabase{}}
 	for _, application := range nodesWorldTaken {
 		w.homes[application] = "docker"
@@ -103,6 +105,26 @@ func newNodesWorld(t *testing.T) *nodesWorld {
 		t.Fatal(err)
 	}
 	return w
+}
+
+// newNodesRecovery is a machine that was set up again over kept volumes: the deployer still lists the three
+// as nodes-control's, and nodes-control still wants what Docker lacks.
+func newNodesRecovery(t *testing.T) *nodesWorld {
+	w := newNodesWorld(t)
+	for _, application := range nodesWorldTaken {
+		w.stale[application] = true
+	}
+	w.lost = map[string]string{"1111": nodesWorldAlias}
+	w.endingFor = 1
+	return w
+}
+
+// nodesWorldService is Docker's name of the hand-started service of an application.
+func nodesWorldService(application string) string {
+	if application == "nodes-control" {
+		return nodesWorldAlias
+	}
+	return "qits_prod-" + application
 }
 
 // change is one change of the world. It answers false when the run is broken off before it.
@@ -286,8 +308,15 @@ func (w *nodesWorld) serve() *apitest.Canned {
 			if w.agentUp {
 				w.t.Errorf("%s was withdrawn after the agent joined", name)
 			}
-			if !w.change("withdraw "+name, func() { w.ending = true }) {
+			if !w.change("withdraw "+name, func() {
+				if w.ending = !w.gone; w.gone {
+					delete(w.lost, id)
+				}
+			}) {
 				return api.Response{}
+			}
+			if w.gone {
+				return api.Response{Status: 204}
 			}
 			return api.Response{Status: 202}
 		})
@@ -300,19 +329,25 @@ func (w *nodesWorld) serve() *apitest.Canned {
 	http.AnswerWith("GET "+nodesWorldPd+"/api/service-homes", alive(ok(func() string {
 		var rows []string
 		for _, application := range nodesWorldTaken {
+			service := nodesWorldService(application)
 			state, problem := w.homes[application], "null"
+			if w.stale[application] {
+				rows = append(rows, `{"service":"prod-`+application+`","applicationName":"`+application+
+					`","environmentName":"prod","home":"nodes","problem":null}`)
+				if "prod-"+application == service {
+					continue // one name, one row
+				}
+			}
 			if state == "asked" { // the 202 came before anything was done
 				state, w.homes[application] = "docker", "taking-over"
 			} else if state == "taking-over" {
 				w.homes[application] = "nodes"
-				if application == "nodes-control" {
-					w.services[nodesWorldAlias][PipelineNodesLabel] = "0001"
-				}
+				w.services[service][PipelineNodesLabel] = "0001"
 			}
 			if said := w.problems[application]; said != "" {
 				problem = `"` + said + `"`
 			}
-			rows = append(rows, `{"service":"prod-`+application+`","applicationName":"`+application+
+			rows = append(rows, `{"service":"`+service+`","applicationName":"`+application+
 				`","environmentName":"prod","home":"`+state+`","problem":`+problem+`}`)
 		}
 		return `{"services":[` + strings.Join(rows, ",") + `]}`
@@ -331,7 +366,10 @@ func (w *nodesWorld) serve() *apitest.Canned {
 				w.forgotten--
 				return api.Response{Status: 202, Body: "{}"}
 			}
-			if !w.change("move "+application, func() { w.homes[application] = "asked" }) {
+			if w.stale[application] && len(w.lost) > 0 {
+				return api.Response{Status: 409, Body: `{"error":"nodes-control still has it"}`}
+			}
+			if !w.change("move "+application, func() { w.homes[application], w.stale[application] = "asked", false }) {
 				return api.Response{}
 			}
 			return api.Response{Status: 202, Body: "{}"}
@@ -398,6 +436,9 @@ func (w *nodesWorld) finished() {
 	for application, home := range w.homes {
 		if home != "nodes" {
 			w.t.Errorf("%s is at home in %s", application, home)
+		}
+		if w.services[nodesWorldService(application)][PipelineNodesLabel] == "" {
+			w.t.Errorf("%s was not taken over", application)
 		}
 	}
 }
@@ -482,13 +523,18 @@ func TestNodesFirstOnAnEmptyMachineAndASecondRunChangesNothing(t *testing.T) {
 
 // BROKEN OFF AT EVERY CHANGE, right before it and right after it: the next run ends as an undisturbed one.
 func TestNodesFirstARunThatBreaksOffAnywhereIsGoneOnWith(t *testing.T) {
+	t.Run("an empty machine", func(t *testing.T) { nodesWorldBreaks(t, newNodesWorld, 11) })
+	t.Run("a recovery", func(t *testing.T) { nodesWorldBreaks(t, newNodesRecovery, 12) })
+}
+
+func nodesWorldBreaks(t *testing.T, fresh func(*testing.T) *nodesWorld, changes int) {
 	for _, done := range []bool{false, true} {
 		for at := 1; ; at++ {
-			w := newNodesWorld(t)
+			w := fresh(t)
 			w.breakAt, w.done = at, done
 			err := w.run(nodesWorldPhases...)
 			if len(w.changes) < at {
-				if err != nil || at != 12 {
+				if err != nil || at != changes+1 {
 					t.Fatalf("%d changes and %v", at-1, err)
 				}
 				break // there are no more
@@ -637,6 +683,31 @@ func TestNodeAgentWithdrawsWhatAnEarlierLifeWanted(t *testing.T) {
 		"prod-qits-idp-goservice", "journalctl")
 }
 
+// The deployer's list outlives the services with its volume: `nodes` there is no takeover while Docker's
+// service has no label of nodes-control.
+func TestNodesTakeoverDoesNotBelieveAListOfAnEarlierLife(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		w := newNodesRecovery(t)
+		w.gone = gone
+		w.must(nodesWorldPhases...)
+		w.finished()
+		for _, application := range nodesWorldTaken {
+			if !slices.Contains(w.changes, "move "+application) {
+				t.Errorf("no move of %s in %v", application, w.changes)
+			}
+		}
+	}
+
+	// A move that never comes to its end says what is missing.
+	w := newNodesRecovery(t)
+	w.lost = nil
+	w.must("nodes-control", "node-agent")
+	w.forgotten = 1 << 30
+	nodesWorldFails(t, w.run("nodes-takeover"), "nodes-control to take over nodes-control", "has no label qits.nodes.id")
+	// And the last check believes it no more than the takeover does.
+	nodesWorldFails(t, w.run("nodes-homes"), "prod-nodes-control has no label qits.nodes.id")
+}
+
 func TestNodesTakeoverSaysWhyAServiceWasNotTakenOver(t *testing.T) {
 	ready := func() *nodesWorld {
 		w := newNodesWorld(t)
@@ -733,13 +804,18 @@ func TestNodesHomesNamesEachServiceThatIsNotThere(t *testing.T) {
 			home + `","problem":"` + problem + `"}`
 	}
 	for rows, want := range map[string]string{
-		"":                              "the deployer lists no service",
-		row("prod-a", "a", "nodes", ""): "",
+		"": "the deployer lists no service that Docker has",
+		row("prod-a", "a", "nodes", "") + "," + row("prod-c", "c", "nodes", ""): "prod-c has no label qits.nodes.id",
+		// Of an earlier life, and not to be mended by this run: named beside it.
+		row("prod-a", "a", "nodes", "") + "," + row("prod-gone", "gone", "nodes", ""):                      "",
+		row("prod-a", "a", "nodes", ""):                                                                    "",
 		row("prod-a", "a", "nodes", "") + "," + row("prod-b", "b", "docker", "it would replace the tasks"): "prod-b is docker it would replace the tasks",
 		row("prod-a", "a", "nodes", "") + "," + row("qits_prod-a", "a", "nodes", ""):                       "prod:a has 2 services",
 	} {
-		if got := pipelineHomesLeft(api.Parse("[" + rows + "]").Elements()); got != want {
-			t.Errorf("%s: %q, want %q", rows, got, want)
+		got, gone := pipelineHomesLeft(api.Parse("["+rows+"]").Elements(),
+			[]string{"prod-a", "qits_prod-a", "prod-b", "prod-c"}, []string{"prod-a", "qits_prod-a"})
+		if got != want || strings.Contains(rows, "prod-gone") != slices.Equal(gone, []string{"prod-gone"}) {
+			t.Errorf("%s: %q, want %q, gone %q", rows, got, want, gone)
 		}
 	}
 	w := newNodesWorld(t)
@@ -792,6 +868,8 @@ func TestNodeAgentStateIsWhatTheHostSays(t *testing.T) {
 		{[]string{"inactive"}, nodeAgentState{}},
 		{[]string{`{"version":1,"url":"https://nodes.x/","audience":"a"}`, "", "active"}, nodeAgentState{"https://nodes.x", true}},
 		{[]string{"{", `"url": "https://nodes.x:18091"`, "}", "failed"}, nodeAgentState{"https://nodes.x:18091", false}},
+		{[]string{"Unable to find image 'alpine:3' locally", "Status: Downloaded", `{"url":"https://nodes.x"}`, "", "active"},
+			nodeAgentState{"https://nodes.x", true}},
 		{nil, nodeAgentState{}},
 	} {
 		if got := nodeAgentStateOf(c.lines); got != c.want {

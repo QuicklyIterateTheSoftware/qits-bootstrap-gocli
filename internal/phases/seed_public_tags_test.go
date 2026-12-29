@@ -2,7 +2,6 @@ package phases
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,55 +11,44 @@ import (
 	"testing"
 )
 
-// WHETHER THE PUBLIC COPIES HOLD A RELEASE'S TAG (qits-4831). A bare machine clones from there and
-// not from the platform's git host, which the siblings of TestSeedSiblings come from. A repository
-// that cannot be read without a login is named and not a failure here: the sources phase stops on
-// it by itself. When none can be read, nothing was checked, and that is a failure. Java: the test
-// helper PublicTags.
+// WHETHER THE PUBLIC COPIES HOLD A RELEASE'S TAG (qits-4831), AND CAN BE READ AT ALL (qits-5767). A bare
+// machine clones from there and not from the platform's git host, which the siblings of
+// TestSeedSiblings come from. So a repository that nobody can read without a login is a failure:
+// the sources phase of every bootstrap would stop on it. Java: the test helper PublicTags.
 
 // publicTagsSource is the tags of a repository by its name, and false when it cannot be read.
 type publicTagsSource func(repository string) (map[string]bool, bool)
 
-// publicTagsWanted is one tag somebody needs, and for what.
+// publicTagsWanted is one tag somebody needs, and for what. Without a tag the repository itself.
 type publicTagsWanted struct {
 	Repository string
 	Tag        string
 	Why        string
 }
 
-// publicTagsMissing is every wanted tag that is missing, in words.
-func publicTagsMissing(wanted []publicTagsWanted, source publicTagsSource) ([]string, error) {
+// publicTagsMissing is every wanted tag that is missing, and once each repository that cannot be read,
+// in words.
+func publicTagsMissing(wanted []publicTagsWanted, source publicTagsSource) []string {
 	type answer struct {
 		tags     map[string]bool
 		readable bool
 	}
 	read := map[string]answer{}
-	var order []string
 	var missing []string
 	for _, one := range wanted {
-		tags, seen := read[one.Repository]
+		has, seen := read[one.Repository]
 		if !seen {
-			t, ok := source(one.Repository)
-			tags = answer{t, ok}
-			read[one.Repository] = tags
-			order = append(order, one.Repository)
+			has.tags, has.readable = source(one.Repository)
+			read[one.Repository] = has
+			if !has.readable {
+				missing = append(missing, one.Repository+" cannot be read on GitHub without a login ("+one.Why+")")
+			}
 		}
-		if tags.readable && !tags.tags[one.Tag] {
+		if has.readable && one.Tag != "" && !has.tags[one.Tag] {
 			missing = append(missing, one.Repository+" has no tag "+one.Tag+" ("+one.Why+")")
 		}
 	}
-	anyRead := false
-	for _, repository := range order {
-		if read[repository].readable {
-			anyRead = true
-		} else {
-			fmt.Println("        not checked: " + repository + " cannot be read without a login")
-		}
-	}
-	if !anyRead {
-		return nil, fmt.Errorf("none of %v could be read", order)
-	}
-	return missing, nil
+	return missing
 }
 
 var publicTagsRef = regexp.MustCompile(`^.*refs/tags/`)
@@ -114,31 +102,30 @@ func publicTagsOf(tags ...string) publicTagsSource {
 }
 
 func TestPublicTagsAMissingTagIsNamedWithWhoNeedsIt(t *testing.T) {
-	missing, err := publicTagsMissing([]publicTagsWanted{publicTagsEvents}, publicTagsOf("2026.1223.61331"))
-	if err != nil || len(missing) != 1 || missing[0] != "events has no tag 2026.1212.95021 (pinned by a/go.mod)" {
-		t.Errorf("missing = %q, %v", missing, err)
+	missing := publicTagsMissing([]publicTagsWanted{publicTagsEvents}, publicTagsOf("2026.1223.61331"))
+	if len(missing) != 1 || missing[0] != "events has no tag 2026.1212.95021 (pinned by a/go.mod)" {
+		t.Errorf("missing = %q", missing)
 	}
-	missing, err = publicTagsMissing([]publicTagsWanted{publicTagsEvents}, publicTagsOf("2026.1212.95021"))
-	if err != nil || len(missing) != 0 {
-		t.Errorf("missing = %q, %v", missing, err)
+	missing = publicTagsMissing([]publicTagsWanted{publicTagsEvents}, publicTagsOf("2026.1212.95021"))
+	if len(missing) != 0 {
+		t.Errorf("missing = %q", missing)
 	}
 }
 
-func TestPublicTagsAnUnreadableRepositoryIsLeftOutButNotAllOfThem(t *testing.T) {
-	readable := map[string]map[string]bool{"events": {"2026.1212.95021": true}}
+func TestPublicTagsARepositoryThatNeedsALoginIsAFailure(t *testing.T) {
+	asked := 0
 	source := func(repository string) (map[string]bool, bool) {
-		tags, ok := readable[repository]
-		return tags, ok
+		if repository == "toggles" {
+			asked++
+			return nil, false
+		}
+		return map[string]bool{"2026.1212.95021": true}, true
 	}
-
-	missing, err := publicTagsMissing([]publicTagsWanted{publicTagsEvents, publicTagsToggles}, source)
-	if err != nil || len(missing) != 0 {
-		t.Errorf("missing = %q, %v", missing, err)
-	}
-	_, err = publicTagsMissing([]publicTagsWanted{publicTagsToggles},
-		func(string) (map[string]bool, bool) { return nil, false })
-	if err == nil || !strings.Contains(err.Error(), "could be read") {
-		t.Errorf("err = %v", err)
+	missing := publicTagsMissing([]publicTagsWanted{publicTagsEvents, publicTagsToggles, publicTagsToggles,
+		{"events", "", "cloned by the phase sources"}}, source)
+	if len(missing) != 1 || asked != 1 ||
+		missing[0] != "toggles cannot be read on GitHub without a login (pinned by b/go.mod)" {
+		t.Errorf("missing = %q, asked %d times", missing, asked)
 	}
 }
 

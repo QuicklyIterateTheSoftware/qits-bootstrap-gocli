@@ -186,19 +186,53 @@ func TestUnwrapTheAgentGoesBeforeAnyServiceAndStopsTheUnwrapWhenItStays(t *testi
 	if first := UnwrapPlan(b, false, false, false)[0].ID; first != "nodes-agent" {
 		t.Errorf("first is %s", first)
 	}
-	for exit, stops := range map[int]bool{0: false, nodeAgentStillThere: true, 125: false} {
+	const installed = nodeAgentInstalled
+	control := func(url string) string { return `{"version":1,"url":"` + url + `","audience":"a"}` }
+	domain := map[string]string{"QITS_DOMAIN": "qits-dev.eu"}
+	for name, c := range map[string]struct {
+		read      proc.ProcessResult
+		uninstall int
+		env       map[string]string
+		ran       int
+		says      []string // nil: it goes on
+	}{
+		"no agent, and no domain":    {proctest.OK(), 0, nil, 2, nil},
+		"no agent, an image pull":    {proctest.OK("Unable to find image 'alpine:3' locally"), 0, nil, 2, nil},
+		"ours":                       {proctest.OK("Pulling", installed, control(nodesWorldHome)), 0, domain, 3, nil},
+		"ours, on the temporary way": {proctest.OK(installed, control(nodesWorldHome+":18091")), 0, domain, 3, nil},
+		"it stays": {proctest.OK(installed, control(nodesWorldHome)), 1, domain, 3,
+			[]string{"was not taken off", "its words", "sudo /usr/local/bin/nodes-agent uninstall"}},
+		"a removal without an answer": {proctest.OK(installed, control(nodesWorldHome)), -1, domain, 3, []string{"was not taken off"}},
+		"docker cannot start the check": {proc.ProcessResult{ExitCode: 125, Tail: []string{"pull access denied"}}, 0, domain, 1,
+			[]string{"is not known", "pull access denied", "docker pull alpine:3", "Nothing was removed"}},
+		"the check fails": {proctest.Failed("nsenter: permission denied"), 0, nil, 1, []string{"is not known", "nsenter"}},
+		"the check hangs": {proc.ProcessResult{ExitCode: -1, TimedOut: true}, 0, nil, 1, []string{"is not known"}},
+		"another platform's": {proctest.OK(installed, control("https://nodes.other.eu")), 0, domain, 1,
+			[]string{"joined https://nodes.other.eu", nodesWorldHome, "Nothing was removed", "QITS_DOMAIN"}},
+		"one like ours":        {proctest.OK(installed, control(nodesWorldHome+".other.eu")), 0, domain, 1, []string{"Nothing was removed"}},
+		"an unknown one":       {proctest.OK(installed), 0, domain, 1, []string{"does not say of which platform"}},
+		"no domain to compare": {proctest.OK(installed, control(nodesWorldHome)), 0, nil, 1, []string{"Set QITS_DOMAIN"}},
+	} {
 		runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
-			if strings.Contains(strings.Join(argv, " "), "nodes-agent uninstall") {
-				return proc.ProcessResult{ExitCode: exit, Tail: []string{"its words"}}
+			line := strings.Join(argv, " ")
+			switch {
+			case strings.Contains(line, nodeAgentInstalled):
+				return c.read
+			case strings.HasSuffix(line, "nodes-agent uninstall sh"):
+				return proc.ProcessResult{ExitCode: c.uninstall, Tail: []string{"its words"}}
 			}
 			return proctest.OK()
 		})
-		err := unwrapRun(t, runner, "nodes-agent", &recorder{})
-		if stops != (err != nil) || stops && !strings.Contains(err.Error(), "sudo /usr/local/bin/nodes-agent uninstall") {
-			t.Errorf("exit %d: %v", exit, err)
+		err := newUnwrapPhases(testBoot(t, c.env, runner, nil), false, false, false).nodesAgent().
+			Action(context.Background(), &recorder{})
+		if (c.says == nil) != (err == nil) || len(runner.Lines()) != c.ran {
+			t.Errorf("%s: %v, ran %q", name, err, runner.Lines())
+			continue
 		}
-		if lines := runner.Lines(); len(lines) != 2 || !strings.Contains(lines[0], "/etc/hosts") {
-			t.Errorf("ran %v", lines)
+		for _, word := range c.says {
+			if !strings.Contains(err.Error(), word) {
+				t.Errorf("%s: no %q in %v", name, word, err)
+			}
 		}
 	}
 	// A dry run touches nothing.

@@ -119,20 +119,30 @@ type nodeAgentState struct {
 // nodeAgentStateOf reads what nodeAgentStateRead printed.
 func nodeAgentStateOf(lines []string) nodeAgentState {
 	text := strings.TrimSpace(strings.Join(lines, "\n"))
-	var state nodeAgentState
-	control := text
-	if cut := strings.LastIndexByte(text, '\n'); cut >= 0 {
-		control = text[:cut]
-		text = strings.TrimSpace(text[cut+1:])
-	}
-	state.Active = text == "active"
+	return nodeAgentState{URL: nodeAgentURLIn(text), Active: strings.TrimSpace(text[strings.LastIndexByte(text, '\n')+1:]) == "active"}
+}
+
+// nodeAgentURLIn is the address in the agent's control file, "" without one. Docker may have said before
+// it that it pulls the helper's image.
+func nodeAgentURLIn(text string) string {
+	from, to := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}')
 	var file struct {
 		URL string `json:"url"`
 	}
-	if json.Unmarshal([]byte(control), &file) == nil {
-		state.URL = strings.TrimSuffix(file.URL, "/")
+	if from < 0 || to < from || json.Unmarshal([]byte(text[from:to+1]), &file) != nil {
+		return ""
 	}
-	return state
+	return strings.TrimSuffix(file.URL, "/")
+}
+
+// nodeAgentInstalled is the line that nodeAgentInstalledRead prints where the agent's program is.
+const nodeAgentInstalled = "nodes-agent is installed"
+
+// nodeAgentInstalledRead says whether the agent is on this host, and at which address it joined. It
+// succeeds without one.
+func nodeAgentInstalledRead() ([]string, error) {
+	return nodeAgentOnHost("[ -x " + NodeAgentPath + " ] || exit 0\n" +
+		"echo '" + nodeAgentInstalled + "'\ncat " + nodeAgentControlFile + " 2>/dev/null || true")
 }
 
 // nodeAgentJoinCreate is the container that installs the program and joins with it: the program goes
@@ -154,14 +164,9 @@ func nodeAgentJoinCreate(url, domain string) ([]string, error) {
 		Build())
 }
 
-// nodeAgentStillThere is the exit code of nodeAgentUninstall when the agent could not be taken off.
-const nodeAgentStillThere = 3
-
-// nodeAgentUninstall takes the agent off the host, where there is one. Its containers and services run
-// on.
+// nodeAgentUninstall takes the agent off the host. Its containers and services run on.
 func nodeAgentUninstall() ([]string, error) {
-	return nodeAgentOnHost("[ -x " + NodeAgentPath + " ] || exit 0\n" + NodeAgentPath + " uninstall || exit " +
-		strconv.Itoa(nodeAgentStillThere))
+	return nodeAgentOnHost(NodeAgentPath + " uninstall")
 }
 
 // nodesControlCreate is `docker service create` of nodes-control's hand-started service, with the
