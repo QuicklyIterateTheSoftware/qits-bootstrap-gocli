@@ -73,7 +73,7 @@ type nodesWorld struct {
 	gone       bool            // nodes-control has nobody to ask, and removes an entry at once
 	forgotten  int             // so many moves are answered with 202 and forgotten
 	noRegistry bool            // the deployer's database is not there
-	noToken    bool            // nodes-control gives no join token
+	noToken    *api.Response   // what nodes-control answers instead of a join token
 
 	// changes is every command and call that changed something.
 	changes []string
@@ -336,8 +336,8 @@ func (w *nodesWorld) serve() *apitest.Canned {
 		})
 	}
 	nodes("POST", "/api/join-tokens", func() api.Response {
-		if w.noToken {
-			return api.Response{Status: 503, Body: "starting"}
+		if w.noToken != nil {
+			return *w.noToken
 		}
 		w.tokens++
 		return api.Response{Status: 201, Body: `{"token":"join-secret-` + strconv.Itoa(w.tokens) + `","line":"curl join-secret-` +
@@ -698,22 +698,25 @@ func TestNodeAgentJoinThatIsGivenUpNamesTheCauseFirst(t *testing.T) {
 	const service = "docker service ps prod-nodes-control"
 	for name, c := range map[string]struct {
 		says     proc.ProcessResult
-		noToken  bool
+		noToken  *api.Response
 		first    string
 		has, not []string
 	}{
-		"the name does not resolve": {proctest.Failed(noAnswer+": lookup nodes.qits-dev.eu on 127.0.0.53:53: no such host", "Nothing was changed"), false,
+		"the name does not resolve": {proctest.Failed(noAnswer+": lookup nodes.qits-dev.eu on 127.0.0.53:53: no such host", "Nothing was changed"), nil,
 			"This host cannot resolve nodes.qits-dev.eu. nodes-control runs: it gave the join token.",
-			[]string{"getent hosts nodes.qits-dev.eu", "no such host"}, []string{service}},
-		"no connection": {proctest.Failed(noAnswer+" 10.0.0.1:443: connect: connection refused", "Nothing was changed"), false,
+			[]string{"`resolvectl query --synthesize=no nodes.qits-dev.eu`", "no such host"}, []string{service, "getent"}},
+		"no connection": {proctest.Failed(noAnswer+" 10.0.0.1:443: connect: connection refused", "Nothing was changed"), nil,
 			"This host does not reach nodes-control at https://nodes.qits-dev.eu. nodes-control runs: it gave the join token.",
-			[]string{"connection refused"}, []string{service, "getent"}},
-		"another name does not resolve": {proctest.Failed(noAnswer + ": lookup proxy.example on 127.0.0.53:53: no such host"), false,
+			[]string{"connection refused"}, []string{service, "resolvectl"}},
+		"another name does not resolve": {proctest.Failed(noAnswer + ": lookup proxy.example on 127.0.0.53:53: no such host"), nil,
 			"This host does not reach nodes-control at https://nodes.qits-dev.eu. nodes-control runs: it gave the join token.",
-			nil, []string{service, "getent"}},
-		"not ready": {proctest.Failed("nodes-agent: the control service is not ready. Nothing was changed. Run the line again in a minute"), false,
-			"nodes-control is not ready.", []string{service}, []string{"getent"}},
-		"no token": {proctest.OK(), true, "nodes-control is not ready.", []string{service, "gave no join token: 503: starting"}, []string{"getent"}},
+			nil, []string{service, "resolvectl"}},
+		"not ready": {proctest.Failed("nodes-agent: the control service is not ready. Nothing was changed. Run the line again in a minute"), nil,
+			"nodes-control is not ready.", []string{service}, []string{"resolvectl"}},
+		"no token": {proctest.OK(), &api.Response{Status: 503, Body: "starting"}, "nodes-control is not ready.",
+			[]string{service, "gave no join token: 503: starting"}, []string{"resolvectl"}},
+		"no answer to the request for a token": {proctest.OK(), &api.Response{Body: "connection refused"}, "nodes-control is not ready.",
+			[]string{service, "gave no join token: no answer (connection refused)"}, []string{"resolvectl"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newNodesWorld(t)

@@ -230,12 +230,13 @@ taken instead. `order --wrapper` reads the wrapper only and does not show nodes-
 
 **What was tried for real, and what was not** (2026-12-30, qits-5767). In a virtual machine with a
 real Docker, nodes-control, agent and deployer: the join through the temporary way and then at the real
-address, the takeover of nodes-control, Postgres and the deployer without a restart, the first
+address, the takeover of nodes-control, Postgres and the deployer without two writers, the first
 deployment of nodes-control and later versions through it, a second run that restarts nothing, a machine
 set up again over kept volumes, and `unwrap`. The trial found three severe faults, which are mended
 (qits-5899, qits-5902, qits-5916). **Not tried:** a whole installation on an empty machine, with the seed
-stack, the image builds, the full set of services, real certificates and DNS, and a first release. That
-is qits-5950.
+stack, the image builds, the full set of services, real certificates and DNS, the rights at the real
+qits-idp, and a first release; and a real bootstrap that is broken off in the middle and started again.
+That is qits-5950.
 
 ## How it differs from the shell port
 
