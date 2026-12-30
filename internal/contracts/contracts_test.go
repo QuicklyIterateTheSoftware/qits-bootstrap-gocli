@@ -75,7 +75,7 @@ func TestTheTableHoldsEveryJavaCase(t *testing.T) {
 		"qits-projects-goservice": 4, "qits-events-service": 2, "qits-release-service": 13,
 		"qits-maintenance-service": 2, "qits-deployments-goservice": 11, "qits-idp-service": 8,
 		"qits-githost-goservice": 5, "qits-artifacts-goservice": 9, "qits-system-goservice": 8,
-		"qits-certificates-service": 1, "nodes-control-goservice": 15,
+		"qits-certificates-service": 1, "nodes-control-goservice": 20,
 	}
 	got := map[string]int{}
 	total := 0
@@ -88,8 +88,8 @@ func TestTheTableHoldsEveryJavaCase(t *testing.T) {
 			t.Errorf("%s: %d rows, want %d", provider, got[provider], n)
 		}
 	}
-	if total != 78 {
-		t.Errorf("%d rows, want 78", total)
+	if total != 83 {
+		t.Errorf("%d rows, want 83", total)
 	}
 }
 

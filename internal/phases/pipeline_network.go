@@ -342,8 +342,14 @@ func (p *pipelinePhases) networkRouteMissing(ctx context.Context, subnet string)
 	if read.OK() && strings.Contains(read.Trimmed()+" ", " dev "+NodeAgentDevice+" ") {
 		return "", nil
 	}
+	said := strings.TrimSpace(read.TailText(1))
+	if read.OK() {
+		if first, _, _ := strings.Cut(read.Trimmed(), "\n"); strings.TrimSpace(first) != "" {
+			said = strings.TrimSpace(first)
+		}
+	}
 	return "nodes-control says that it is on, and this host has no route to " + subnet + " over " + NodeAgentDevice +
-		": " + strings.TrimSpace(read.TailText(1)), nil
+		": " + said, nil
 }
 
 // entranceLostWith is whether nodes-control switched the entrance off by itself because of node: the machine
@@ -384,7 +390,8 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 			}
 			// The first release of this phase wrote 1 for the id.
 			openedFor, _ := recorded.Value(platform.BootstrapDeviceEntranceKey)
-			opened := openedFor == id || openedFor == "1"
+			reopening := openedFor == "reopening:"+id
+			opened := openedFor == id || openedFor == "1" || reopening
 			endpoint, elsewhere, left, again := "", "", "", false
 			err := p.awaitNodes(ctx, pc, "nodes-control to let devices in through "+p.targetLabel(ctx),
 				p.nodesWait(networkEntranceWait), func(ctx context.Context) (string, error) {
@@ -398,6 +405,11 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 					entrance := api.Parse(now.Body)
 					at, problem := api.Text(entrance.Path("node"), "id"), api.Text(entrance, "problem")
 					lost := at == "" && entranceLostWith(problem, b.State.TargetName)
+					if reopening && at == id {
+						again = true
+						endpoint = api.Text(entrance, "endpoint")
+						return "", nil
+					}
 					if opened && !again && !lost {
 						left = "a bootstrap opened it before, and its admins decide since then"
 						if at == "" && problem != "" {
@@ -411,6 +423,13 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 						}
 						endpoint = api.Text(entrance, "endpoint")
 						return "", nil
+					}
+					if lost && !reopening {
+						recorded.Put(platform.BootstrapDeviceEntranceKey, "reopening:"+id)
+						if err := recorded.Write(); err != nil {
+							return "", err
+						}
+						reopening = true
 					}
 					put, err := b.Nodes.OpenDeviceEntrance(ctx, id)
 					if err != nil {
@@ -433,13 +452,19 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 				return nil
 			}
 			if left != "" {
+				if reopening {
+					recorded.Put(platform.BootstrapDeviceEntranceKey, id)
+					if err := recorded.Write(); err != nil {
+						return err
+					}
+				}
 				return engine.Skip(left)
 			}
-			recorded.Put(platform.BootstrapDeviceEntranceKey, id)
-			if err := recorded.Write(); err != nil {
-				return err
-			}
 			if elsewhere != "" {
+				recorded.Put(platform.BootstrapDeviceEntranceKey, id)
+				if err := recorded.Write(); err != nil {
+					return err
+				}
 				pc.Note("through " + elsewhere + " already")
 				return nil
 			}
@@ -448,6 +473,10 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 					"device needs a new config")
 			}
 			pc.Log("  devices call " + endpoint + " with UDP — a firewall in front of this host has to let it in")
+			recorded.Put(platform.BootstrapDeviceEntranceKey, id)
+			if err := recorded.Write(); err != nil {
+				return err
+			}
 			pc.Note(endpoint)
 			return nil
 		}}

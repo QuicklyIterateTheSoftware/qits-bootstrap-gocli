@@ -346,6 +346,39 @@ func TestDeviceEntranceIsOpenedAgainWhenTheHostJoinedAnew(t *testing.T) {
 
 	nodesWorldBreaks(t, unwrapped, len(unwrappedChanges))
 
+	// A kill right after reopening still tells the operator on the next run that every device needs a new config,
+	// and a subsequent rerun skips cleanly without repeating it.
+	reopenAt := slices.Index(unwrappedChanges, "let devices in") + 1
+	w = unwrapped(t)
+	w.breakAt, w.done = reopenAt, true
+	if err := w.run(nodesWorldPhases...); err == nil {
+		t.Fatal("expected the run broken right after reopening to fail")
+	}
+	w.breakAt, w.logs, w.skipped = 0, nil, nil
+	w.must(nodesWorldPhases...)
+	w.finished()
+	if len(w.skipped) != 0 || !strings.Contains(strings.Join(w.logs, "\n"), "every device needs a new config") {
+		t.Errorf("skipped %q, said %q", w.skipped, w.logs)
+	}
+	w.changes, w.logs, w.skipped = nil, nil, nil
+	w.must(nodesWorldPhases...)
+	if len(w.changes) != 0 || len(w.skipped) != 1 || strings.Contains(strings.Join(w.logs, "\n"), "every device needs a new config") {
+		t.Errorf("rerun changes %v, skipped %q, said %q", w.changes, w.skipped, w.logs)
+	}
+
+	// If an admin switches the entrance off after such a kill, the next run respects the admin and does not reopen it.
+	w = unwrapped(t)
+	w.breakAt, w.done = reopenAt, true
+	if err := w.run(nodesWorldPhases...); err == nil {
+		t.Fatal("expected the run broken right after reopening to fail")
+	}
+	w.breakAt, w.entrance, w.changes, w.logs, w.skipped = 0, "", nil, nil, nil
+	w.must(nodesWorldPhases...)
+	if w.entrance != "" || slices.Contains(w.changes, "let devices in") || len(w.skipped) != 1 ||
+		!strings.Contains(w.skipped[0], "its admins decide") {
+		t.Errorf("entrance %q, changes %v, skipped %q", w.entrance, w.changes, w.skipped)
+	}
+
 	// The state file of the first release of this phase.
 	w = unwrapped(t)
 	recorded := platform.NewBootstrapState(filepath.Join(w.temp, platform.BootstrapStateFileName))
@@ -417,8 +450,12 @@ func TestNetworkUseIsDoneOnlyWithTheAgentAndTheRoute(t *testing.T) {
 	w.must("network-use")
 
 	w.noRoute = true
-	nodesWorldFails(t, w.run("network-use"), "this host has no route to 10.231.0.0/20 over nodes0", "dev eth0",
+	err := w.run("network-use")
+	nodesWorldFails(t, err, "this host has no route to 10.231.0.0/20 over nodes0", "dev eth0",
 		"nodes-agent use off", "rerun the whole bootstrap")
+	if strings.Contains(err.Error(), "over nodes0: cache") {
+		t.Errorf("failure text ended in cache: %v", err)
+	}
 	if len(w.changes) != 0 {
 		t.Errorf("changes %v", w.changes)
 	}
