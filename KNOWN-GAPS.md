@@ -25,10 +25,6 @@ Functions are named rather than lines, because lines move.
   does not serve, seed-idp waits for its health and never falls back to the seed idp, so every
   rerun fails the same way. Where: `(*pipelinePhases).seedIdp` (`internal/phases/pipeline_seed_stack.go`).
   Shows in: C after a failed `seed-deploy-idp`.
-- **host-join never rejoins.** While the `qits-node-tunnel` unit is active and its target file
-  matches, host-join only waits. If the gateway's or network-access's keys changed, that wait times
-  out on every rerun. Where: `(*pipelinePhases).ensureJoined` (`internal/phases/pipeline_host_join.go`).
-  Shows in: A when those services came back with new keys.
 - **An agent that outlived Docker's data starts the services of before.** `node-agent` removes the
   entries of an earlier life only when it is about to join. An agent that is still installed, and joined
   at the real address, while Docker lost its services has already started them again from images that
@@ -64,7 +60,7 @@ Functions are named rather than lines, because lines move.
   (`internal/phases/pipeline_settings.go`). Shows in: C after a failure between the train and
   `cleanup-on`.
 - **Foreign targets: the host loses its registry route.** When the targets are judged somebody
-  else's, host-join is skipped, but `seed-deploy-artifacts-goservice` still removes the seed
+  else's, `network-share` and `network-use` are skipped, but `seed-deploy-artifacts-goservice` still removes the seed
   registry's port 443, so the host has no route to the registry. Where: `BootstrapPlan`
   (`internal/phases/bootstrap_plan.go`). Shows in: a run against a platform whose targets are not
   this host's.

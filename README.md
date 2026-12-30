@@ -166,13 +166,33 @@ bootstrap installs both before the first deployment. After `seed-names` it runs:
 | `node-agent` | installs the agent of the same build on this host and waits until it manages the swarm |
 | `nodes-takeover` | nodes-control takes over itself, postgres and the deployer, as they run. No task restarts |
 | `seed-deploy-*` | as before, `nodes-control` first |
-| `node-agent-home` | after `registry-tunnel`: joins the agent at `https://nodes.<domain>` and removes the temporary way |
+| `network-share`, `network-use` | the agent shares `qits-private`, and this host uses that share: see below |
+| `device-entrance` | people's devices come in through this host |
+| `seed-deploy-artifacts-goservice`, `registry-reached` | the registry leaves this host's 443, and this host reaches it in `qits-private` |
+| `node-agent-home` | joins the agent at `https://nodes.<domain>` and removes the temporary way |
 | `nodes-homes` | near the end: every service is nodes-control's, and none has a second copy |
 
 **The temporary way.** `nodes.<domain>` is answered inside the private network, and the host is not in
 it yet. Until `node-agent-home` the host reaches nodes-control through the container
 `qits-bootstrap-node-agent` (127.0.0.1:18091) and one marked line in `/etc/hosts`. A run that stopped
 leaves both, because the agent needs them; the next run removes them. `unwrap` does too.
+
+**This host's way into `qits-private`** (qits-5772). The services answer at their addresses in that Docker
+network, which the host has no route to. The agent shares the network (port 443, and names from qits-dns),
+and the host uses its own share: a trial of ten minutes first, which the bootstrap confirms once it has
+passed. A trial that nobody confirms ends by itself, so a run that stops there leaves nothing behind. The
+names come from the zone, as for everybody. The seed deploys write them until the train has deployed
+qits-egress: `nodes.<domain>` with the first one, `registry.qits.<domain>` with the registry's. Before that
+the registry's name has this host's public address. There is no `node.<domain>`.
+
+- What an admin set stays: more ports, another DNS, a share of another network (the run stops and says so).
+- `device-entrance` opens the entrance once and writes `DEVICE_ENTRANCE_OPENED` into the state file, so an admin
+  may close or move it. Without a public address it warns and goes on. Devices call a UDP port, which a
+  firewall in front of the host has to let in: `qits devices entrance show`.
+- Look at `qits nodes shares list` and, on the host, `sudo nodes-agent status`.
+- **A platform bootstrapped before** has the old VPN (`qits-network-access`, `qits-gateway`, `qits-node-tunnel`).
+  A rerun leaves it alone, and does nothing of the above while the VPN brings the host to the registry.
+  qits-4989 removes it. `unwrap` takes the program off a host that a bootstrap joined.
 
 **`unwrap` and the agent.** The agent makes every service again that disappears, so `unwrap` takes it off
 first. On a machine that has one, give `unwrap` the `QITS_DOMAIN` of the bootstrap: it removes only an
@@ -274,14 +294,10 @@ Five additions:
   — not every repository in the model has to be a submodule of this wrapper — and so does an EMPTY
   one, which is what git leaves at a gitlink whose submodule was never checked out. A directory that
   holds something and is not a checkout, or a refresh that fails, ends the run and names the fix.
-- **The platform host joins its own private network** (qits-2830). The script never had to: the
-  byte plane was public then. Since the registry moved behind the private network, every host pull
-  after the registry's seed deploy needs a `qits0` node tunnel, and a target this program declares
-  never runs the install line that would join it. So qits-network-access and qits-gateway are
-  seed-deployed, and `host-join` does what that install line's
-  `join_network` does on every other node, through a temporary forward.
-  `seed-deploy-artifacts-goservice` follows, and `registry-tunnel` waits until the registry answers
-  through the tunnel.
+- **The platform host gets its own way into the private network** (qits-2830, qits-5772). The script never
+  had to: the byte plane was public then. Since the registry moved behind the private network, every
+  host pull after the registry's seed deploy needs a route there, which nodes-control's agent makes
+  (see above).
 - **A machine with nothing on it is enough.** The script had to be run from a wrapper checkout, and
   so did the Java CLI at first: no checkout was "no wrapper directory at …" and a stopped boot. A
   cold machine cannot have one — the git host that would serve it is what the bootstrap creates —

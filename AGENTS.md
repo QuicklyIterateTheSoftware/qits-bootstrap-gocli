@@ -432,13 +432,13 @@ it.
   serving the progress page the whole time. (2) Bring the platform up as it
   runs in steady state: `seed-images-publish` puts each `model.SeedDeployed` application's
   seed build in the store as `qits/<application>:<real release tag>`, and `seed-deploy-*` (`internal/phases/pipeline_seed_deploy.go`) hands the
-  deployer that version at its manual door — qits-network-access, then qits-gateway (qits-3284,
-  in standby until its cutover; passed by while it has no release), directly before the edge, the
-  edge last, whose phase retires the ingress. qits-dns (qits-3256, D6) is seeded directly after
-  qits-events, because both edge resolvers forward to it. qits-public is a train deploy only. A Go
+  deployer that version at its manual door — nodes-control first, the registry last, once the host
+  has its way into the private network. The old VPN and qits-public are part of no boot (qits-5772):
+  `model.SupersededRepos` are read while the wrapper declares them, and move to `RetiredRepos` once
+  they are archived (qits-4989). A Go
   seed build resolves a pinned `qits-<app>-golden-masters` module from the provider's
   `golden-masters/` at that release, packed the way the CLI's contract packager publishes it. (3) `edge-ready`, then this host's target, with the
-  host joined to the private network before its runner (`host-join`, see the
+  host's way into the private network made before its runner starts (`network-use`, see the
   bullet below). qits-maintenance and qits-release are seed-deployed after the target, because
   the train needs both. (4) Only then the train: one qits-release request per publisher, then per
   deployable, in which the seed-deployed applications are deployed AGAIN from their release's
@@ -511,7 +511,7 @@ it.
   Hetzner through qits-egress and holds no token. The SEED edge alone talks to Hetzner directly —
   the swarm secret, `QITS_EDGE_ACME_HETZNER_TOKEN_FILE` and `QITS_EDGE_ACME_HETZNER_API_URL` in the
   stack file — because qits-egress is deployed by the train, which needs the certificate the seed
-  edge orders. qits-dns gets its own copy of `QITS_EDGE_DNS_NODE_ADDRESS` beside the edge's, and
+  edge orders. qits-dns gets no node address, because there is no `node.<domain>` (qits-5772), and
   qits-certificates its own `QITS_CERTIFICATES_ACME_ADDITIONAL_NAMES` beside the edge's extra SANs
   (qits-3256, qits-3273). **The edges forward to qits-dns and write no records, on every boot**:
   `QITS_EDGE_PRIVATE_DNS_FORWARD_TO=<env>-qits-dns:5300`,
@@ -699,20 +699,19 @@ it.
   `pipelineTargetDecision` (`internal/phases/pipeline_target.go`) is the one place that decides it, and its tests
   (`internal/phases/pipeline_target_test.go`) are the live
   platform's protection.
-- **The platform host joins its own private network, before the target's runner starts** (qits-2830). From `seed-deploy-edge` on, `registry.qits.<domain>` and every other private
-  name answer only inside WireGuard (qits-dns through the gateway's 100.96.0.1) — so every host-dockerd pull
-  after it (a warm rerun's runner image, every train deploy, rollbacks, runner rollovers) needs the
-  host's `qits0` node tunnel. `host-join` gets it the way an install line's `join_network` does:
-  a temporary `alpine/socat` forward on `qits-private` to `<env>-qits-network-access:8080`, the
-  helper fetched through it with the bootstrap's `qits:system` bearer, `qits-node-tunnel join` in
-  the host's namespaces, the forward removed in a `defer`; the bearer only ever an environment
-  NAME on a command line (`internal/phases/host_join.go`, `(*pipelinePhases).hostJoin` in `pipeline_host_join.go`). Then a bounded wait for the unit and a TCP connect to the
-  tunnel's resolver, 100.96.0.1:53, and a 401 from `https://registry.qits.<domain>/v2/` resolved by
-  it — neither dials the private edge, which qits-3261 retires (qits-3284). That is
-  why qits-network-access is seed-deployed directly before the edge, and why `target-localhost`
-  only declares and checks the runner image while `target-runner` waits for qits-dns, pulls and
-  starts it. No Go call
-  to qits-network-access: the helper is fetched by a host-side container, so there is no pact row.
+- **The platform host gets its way into the private network before the target's runner starts** (qits-2830,
+  qits-5772). From `seed-deploy-artifacts-goservice` on, `registry.qits.<domain>` answers only in
+  `qits-private`, so every host-dockerd pull after it needs a route there. nodes-control's agent makes it
+  (`internal/phases/pipeline_network.go`): `network-share`, `network-use` (a trial, then for good),
+  `device-entrance`, the registry's seed deploy, `registry-reached`. **The order is load-bearing**: after
+  `seed-deploy-dns`, which the share names; before the registry leaves the host's 443; and before
+  `node-agent-home`, because the agent confirms the trial over the temporary way. **The agent makes routes and
+  no names**: the seed deploys write `nodes.<domain>` and `registry.qits.<domain>` into the zone
+  (`seedRecord`), and the probe runs in the host's network, with its resolver. The seed containers dial
+  nodes-control at its alias, because a lookup before the record exists is remembered for up to an hour.
+  **A platform that still has the old VPN keeps it**: `oldVPNCarries` makes the first two phases stand aside.
+  There is no pact row for nodes-control (see `excludedPaths` in `callguard_test.go`); the fakes in
+  `pipeline_nodes_test.go` and `pipeline_network_test.go` have the shape of its golden masters.
   There is no `registry-mirrors` advice either — dockerd sends no credential to a mirror, so the
   entry gave no cache; preflight only says so when a daemon still names `mirror.qits.<domain>`.
 - **THE ADDRESS AND THE IDENTITY ARE ONE NAME NOW, and a copy of it is a silent 401.** They were
