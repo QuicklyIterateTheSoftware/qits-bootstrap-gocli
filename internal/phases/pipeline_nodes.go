@@ -427,15 +427,15 @@ func (p *pipelinePhases) joinNodeAgent(ctx context.Context, pc engine.PhaseConte
 // attempt: "" when there was no join token. Go names the host in every error of its resolver.
 //
 // THE CHECK LEAVES /etc/hosts OUT: node-agent-home has put its own line for the host back by the time a
-// person reads this, and `getent` as well as resolved's stub would answer from it. Every host has
-// resolvectl, as host.HostRefusals wants systemd-resolved.
+// person reads this, and `getent` as well as resolved's stub would answer from it. A container on Docker's
+// default network asks the DNS servers of the host itself, and of a host only docker and git are promised.
 func nodeAgentJoinAdvice(said, url, domain, env string) (cause, advice string) {
 	const runs = " nodes-control runs: it gave the join token."
 	host := nodeAgentHost(domain)
 	switch {
 	case strings.Contains(said, "lookup "+host):
-		return "This host cannot resolve " + host + "." + runs, "`resolvectl query --synthesize=no " +
-			host + "` on this host has to print an address. It asks DNS and leaves /etc/hosts out. Then rerun"
+		return "This host cannot resolve " + host + "." + runs, "`docker run --rm " + HostHelperImage + " nslookup " +
+			host + "` on this host has to print the address of " + host + ". It asks DNS and leaves /etc/hosts out. Then rerun"
 	case strings.Contains(said, nodeAgentNoAnswer):
 		return "This host does not reach nodes-control at " + url + "." + runs,
 			"The agent's words above say what the connection met. Rerun once that is mended"

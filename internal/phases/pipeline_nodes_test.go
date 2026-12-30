@@ -730,19 +730,19 @@ func TestNodeAgentJoinThatIsGivenUpNamesTheCauseFirst(t *testing.T) {
 	}{
 		"the name does not resolve": {proctest.Failed(noAnswer+": lookup nodes.qits-dev.eu on 127.0.0.53:53: no such host", "Nothing was changed"), nil,
 			"This host cannot resolve nodes.qits-dev.eu. nodes-control runs: it gave the join token.",
-			[]string{"`resolvectl query --synthesize=no nodes.qits-dev.eu`", "no such host"}, []string{service, "getent"}},
+			[]string{"`docker run --rm alpine:3 nslookup nodes.qits-dev.eu`", "no such host"}, []string{service, "getent"}},
 		"no connection": {proctest.Failed(noAnswer+" 10.0.0.1:443: connect: connection refused", "Nothing was changed"), nil,
 			"This host does not reach nodes-control at https://nodes.qits-dev.eu. nodes-control runs: it gave the join token.",
-			[]string{"connection refused"}, []string{service, "resolvectl"}},
+			[]string{"connection refused"}, []string{service, "nslookup"}},
 		"another name does not resolve": {proctest.Failed(noAnswer + ": lookup proxy.example on 127.0.0.53:53: no such host"), nil,
 			"This host does not reach nodes-control at https://nodes.qits-dev.eu. nodes-control runs: it gave the join token.",
-			nil, []string{service, "resolvectl"}},
+			nil, []string{service, "nslookup"}},
 		"not ready": {proctest.Failed("nodes-agent: the control service is not ready. Nothing was changed. Run the line again in a minute"), nil,
-			"nodes-control is not ready.", []string{service}, []string{"resolvectl"}},
+			"nodes-control is not ready.", []string{service}, []string{"nslookup"}},
 		"no token": {proctest.OK(), &api.Response{Status: 503, Body: "starting"}, "nodes-control is not ready.",
-			[]string{service, "gave no join token: 503: starting"}, []string{"resolvectl"}},
+			[]string{service, "gave no join token: 503: starting"}, []string{"nslookup"}},
 		"no answer to the request for a token": {proctest.OK(), &api.Response{Body: "connection refused"}, "nodes-control is not ready.",
-			[]string{service, "gave no join token: no answer (connection refused)"}, []string{"resolvectl"}},
+			[]string{service, "gave no join token: no answer (connection refused)"}, []string{"nslookup"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newNodesWorld(t)
