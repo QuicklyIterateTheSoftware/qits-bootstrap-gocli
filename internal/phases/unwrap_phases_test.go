@@ -221,17 +221,30 @@ func TestUnwrapANetworkThatStaysIsAWarningWithTheWayOut(t *testing.T) {
 	}
 }
 
-// Cancelled while it waits, with the real pause: no second attempt, and no advice about a network that
-// was not waited for.
+// Cancelled while docker removes, or while it waits, with the real pause: no second attempt, no other
+// network, and not a word that docker did not say.
 func TestUnwrapThatIsCancelledStopsWaitingForANetwork(t *testing.T) {
+	const found = "  qits-net, qits_private"
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	pc, asked, err := unwrapNetworks(ctx, t, nil, false, func(string, int) proc.ProcessResult {
 		cancel()
-		return proctest.Failed(unwrapHeld)
+		return proctest.Failed()
 	})
-	if !errors.Is(err, context.Canceled) || asked["qits-net"] != 1 || asked["qits_private"] > 1 || unwrapCount(pc.logs, "!! ") != 0 {
-		t.Errorf("%v, asked %v, said %q", err, asked, pc.logs)
+	if !errors.Is(err, context.Canceled) || asked["qits-net"] != 1 || asked["qits_private"] != 0 ||
+		strings.Join(pc.logs, "|") != found || len(pc.statuses) != 0 {
+		t.Errorf("while it removes: %v, asked %v, said %q, %q", err, asked, pc.logs, pc.statuses)
+	}
+
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	pc, asked, err = unwrapNetworks(ctx, t, func(ctx context.Context) error {
+		cancel()
+		return unwrapPause(ctx)
+	}, false, func(string, int) proc.ProcessResult { return proctest.Failed(unwrapHeld) })
+	if !errors.Is(err, context.Canceled) || asked["qits-net"] != 1 || asked["qits_private"] != 0 ||
+		strings.Join(pc.logs, "|") != found+"|  qits-net is not free yet: "+unwrapHeld {
+		t.Errorf("while it waits: %v, asked %v, said %q", err, asked, pc.logs)
 	}
 }
 

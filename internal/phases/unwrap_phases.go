@@ -727,6 +727,9 @@ func unwrapRetrying(attempt func() proc.ProcessResult, attempts int, pause func(
 // command is the library builder for one item's removal (qits-2212). The items are read back off
 // docker's own listings, and a name the builder refuses — one that would read as a flag — is kept
 // and counted, never handed to docker.
+//
+// Once the run is cancelled, docker is asked for nothing more. What is left counts as not removed, and
+// nothing is said about it: there is no reason of docker's to give.
 func (u *unwrapPhases) remove(ctx context.Context, pc engine.PhaseContext, items []string, attempts int,
 	command func(string) ([]string, error)) unwrapSwept {
 	var swept unwrapSwept
@@ -734,6 +737,10 @@ func (u *unwrapPhases) remove(ctx context.Context, pc engine.PhaseContext, items
 		if u.dryRun {
 			swept.removed++
 			pc.Log("  would remove " + item)
+			continue
+		}
+		if ctx.Err() != nil {
+			swept.stayed = append(swept.stayed, item)
 			continue
 		}
 		args, err := command(item)
@@ -746,7 +753,7 @@ func (u *unwrapPhases) remove(ctx context.Context, pc engine.PhaseContext, items
 		result := unwrapRetrying(func() proc.ProcessResult {
 			return u.boot.Docker.Run(ctx, proc.CmdOf(args).WithTimeout(5*time.Minute), nil)
 		}, attempts, func(refused proc.ProcessResult) error {
-			if !waiting {
+			if !waiting && ctx.Err() == nil {
 				waiting = true
 				pc.Log("  " + item + " is not free yet: " + refused.TailText(1))
 				pc.Status("waiting for " + item + " to be free, up to " +
@@ -762,7 +769,9 @@ func (u *unwrapPhases) remove(ctx context.Context, pc engine.PhaseContext, items
 			pc.Log("  removed " + item)
 		} else {
 			swept.stayed = append(swept.stayed, item)
-			pc.Log("  kept " + item + ": " + result.TailText(1))
+			if ctx.Err() == nil {
+				pc.Log("  kept " + item + ": " + result.TailText(1))
+			}
 		}
 	}
 	return swept
