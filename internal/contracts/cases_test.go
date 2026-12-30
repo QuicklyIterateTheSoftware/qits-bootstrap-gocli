@@ -28,6 +28,7 @@ import (
 	systemgm "qits.wohlben.eu/qits-system-golden-masters"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
+	nodescontrolgm "qits.wohlben.eu/qits-bootstrap-gocli/internal/contracts/foreign/nodescontrol"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/phases"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/ui"
 )
@@ -86,10 +87,11 @@ var (
 	artifacts    = provider{"qits-artifacts-goservice", artifactsgm.FS}
 	system       = provider{"qits-system-goservice", systemgm.FS}
 	certificates = provider{"qits-certificates-service", certificatesgm.FS}
+	nodesControl = provider{"nodes-control-goservice", nodescontrolgm.FS}
 )
 
-// providers are every provider the bootstrap calls, in the Java table's order.
-var providers = []provider{projects, events, release, maintenance, deployments, idp, githost, artifacts, system, certificates}
+// providers are every provider the bootstrap calls, in the Java table's order, and nodes-control.
+var providers = []provider{projects, events, release, maintenance, deployments, idp, githost, artifacts, system, certificates, nodesControl}
 
 // phase is the qits-trigger of a phase of the bootstrap command.
 func phase(name string) contracts.Trigger { return command("qits-bootstrap bootstrap: " + name) }
@@ -864,7 +866,7 @@ func rows() []row {
 			a, err := systemAPI(base).Greenlight(ctx, op.Params["targetId"])
 			return status(a, err, 200)
 		})
-	return out
+	return append(out, nodesControlRows()...)
 }
 
 func errorOr(err, otherwise error) error {

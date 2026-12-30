@@ -714,8 +714,9 @@ it.
   an agent that is cut off, so `network-use` also asks the host for the route. **The entrance is opened again
   only when nodes-control says that this host's new keys or its leaving switched it off** (`entranceLostWith`),
   never because it is off.
-  There is no pact row for nodes-control (see `excludedPaths` in `callguard_test.go`); the fakes in
-  `pipeline_nodes_test.go` and `pipeline_network_test.go` have the shape of its golden masters.
+  The pact with nodes-control is made from a copy of its golden masters
+  (`internal/contracts/foreign/nodescontrol`, refreshed by hand); the fakes in `pipeline_nodes_test.go` and
+  `pipeline_network_test.go` have their shape.
   There is no `registry-mirrors` advice either — dockerd sends no credential to a mirror, so the
   entry gave no cache; preflight only says so when a daemon still names `mirror.qits.<domain>`.
 - **THE ADDRESS AND THE IDENTITY ARE ONE NAME NOW, and a copy of it is a silent 401.** They were

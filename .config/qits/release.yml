@@ -32,3 +32,5 @@ contracts:
     qits-projects-goservice: { packages: [maven] }
     qits-release-service: { packages: [maven] }
     qits-system-goservice: { packages: [maven] }
+    # Of the project nodes, whose own release verifies it.
+    nodes-control-goservice: { packages: [maven] }
