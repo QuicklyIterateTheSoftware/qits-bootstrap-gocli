@@ -405,6 +405,8 @@ func invoke(t *testing.T, base string, client reflect.Value, name string, method
 			args = append(args, reflect.ValueOf(api.WorkstationCredential{IdpURL: base + "/idp", Audience: "qits-platform", RefreshToken: "r"}))
 		case in == durationType:
 			args = append(args, reflect.ValueOf(time.Second))
+		case in == reflect.TypeOf([]string{}):
+			args = append(args, reflect.ValueOf([]string{"443/tcp"}))
 		case in.Kind() == reflect.String:
 			args = append(args, reflect.ValueOf(fmt.Sprintf("p%d", index)).Convert(in))
 		case in.Kind() == reflect.Int:

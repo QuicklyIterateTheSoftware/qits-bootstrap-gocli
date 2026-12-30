@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 )
 
 // NodesAPI is nodes-control (qits-5767), the control service of the nodes network: the machines, the
@@ -48,6 +49,52 @@ func (n *NodesAPI) Swarms(ctx context.Context) (Response, error) { return n.get(
 // Services is GET /nodes/api/services: an array of the services that nodes-control runs.
 func (n *NodesAPI) Services(ctx context.Context) (Response, error) {
 	return n.get(ctx, "/api/services")
+}
+
+// Shares is GET /nodes/api/shares: an object with the networks that nodes share, each with the nodes that
+// use it.
+func (n *NodesAPI) Shares(ctx context.Context) (Response, error) { return n.get(ctx, "/api/shares") }
+
+// PutShare is PUT /nodes/api/nodes/{node}/share: node shares a network of its swarm, so that other
+// nodes and the machine itself reach the services in it. The same share again changes nothing.
+func (n *NodesAPI) PutShare(ctx context.Context, node, network, subnet string, ports []string, dns string) (Response, error) {
+	return n.put(ctx, "/api/nodes/"+PathEncode(node)+"/share", Object("network", network, "subnet", subnet,
+		"ports", Verbatim("["+strings.Join(ports, ",")+"]"), "dns", dns))
+}
+
+// TryShare is PUT /nodes/api/nodes/{node}/shares/{sharer} with a trial: node uses the network that sharer
+// shares for so many seconds, and for longer only once ConfirmShare says so.
+func (n *NodesAPI) TryShare(ctx context.Context, node, sharer string, seconds int) (Response, error) {
+	return n.put(ctx, sharePath(node, sharer), Object("state", "trial", "seconds", Verbatim(itoa(seconds))))
+}
+
+// ConfirmShare is the same door with on: node goes on using the network after the trial, which has
+// passed.
+func (n *NodesAPI) ConfirmShare(ctx context.Context, node, sharer, trial string) (Response, error) {
+	return n.put(ctx, sharePath(node, sharer), Object("state", "on", "id", trial))
+}
+
+func sharePath(node, sharer string) string {
+	return "/api/nodes/" + PathEncode(node) + "/shares/" + PathEncode(sharer)
+}
+
+// DeviceEntrance is GET /nodes/api/device-entrance: the node that devices connect through, null when no
+// device can.
+func (n *NodesAPI) DeviceEntrance(ctx context.Context) (Response, error) {
+	return n.get(ctx, "/api/device-entrance")
+}
+
+// OpenDeviceEntrance is PUT /nodes/api/device-entrance: devices connect through node.
+func (n *NodesAPI) OpenDeviceEntrance(ctx context.Context, node string) (Response, error) {
+	return n.put(ctx, "/api/device-entrance", Object("node", node))
+}
+
+func (n *NodesAPI) put(ctx context.Context, path, body string) (Response, error) {
+	h, err := n.headers()
+	if err != nil {
+		return Response{}, err
+	}
+	return n.http.PutJSON(ctx, n.base+path, body, h), nil
 }
 
 // WithdrawService is DELETE /nodes/api/services/{id}: 202 while it is being removed, 204 when it is
