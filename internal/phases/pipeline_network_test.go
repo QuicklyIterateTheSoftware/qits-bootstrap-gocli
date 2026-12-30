@@ -288,6 +288,16 @@ func TestDeviceEntranceIsOpenedOnce(t *testing.T) {
 		t.Errorf("changes %v", w.changes)
 	}
 
+	// Closed since a bootstrap of the first release, which recorded 1 and no id.
+	if err := os.WriteFile(filepath.Join(w.temp, platform.BootstrapStateFileName),
+		[]byte(platform.BootstrapDeviceEntranceKey+"=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.must("device-entrance")
+	if len(w.changes) != 0 || w.entrance != "" {
+		t.Errorf("changes %v", w.changes)
+	}
+
 	w = readyForNetwork(t)
 	w.entrance = "elsewhere"
 	w.must("device-entrance")
