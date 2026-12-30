@@ -67,7 +67,7 @@ func rerun(t *testing.T, services []string, deployerReleased, reached bool, depl
 			return proctest.OK(tasks...)
 		}
 		if strings.HasPrefix(line, "docker service ls -q --filter label="+platform.PrivateEdgeAppNameLabel+"=qits-artifacts-goservice") {
-			return proctest.OK("svc-registry")
+			return proctest.OK("svcregistry")
 		}
 		if strings.HasPrefix(line, "docker service ls") {
 			if strings.Contains(line, "label=qits.platform.deployments.deployment") {
@@ -96,7 +96,7 @@ func rerun(t *testing.T, services []string, deployerReleased, reached bool, depl
 		if strings.HasPrefix(line, "docker network inspect") && strings.HasSuffix(line, " "+PrivateNetwork) && strings.Contains(line, "{{.Id}}") {
 			return proctest.OK("ovl0123456789")
 		}
-		if strings.HasPrefix(line, "docker service inspect") && strings.HasSuffix(line, "svc-registry") {
+		if strings.HasPrefix(line, "docker service inspect") && strings.HasSuffix(line, "svcregistry") {
 			return proctest.OK("ovl0123456789 " + pipelineTestEnvIdpVIP + "/20")
 		}
 		if strings.Contains(line, "curlimages/curl") {
