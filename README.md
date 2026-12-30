@@ -348,8 +348,8 @@ The release gate is go-library's `build and test` (go vet and gotestsum, with CG
 this repository's own (`.config/qits/release-steps.yml`):
 
 - **check the seeds' sibling files**: clones main of the wrapper, of every submodule and of the two
-  repositories of nodes-control from the node's git mirror and runs `TestSeedSiblings` on them, so a file a sibling moved stops the next
+  repositories of nodes-control from GitHub (`https://github.com/QuicklyIterateTheSoftware`) and runs `TestSeedSiblings` on them, so a file a sibling moved stops the next
   release here rather than the next bootstrap.
-- **build without the platform registry**: runs `docker/cold-build.sh` against the node's git mirror
+- **build without the platform registry**: runs `docker/cold-build.sh` against GitHub
   with an empty Go module cache, and fails when the binary is missing or the build fetched any
   `qits.wohlben.eu` module.

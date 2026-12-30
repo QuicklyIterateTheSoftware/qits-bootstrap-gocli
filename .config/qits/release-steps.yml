@@ -16,8 +16,8 @@
 # sources, and the release tags of the platform's Go modules. A repository that needs a login fails
 # the step, because a bootstrap would stop on it.
 #
-# NO TOKEN: a build step gets none, so the siblings come from the node's git mirror. A target without
-# a healthy mirror gives the step no QITS_NODE_GIT_URL, and the step then fails and says so.
+# NO TOKEN: every clone comes publicly from https://github.com/QuicklyIterateTheSoftware, matching
+# what a bare machine clones.
 build:
   # 3000 MB: the Java step's figure, not yet measured for Go: one go test of one package. The clones
   # hold no blobs but the ones read.
@@ -26,26 +26,22 @@ build:
     timeout: 1200
     script: |
       set -eu
-      node_git=${QITS_NODE_GIT_URL:?this step reads the siblings from the git mirror of the node, and the lease named none: the mirror of this target is missing or unhealthy}
-      repository_url=${QITS_CI_REPOSITORY_URL:?this step was given no repository url, so no sibling is addressable}
-      repo_path=${repository_url#https://*/}
-      project_seg=${repo_path#git/}
-      project_seg=${project_seg%%/*}
-      origin_parent="${node_git%/}/$project_seg"
+      origin_parent="https://github.com/QuicklyIterateTheSoftware"
+      export GIT_TERMINAL_PROMPT=0
 
       # Outside the worktree: the clones are no part of what is released.
       siblings="${QITS_STEP_TMP:-$(mktemp -d)}/siblings"
 
       # main with every tag, and no blob: git fetches the few files the check reads when it reads
       # them. No --single-branch: it leaves out a tag that is not on main. Three attempts, because
-      # a mirror that fetches from the git host can time out once.
+      # a transient network or GitHub error must not fail the whole step.
       clone_main() {
         attempt=1
         while ! timeout 180 git clone -q --filter=blob:none --branch main \
-                  "${3:-$origin_parent}/$1" "$2"; do
+                  "$origin_parent/$1" "$2"; do
           rm -rf "$2"
           if [ "$attempt" -ge 3 ]; then
-            echo "cannot clone main of $1 from ${3:-$origin_parent}/$1" >&2
+            echo "cannot clone main of $1 from $origin_parent/$1" >&2
             return 1
           fi
           echo "cloning $1 failed (attempt $attempt of 3); trying again in 5s" >&2
@@ -75,9 +71,10 @@ build:
       done
       echo "cloned main of the wrapper and of its $count submodules"
       # The repositories of other projects that the bootstrap builds (model.FurtherProjects, qits-5767).
-      # No wrapper of ours names them; the test looks for them below services/.
-      clone_main nodes-control-goservice "$siblings/services/nodes-control-goservice" "${node_git%/}/nodes"
-      clone_main public-ingress-golib "$siblings/services/public-ingress-golib" "${node_git%/}/public"
+      # No wrapper of ours names them; the test looks for them below services/. All three projects'
+      # public repositories live directly under the same GitHub organisation.
+      clone_main nodes-control-goservice "$siblings/services/nodes-control-goservice"
+      clone_main public-ingress-golib "$siblings/services/public-ingress-golib"
 
       # The modules come from the shared cache the archetype's `go modules` step filled. -v: the
       # cases that wait for a phase not ported yet skip and say which, and the log should show it.
@@ -89,9 +86,13 @@ build:
   # no qits.wohlben.eu module at all, so a platform module the build needs and the script does not
   # clone stops this step.
   #
-  # What it does not prove: the Docker build itself (a step has no builder), that GitHub serves the
-  # library to everybody (it comes from the node's git mirror), and that proxy.golang.org has every
-  # third-party module (they come through the GOPROXY the lease gives, the platform's cache of it).
+  # Because QITS_ORG_URL is left unset, docker/cold-build.sh uses its default
+  # https://github.com/QuicklyIterateTheSoftware, so this step also proves GitHub serves the pinned
+  # qits-integrations-golib release tag without credentials.
+  #
+  # What it does not prove: the Docker build itself (a step has no builder), and that
+  # proxy.golang.org has every third-party module (they come through the GOPROXY the lease gives,
+  # the platform's cache of it).
   #
   # 3000 MB: not yet measured; one go build of one static binary.
   - name: build without the platform registry
@@ -99,11 +100,8 @@ build:
     timeout: 1200
     script: |
       set -eu
-      node_git=${QITS_NODE_GIT_URL:?this step reads the siblings from the git mirror of the node, and the lease named none: the mirror of this target is missing or unhealthy}
-      repository_url=${QITS_CI_REPOSITORY_URL:?this step was given no repository url, so no sibling is addressable}
-      project_seg=${repository_url#https://*/}
-      project_seg=${project_seg#git/}
-      export QITS_ORG_URL="${node_git%/}/${project_seg%%/*}"
+      unset QITS_ORG_URL
+      export GIT_TERMINAL_PROMPT=0
 
       # The files the image copies. Outside the worktree, so nothing another step left in target/
       # helps.
