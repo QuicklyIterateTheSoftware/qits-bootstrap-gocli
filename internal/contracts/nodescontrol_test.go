@@ -130,6 +130,11 @@ func nodesControlRows() []row {
 			a, err := share(ctx, n, op)
 			return refused(a, err, "no-such-network")
 		}))
+	refusal(add(phase("network-share (no manager yet)"), "a shared network, and a node that has not joined"+admin, "putShare", nil,
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := share(ctx, n, op)
+			return refused(a, err, "no-manager")
+		}))
 
 	r = add(phase("network-share, network-use"), "a shared network whose trial has passed"+admin, "listShares",
 		[]string{"$.shares[*].node.id", "$.shares[*].network", "$.shares[*].subnet", "$.shares[*].ports", "$.shares[*].dns",
@@ -166,6 +171,11 @@ func nodesControlRows() []row {
 		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
 			a, err := try(ctx, n, op)
 			return refused(a, err, "already-on")
+		}))
+	refusal(add(phase("network-use, the trial (not joined yet)"), "a shared network, and a node that has not joined"+admin, "putShareUse", nil,
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := try(ctx, n, op)
+			return refused(a, err, "not-joined")
 		}))
 	const trial = "00000000-0000-4000-8000-0000000000aa"
 	r = add(phase("network-use, for good (the trial is over)"), "a shared network whose trial has expired"+admin, "putShareUse", nil,
@@ -207,6 +217,21 @@ func nodesControlRows() []row {
 		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
 			a, err := open(ctx, n, op)
 			return refused(a, err, "no-public-address")
+		}))
+	refusal(add(phase("device-entrance (not joined yet)"), "a target that has not joined"+admin, "putDeviceEntrance", nil,
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := open(ctx, n, op)
+			return refused(a, err, "not-joined")
+		}))
+	refusal(add(phase("device-entrance (no shared DNS yet)"), "a network that can be shared, asked by an admin about its node", "putDeviceEntrance", nil,
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := open(ctx, n, op)
+			return refused(a, err, "no-shared-dns")
+		}))
+	refusal(add(phase("device-entrance (at another node)"), "an entrance for devices"+admin, "putDeviceEntrance", nil,
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := n.OpenDeviceEntrance(ctx, op.Params["other"])
+			return refused(a, err, "entrance-elsewhere")
 		}))
 
 	// Direct node creation, agent mirror, and memory allotments (qits-5922).
