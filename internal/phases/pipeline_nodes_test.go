@@ -73,6 +73,7 @@ type nodesWorld struct {
 	gone       bool            // nodes-control has nobody to ask, and removes an entry at once
 	forgotten  int             // so many moves are answered with 202 and forgotten
 	noRegistry bool            // the deployer's database is not there
+	noToken    bool            // nodes-control gives no join token
 
 	// changes is every command and call that changed something.
 	changes []string
@@ -335,6 +336,9 @@ func (w *nodesWorld) serve() *apitest.Canned {
 		})
 	}
 	nodes("POST", "/api/join-tokens", func() api.Response {
+		if w.noToken {
+			return api.Response{Status: 503, Body: "starting"}
+		}
 		w.tokens++
 		return api.Response{Status: 201, Body: `{"token":"join-secret-` + strconv.Itoa(w.tokens) + `","line":"curl join-secret-` +
 			strconv.Itoa(w.tokens) + `"}`}
@@ -685,6 +689,51 @@ func TestNodeAgentAtHomeWithoutATunnelTakesTheWayAgain(t *testing.T) {
 	w.hostsLine, w.forward, w.connected = true, true, true
 	w.must("node-agent")
 	w.finished()
+}
+
+// A JOIN THAT IS GIVEN UP NAMES THE CAUSE FIRST. The agent's text proves that nodes-control gave a token, so
+// only a nodes-control that is not ready sends the reader to its service.
+func TestNodeAgentJoinThatIsGivenUpNamesTheCauseFirst(t *testing.T) {
+	const noAnswer = `nodes-agent: the control service does not answer: Get "https://nodes.qits-dev.eu/q/health/ready": dial tcp`
+	const service = "docker service ps prod-nodes-control"
+	for name, c := range map[string]struct {
+		says     proc.ProcessResult
+		noToken  bool
+		first    string
+		has, not []string
+	}{
+		"the name does not resolve": {proctest.Failed(noAnswer+": lookup nodes.qits-dev.eu on 127.0.0.53:53: no such host", "Nothing was changed"), false,
+			"This host cannot resolve nodes.qits-dev.eu. nodes-control runs: it gave the join token.",
+			[]string{"getent hosts nodes.qits-dev.eu", "no such host"}, []string{service}},
+		"no connection": {proctest.Failed(noAnswer+" 10.0.0.1:443: connect: connection refused", "Nothing was changed"), false,
+			"This host does not reach nodes-control at https://nodes.qits-dev.eu. nodes-control runs: it gave the join token.",
+			[]string{"connection refused"}, []string{service, "getent"}},
+		"another name does not resolve": {proctest.Failed(noAnswer + ": lookup proxy.example on 127.0.0.53:53: no such host"), false,
+			"This host does not reach nodes-control at https://nodes.qits-dev.eu. nodes-control runs: it gave the join token.",
+			nil, []string{service, "getent"}},
+		"not ready": {proctest.Failed("nodes-agent: the control service is not ready. Nothing was changed. Run the line again in a minute"), false,
+			"nodes-control is not ready.", []string{service}, []string{"getent"}},
+		"no token": {proctest.OK(), true, "nodes-control is not ready.", []string{service, "gave no join token: 503: starting"}, []string{"getent"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newNodesWorld(t)
+			w.must("nodes-control", "node-agent", "nodes-takeover")
+			w.noToken = c.noToken
+			for range 10000 {
+				w.joinSays = append(w.joinSays, c.says)
+			}
+			err := w.run("node-agent-home")
+			nodesWorldFails(t, err, append(c.has, "gave up waiting", "Nothing on the host was changed by the join")...)
+			if first, _, _ := strings.Cut(err.Error(), "\n"); first != c.first {
+				t.Errorf("the first line is %q", first)
+			}
+			for _, word := range c.not {
+				if strings.Contains(err.Error(), word) {
+					t.Errorf("%q in: %v", word, err)
+				}
+			}
+		})
+	}
 }
 
 // KEPT VOLUMES ON A MACHINE THAT WAS SET UP AGAIN: what Docker lacks is withdrawn before the agent joins, and

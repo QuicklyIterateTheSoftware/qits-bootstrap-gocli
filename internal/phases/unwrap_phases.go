@@ -72,8 +72,9 @@ type unwrapPhases struct {
 	withVolumes     bool
 	withDataVolumes bool
 	dryRun          bool
-	// pause is the wait between two attempts of a removal; a test passes one that does not sleep.
-	pause func()
+	// pause is the wait between two attempts of a removal, and an error when the run was cancelled; a
+	// test passes one that does not sleep.
+	pause func(ctx context.Context) error
 }
 
 // unwrapKeep is KEPT WHATEVER ELSE MATCHES, and checked before anything is deleted.
@@ -282,10 +283,10 @@ func (u *unwrapPhases) services() engine.Phase {
 			return engine.Skip("no qits services")
 		}
 		pc.Log("  " + strconv.Itoa(len(items)) + " service(s)")
-		u.remove(ctx, pc, items, 1, func(name string) ([]string, error) {
+		swept := u.remove(ctx, pc, items, 1, func(name string) ([]string, error) {
 			return unwrapArgv.ServiceRmReferences([]string{name})
 		})
-		pc.Note(u.done(len(items)))
+		pc.Note(u.done(pc, swept, ""))
 		return nil
 	}}
 }
@@ -322,10 +323,10 @@ func (u *unwrapPhases) containers() engine.Phase {
 			return engine.Skip("no qits containers")
 		}
 		pc.Log("  " + strconv.Itoa(len(items)) + " container(s)")
-		u.remove(ctx, pc, items, 1, func(id string) ([]string, error) {
+		swept := u.remove(ctx, pc, items, 1, func(id string) ([]string, error) {
 			return unwrapArgv.RmReferences([]string{id})
 		})
-		pc.Note(u.done(len(items)))
+		pc.Note(u.done(pc, swept, ""))
 		return nil
 	}}
 }
@@ -337,8 +338,8 @@ func (u *unwrapPhases) volumes() engine.Phase {
 			return engine.Skip("no qits-* volumes")
 		}
 		pc.Log("  " + strings.Join(names, ", "))
-		u.remove(ctx, pc, names, 1, unwrapArgv.VolumeRm)
-		pc.Note(u.done(len(names)))
+		swept := u.remove(ctx, pc, names, 1, unwrapArgv.VolumeRm)
+		pc.Note(u.done(pc, swept, ""))
 		return nil
 	}}
 }
@@ -369,8 +370,8 @@ func (u *unwrapPhases) dataVolumes() engine.Phase {
 				return engine.Skip("no data volumes; " + strconv.Itoa(len(kept)) + " kept")
 			}
 			pc.Log("  removing " + strconv.Itoa(len(going)) + ": " + strings.Join(going, ", "))
-			u.remove(ctx, pc, going, 1, unwrapArgv.VolumeRm)
-			pc.Note(u.done(len(going)) + ", " + strconv.Itoa(len(kept)) + " kept")
+			swept := u.remove(ctx, pc, going, 1, unwrapArgv.VolumeRm)
+			pc.Note(u.done(pc, swept, "") + ", " + strconv.Itoa(len(kept)) + " kept")
 			return nil
 		}}
 }
@@ -514,8 +515,13 @@ func (u *unwrapPhases) networks() engine.Phase {
 			return engine.Skip("no qits networks")
 		}
 		pc.Log("  " + strings.Join(items, ", "))
-		u.remove(ctx, pc, items, unwrapNetworkAttempts, unwrapArgv.NetworkRm)
-		pc.Note(u.done(len(items)))
+		swept := u.remove(ctx, pc, items, unwrapNetworkAttempts, unwrapArgv.NetworkRm)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		stayed := strings.Join(swept.stayed, " ")
+		pc.Note(u.done(pc, swept, ". `docker network inspect "+stayed+"` shows what holds it, and then `docker "+
+			"network rm "+stayed+"` removes it. The next bootstrap reuses a network that stays"))
 		return nil
 	}}
 }
@@ -550,10 +556,10 @@ func (u *unwrapPhases) images() engine.Phase {
 			return engine.Skip("no qits images")
 		}
 		pc.Log("  " + strconv.Itoa(len(refs)) + " image(s)")
-		u.remove(ctx, pc, refs, 1, func(ref string) ([]string, error) {
+		swept := u.remove(ctx, pc, refs, 1, func(ref string) ([]string, error) {
 			return unwrapArgv.RmiForce([]string{ref})
 		})
-		pc.Note(u.done(len(refs)))
+		pc.Note(u.done(pc, swept, ""))
 		return nil
 	}}
 }
@@ -630,27 +636,43 @@ func unwrapIsPlatformName(name string) bool {
 	return strings.HasPrefix(name, "qits-") || strings.Contains(name, "-qits-") || strings.HasPrefix(name, "qits_")
 }
 
-func (u *unwrapPhases) done(count int) string {
-	if u.dryRun {
-		return strconv.Itoa(count) + " would go"
-	}
-	return strconv.Itoa(count) + " removed"
+// unwrapSwept is what one sweep did: how many it removed, or would in a dry run, and what is still there.
+type unwrapSwept struct {
+	removed int
+	stayed  []string
 }
 
-// AN OVERLAY LETS ITS ENDPOINTS GO A MOMENT AFTER THE CONTAINERS DO. Measured: a network is
-// removable about a second after the stack is down, and until then `network rm` answers "has
-// active endpoints". So the network sweep asks a few times over a short window rather than
-// reporting a failure that a person would only repeat by hand. Every attempt is a line.
+// done is the sweep's note. What stayed is a warning with the same count, as a warned phase shows its
+// warning and not its note; advice is what to do about it.
+func (u *unwrapPhases) done(pc engine.PhaseContext, swept unwrapSwept, advice string) string {
+	if u.dryRun {
+		return strconv.Itoa(swept.removed) + " would go"
+	}
+	note := strconv.Itoa(swept.removed) + " removed"
+	if len(swept.stayed) > 0 {
+		note += ", " + strconv.Itoa(len(swept.stayed)) + " not removed"
+		pc.Warn(note + advice)
+	}
+	return note
+}
+
+// AN OVERLAY LETS ITS ENDPOINTS GO A WHILE AFTER THE CONTAINERS DO, and until then `network rm` answers
+// "has active endpoints". So the network sweep asks for up to a minute rather than reporting a failure
+// that a person would only repeat by hand. The minute is a choice: qits-private was still held after
+// 4 s in the trial of qits-5767, and nobody measured how long.
 const (
-	unwrapNetworkAttempts = 6
-	unwrapNetworkPause    = 500 * time.Millisecond
+	unwrapNetworkAttempts = 60
+	unwrapNetworkPause    = time.Second
 )
 
-// unwrapRetrying retries while the answer is a failure, up to attempts times, pausing between.
-func unwrapRetrying(attempt func() proc.ProcessResult, attempts int, pause func()) proc.ProcessResult {
+// unwrapRetrying retries while the answer is a failure, up to attempts times. pause is told the failure,
+// and its error ends the attempts.
+func unwrapRetrying(attempt func() proc.ProcessResult, attempts int, pause func(proc.ProcessResult) error) proc.ProcessResult {
 	result := attempt()
 	for left := attempts - 1; left > 0 && !result.OK(); left-- {
-		pause()
+		if pause(result) != nil {
+			break
+		}
 		result = attempt()
 	}
 	return result
@@ -662,38 +684,54 @@ func unwrapRetrying(attempt func() proc.ProcessResult, attempts int, pause func(
 // docker's own listings, and a name the builder refuses — one that would read as a flag — is kept
 // and counted, never handed to docker.
 func (u *unwrapPhases) remove(ctx context.Context, pc engine.PhaseContext, items []string, attempts int,
-	command func(string) ([]string, error)) {
-	failed := 0
+	command func(string) ([]string, error)) unwrapSwept {
+	var swept unwrapSwept
 	for _, item := range items {
 		if u.dryRun {
+			swept.removed++
 			pc.Log("  would remove " + item)
 			continue
 		}
 		args, err := command(item)
 		if err != nil {
-			failed++
+			swept.stayed = append(swept.stayed, item)
 			pc.Log("  kept " + item + ": " + err.Error())
 			continue
 		}
+		waiting := false
 		result := unwrapRetrying(func() proc.ProcessResult {
 			return u.boot.Docker.Run(ctx, proc.CmdOf(args).WithTimeout(5*time.Minute), nil)
-		}, attempts, func() {
-			pc.Log("  " + item + " is not free yet; asking again")
-			u.pause()
+		}, attempts, func(refused proc.ProcessResult) error {
+			if !waiting {
+				waiting = true
+				pc.Log("  " + item + " is not free yet: " + refused.TailText(1))
+				pc.Status("waiting for " + item + " to be free, up to " +
+					engine.FormatDuration(time.Duration(attempts)*unwrapNetworkPause))
+			}
+			return u.pause(ctx)
 		})
+		if waiting {
+			pc.Status("")
+		}
 		if result.OK() {
+			swept.removed++
 			pc.Log("  removed " + item)
 		} else {
-			failed++
+			swept.stayed = append(swept.stayed, item)
 			pc.Log("  kept " + item + ": " + result.TailText(1))
 		}
 	}
-	if failed > 0 {
-		pc.Warn(strconv.Itoa(failed) + " of " + strconv.Itoa(len(items)) + " could not be removed")
-	}
+	return swept
 }
 
-func unwrapPause() { time.Sleep(unwrapNetworkPause) }
+func unwrapPause(ctx context.Context) error {
+	select {
+	case <-time.After(unwrapNetworkPause):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
 // unwrapOrderedSet is the Java LinkedHashSet the sweeps collect into: first-seen order, each name
 // once.

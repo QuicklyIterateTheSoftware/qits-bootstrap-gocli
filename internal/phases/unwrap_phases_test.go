@@ -2,10 +2,12 @@ package phases
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
@@ -99,7 +101,7 @@ func TestUnwrapANetworkThatIsStillReleasingItsEndpointsIsAskedAgain(t *testing.T
 			return unwrapFailed("Error response from daemon: network qits-net has active endpoints")
 		}
 		return unwrapRemoved()
-	}, unwrapNetworkAttempts, func() { pauses++ })
+	}, unwrapNetworkAttempts, func(proc.ProcessResult) error { pauses++; return nil })
 
 	if !result.OK() || tries != 3 || pauses != 2 {
 		t.Fatalf("ok=%v tries=%d pauses=%d, want true 3 2", result.OK(), tries, pauses)
@@ -112,7 +114,7 @@ func TestUnwrapARemovalThatKeepsFailingGivesUpAfterTheWindow(t *testing.T) {
 	result := unwrapRetrying(func() proc.ProcessResult {
 		tries++
 		return unwrapFailed("has active endpoints")
-	}, unwrapNetworkAttempts, func() {})
+	}, unwrapNetworkAttempts, func(proc.ProcessResult) error { return nil })
 
 	if result.OK() || tries != unwrapNetworkAttempts {
 		t.Fatalf("ok=%v tries=%d, want false %d", result.OK(), tries, unwrapNetworkAttempts)
@@ -125,9 +127,152 @@ func TestUnwrapOneAttemptIsOneCommand(t *testing.T) {
 	unwrapRetrying(func() proc.ProcessResult {
 		tries++
 		return unwrapFailed("no such volume")
-	}, 1, func() {})
+	}, 1, func(proc.ProcessResult) error { return nil })
 	if tries != 1 {
 		t.Fatalf("tries = %d, want 1", tries)
+	}
+}
+
+// unwrapNetworks runs the network sweep over qits-net and qits_private. rm answers the removal of one of
+// them, by its name and how often it was asked before.
+func unwrapNetworks(ctx context.Context, t *testing.T, pause func(context.Context) error, dryRun bool,
+	rm func(name string, before int) proc.ProcessResult) (*recorder, map[string]int, error) {
+	t.Helper()
+	asked := map[string]int{}
+	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		line := strings.Join(argv, " ")
+		switch {
+		case strings.HasPrefix(line, "docker network ls"):
+			return proctest.OK("qits-net", "qits_private")
+		case strings.HasPrefix(line, "docker network rm "):
+			name := argv[len(argv)-1]
+			asked[name]++
+			return rm(name, asked[name]-1)
+		}
+		t.Errorf("unexpected command %s", line)
+		return proctest.Failed()
+	})
+	u := newUnwrapPhases(testBoot(t, map[string]string{}, runner, nil), false, false, dryRun)
+	if pause != nil {
+		u.pause = pause
+	}
+	pc := &recorder{}
+	err := u.networks().Action(ctx, pc)
+	return pc, asked, err
+}
+
+const unwrapHeld = "Error response from daemon: network has active endpoints"
+
+func unwrapCount(lines []string, part string) int {
+	count := 0
+	for _, line := range lines {
+		if strings.Contains(line, part) {
+			count++
+		}
+	}
+	return count
+}
+
+// A network that is free only at the end of the minute goes, and the wait is one line, in Docker's words.
+func TestUnwrapWaitsAMinuteForANetworkToBeFree(t *testing.T) {
+	if window := unwrapNetworkAttempts * unwrapNetworkPause; window != time.Minute {
+		t.Errorf("the window is %v", window)
+	}
+	pauses := 0
+	pc, asked, err := unwrapNetworks(context.Background(), t, func(context.Context) error { pauses++; return nil }, false,
+		func(name string, before int) proc.ProcessResult {
+			if name == "qits_private" && before < unwrapNetworkAttempts-1 {
+				return proctest.Failed(unwrapHeld)
+			}
+			return proctest.OK(name)
+		})
+	if err != nil || asked["qits_private"] != unwrapNetworkAttempts || pauses != unwrapNetworkAttempts-1 || asked["qits-net"] != 1 {
+		t.Errorf("%v, asked %v, %d pauses", err, asked, pauses)
+	}
+	if strings.Join(pc.notes, "|") != "2 removed" || unwrapCount(pc.logs, "!! ") != 0 ||
+		unwrapCount(pc.logs, "is not free yet: "+unwrapHeld) != 1 {
+		t.Errorf("notes %q, said %q", pc.notes, pc.logs)
+	}
+}
+
+// One that stays is a warning with the way out, not a failure, and is not counted as removed.
+func TestUnwrapANetworkThatStaysIsAWarningWithTheWayOut(t *testing.T) {
+	held := func(name string, _ int) proc.ProcessResult {
+		if name == "qits_private" {
+			return proctest.Failed(unwrapHeld)
+		}
+		return proctest.OK(name)
+	}
+	noWait := func(context.Context) error { return nil }
+	pc, _, err := unwrapNetworks(context.Background(), t, noWait, false, held)
+	if err != nil || strings.Join(pc.notes, "|") != "1 removed, 1 not removed" {
+		t.Errorf("%v, notes %q", err, pc.notes)
+	}
+	for _, want := range []string{"!! 1 removed, 1 not removed", "`docker network inspect qits_private`",
+		"`docker network rm qits_private`"} {
+		if unwrapCount(pc.logs, want) != 1 {
+			t.Errorf("no %q in %q", want, pc.logs)
+		}
+	}
+
+	pc, asked, err := unwrapNetworks(context.Background(), t, noWait, true, held)
+	if err != nil || len(asked) != 0 || strings.Join(pc.notes, "|") != "2 would go" || unwrapCount(pc.logs, "!! ") != 0 {
+		t.Errorf("a dry run: %v, asked %v, notes %q, said %q", err, asked, pc.notes, pc.logs)
+	}
+}
+
+// Cancelled while it waits, with the real pause: no second attempt, and no advice about a network that
+// was not waited for.
+func TestUnwrapThatIsCancelledStopsWaitingForANetwork(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pc, asked, err := unwrapNetworks(ctx, t, nil, false, func(string, int) proc.ProcessResult {
+		cancel()
+		return proctest.Failed(unwrapHeld)
+	})
+	if !errors.Is(err, context.Canceled) || asked["qits-net"] != 1 || asked["qits_private"] > 1 || unwrapCount(pc.logs, "!! ") != 0 {
+		t.Errorf("%v, asked %v, said %q", err, asked, pc.logs)
+	}
+}
+
+// Every other sweep asks once, and counts only what went.
+func TestUnwrapEverySweepCountsOnlyWhatItRemoved(t *testing.T) {
+	for id, c := range map[string]struct {
+		withVolumes, withDataVolumes bool
+		list, remove                 string
+		items                        []string
+		note                         string
+	}{
+		"services":     {false, false, "docker service ls", "docker service rm ", []string{"qits-a", "qits-b"}, "1 removed, 1 not removed"},
+		"containers":   {false, false, "docker ps", "docker rm -f ", []string{"qits-a", "qits-b"}, "1 removed, 1 not removed"},
+		"volumes":      {true, false, "docker volume ls", "docker volume rm ", []string{"qits-a", "qits-b"}, "1 removed, 1 not removed"},
+		"volumes-data": {false, true, "docker volume ls", "docker volume rm ", []string{"qits-a-data", "qits-b-data", "qits-maven-cache"}, "1 removed, 1 not removed, 1 kept"},
+		"images":       {false, false, "docker images", "docker rmi ", []string{"qits/a:1", "qits/b:1"}, "1 removed, 1 not removed"},
+	} {
+		removals := 0
+		runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
+			line := strings.Join(argv, " ")
+			switch {
+			case strings.HasPrefix(line, c.list):
+				return proctest.OK(c.items...)
+			case strings.HasPrefix(line, c.remove):
+				if removals++; removals == 1 {
+					return proctest.Failed("it is in use")
+				}
+			}
+			return proctest.OK()
+		})
+		pc := &recorder{}
+		for _, phase := range newUnwrapPhases(testBoot(t, map[string]string{}, runner, nil), c.withVolumes, c.withDataVolumes, false).build() {
+			if phase.ID == id {
+				if err := phase.Action(context.Background(), pc); err != nil {
+					t.Errorf("%s: %v", id, err)
+				}
+			}
+		}
+		if removals != 2 || strings.Join(pc.notes, "|") != c.note || unwrapCount(pc.logs, "!! 1 removed, 1 not removed") != 1 {
+			t.Errorf("%s: %d removals, notes %q, said %q", id, removals, pc.notes, pc.logs)
+		}
 	}
 }
 
