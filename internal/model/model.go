@@ -288,6 +288,9 @@ var NotBuilt = []Reason{
 	{NetworkAccess, "the old VPN's peers — nodes-control and its agent have the network now"},
 	{"gateway", "the old VPN's way in — nodes-control's agent has it now"},
 	{"public", "the old public host — nodes-control's agents put what is public on the internet"},
+	// qits-system and its Go library (qits-5922): see SupersededRepos.
+	{"system-goservice", "qits-system — nodes-control replaced targets and nodes; read for its golden masters until qits-5346"},
+	{"system-golib", "qits-system's Go library — read for sibling go.mod pins until qits-5346"},
 	// qits/workspace-editor: no consumer since qits-1152.
 	{"oci-workspace-editor", "qits/workspace-editor — no consumer since qits-1152"},
 }
@@ -412,14 +415,18 @@ const MavenGroupPath = "eu/wohlben/qits"
 var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app", "public-ingress-golib"}
 
 // SupersededRepos is the repositories that no new platform runs any more and that are not archived yet
-// (qits-5772): the old VPN (qits-network-access-goservice, qits-gateway-service) and the public host
-// (qits-public-service). nodes-control and its agent took all of it over.
+// (qits-5772, qits-5922): the old VPN (qits-network-access-goservice, qits-gateway-service), the
+// public host (qits-public-service), and qits-system with its Go library (qits-system-goservice,
+// qits-system-golib). nodes-control and its agent took all of it over.
 //
-// They are read-only like ReadOnlyRepos, for the golden masters that go.mod files of seed images still
-// pin (the idp's, among others, pins qits-network-access's), but only while the wrapper declares them:
-// archiving takes them out of it, and a boot is then the same without them. qits-4989 removes the old
-// VPN from the running platforms and archives the three; then they move to RetiredRepos.
-var SupersededRepos = []string{NetworkAccess, "gateway", "public"}
+// They are read-only like ReadOnlyRepos, for the golden masters and Go modules that go.mod files of
+// seed images and sibling services still pin (the idp's pins qits-network-access's; workspaces,
+// maintenance, nodes-control and platform-access still pin qits-system-golden-masters and
+// qits-system-golib), but only while the wrapper declares them: archiving takes them out of it, and
+// a boot is then the same without them. qits-4989 removes the old VPN from the running platforms and
+// archives those three; qits-5346 drops qits-system-golden-masters and qits-system-golib from sibling
+// go.mod files, after which qits-system-goservice and qits-system-golib move to RetiredRepos.
+var SupersededRepos = []string{NetworkAccess, "gateway", "public", "system-goservice", "system-golib"}
 
 // FurtherProject is a project of the platform beside Project, with the repositories of it that a
 // platform needs.
@@ -524,6 +531,10 @@ func IsArchivedRepository(name string) bool {
 //
 // qits-integrations-quarkus-javalib is retired (qits-5673): every service is a Go service, and no
 // pom resolves any of its jars any more.
+//
+// qits-system-runner-godaemon is retired (qits-5922): nodes-control's agent replaced the target
+// runner. qits-system-goservice and qits-system-golib stay in SupersededRepos until qits-5346
+// removes qits-system-golden-masters and qits-system-golib from sibling go.mod files.
 var RetiredRepos = map[string]bool{
 	"qits-toggles-service": true,
 	"qits-docs-service":    true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
@@ -531,9 +542,7 @@ var RetiredRepos = map[string]bool{
 	"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true,
 	"qits-mirror-node-daemon": true, "qits-onboarding-goservice": true,
 	"qits-integrations-quarkus-javalib": true,
-	"qits-system-goservice":             true,
 	"qits-system-runner-godaemon":       true,
-	"qits-system-golib":                 true,
 }
 
 // IsRetiredRepository is whether a repository name (or the last segment of a submodule path) is
@@ -1131,6 +1140,11 @@ var DeclaredHosts = map[string]string{
 func ContractProvider(app string) string {
 	if app == "workspace-daemon" || app == "projects-daemon" {
 		return WorkspaceDaemon
+	}
+	// qits-system-goservice is superseded (qits-5922) and kept cloned for qits-system-golden-masters
+	// until qits-5346 drops those pins from sibling go.mod files.
+	if app == "system" {
+		return "system-goservice"
 	}
 	for name, host := range DeclaredHosts {
 		if host == app {

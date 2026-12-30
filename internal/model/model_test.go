@@ -520,6 +520,9 @@ func TestAContractNamedAfterAHostIsPublishedByTheServiceThatServesIt(t *testing.
 		// The Java toggles service is retired (qits-4662): the Go service publishes its golden
 		// masters.
 		"toggles": model.Toggles,
+		// qits-system-goservice is superseded (qits-5922) and kept cloned for
+		// qits-system-golden-masters until qits-5346 drops those pins.
+		"system": "system-goservice",
 	} {
 		eq(t, app, model.ContractProvider(app), want)
 	}
@@ -1184,8 +1187,8 @@ func TestTheReadOnlyRepositoriesAreClonedButNeverHosted(t *testing.T) {
 	hasAll(t, "source repos", e.SourceRepos(), e.Repos()...)
 	hasAll(t, "source repos", e.SourceRepos(), model.ReadOnlyRepos...)
 	hasNone(t, "repos", e.Repos(), model.ReadOnlyRepos...)
-	// The superseded ones too, as long as the wrapper declares them (qits-5772): the fixture does.
-	eq(t, "superseded", model.SupersededRepos, []string{"network-access-goservice", "gateway", "public"})
+	// The superseded ones too, as long as the wrapper declares them (qits-5772, qits-5922): the fixture does.
+	eq(t, "superseded", model.SupersededRepos, []string{"network-access-goservice", "gateway", "public", "system-goservice", "system-golib"})
 	hasAll(t, "source repos", e.SourceRepos(), model.SupersededRepos...)
 	hasNone(t, "repos", e.Repos(), model.SupersededRepos...)
 	for repository, want := range map[string]string{"qits-landing-app": "landing-app", "qits-idp-frontend": "spa-idp",
@@ -1214,7 +1217,8 @@ func TestDeferredToPhaseFourIsExactlyTheSatellitesAndNotBuiltWhatTheTrainNeverRe
 	// qits-maintenance and qits-release left it: the seed builds them (qits-4061).
 	sameSet(t, "not built", names(model.NotBuilt), []string{"oci-workspace-editor",
 		// qits-4841: read, and never released by the train. bootstrap-javalib left with qits-4295.
-		"landing-app", "network-access-goservice", "gateway", "public"})
+		"landing-app", "network-access-goservice", "gateway", "public",
+		"system-goservice", "system-golib"})
 	hasNone(t, "deferred", names(model.DeferredToPhase4), names(model.NotBuilt)...)
 	for _, reason := range append(slices.Clone(model.DeferredToPhase4), model.NotBuilt...) {
 		if strings.TrimSpace(reason.Reason) == "" {

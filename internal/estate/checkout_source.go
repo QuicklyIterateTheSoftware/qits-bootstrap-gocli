@@ -160,13 +160,10 @@ func ReadCheckouts(checkouts Checkouts) (*CheckoutProjectSource, error) {
 		return nil, err
 	}
 	files := map[string]graph.RepositoryFiles{}
-	var names, superseded []string
+	declared := map[string]bool{}
+	var names []string
 	for _, submodule := range graph.ParseGitmodules(gitmodules) {
-		for _, name := range model.SupersededRepos {
-			if model.Repo(name) == submodule.Name {
-				superseded = append(superseded, name)
-			}
-		}
+		declared[submodule.Name] = true
 		if model.IsExcludedFromBuild(submodule.Name) ||
 			model.IsArchivedSubmodule(submodule.Entry, submodule.Path, submodule.Name) {
 			continue
@@ -180,6 +177,12 @@ func ReadCheckouts(checkouts Checkouts) (*CheckoutProjectSource, error) {
 		}
 		files[submodule.Name] = repo
 		names = append(names, submodule.Name)
+	}
+	var superseded []string
+	for _, name := range model.SupersededRepos {
+		if declared[model.Repo(name)] {
+			superseded = append(superseded, name)
+		}
 	}
 	sort.Strings(names)
 	source := &CheckoutProjectSource{

@@ -154,7 +154,8 @@ func TestEstateOverTheFixture(t *testing.T) {
 		t.Error("a frontend carries no version identity")
 	}
 	sources := estate.SourceRepos()
-	if !slices.Equal(sources[len(sources)-6:], slices.Concat(model.ReadOnlyRepos, model.SupersededRepos)) {
+	tail := slices.Concat(model.ReadOnlyRepos, model.SupersededRepos)
+	if !slices.Equal(sources[len(sources)-len(tail):], tail) {
 		t.Errorf("the read-only repositories come last: %v", sources)
 	}
 	if producer := estate.Producers(graph.Go)["qits-integrations-golib"]; producer != "integrations-golib" {
