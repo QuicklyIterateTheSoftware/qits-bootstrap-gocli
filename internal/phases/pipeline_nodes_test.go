@@ -174,10 +174,16 @@ func (w *nodesWorld) docker(argv []string) proc.ProcessResult {
 	case strings.HasPrefix(line, "docker network inspect"):
 		return proctest.OK(nodesWorldSubnet)
 	case strings.HasPrefix(line, "docker run --rm --network host") && strings.Contains(line, "https://registry.qits.qits-dev.eu/v2/"):
+		if w.lostProbes > 0 {
+			w.lostProbes--
+			return proctest.OK("000")
+		}
 		if w.oldVPN || w.useSetting == "on" && w.useState == "on" {
 			return proctest.OK("401")
 		}
 		return proctest.OK("000")
+	case strings.HasPrefix(line, "docker service ls") && w.noServices:
+		return proctest.Failed("Cannot connect to the Docker daemon")
 	case strings.HasPrefix(line, "docker service ls"):
 		var names []string
 		for name, labels := range w.services {

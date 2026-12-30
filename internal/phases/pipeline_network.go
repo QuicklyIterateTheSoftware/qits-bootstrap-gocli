@@ -49,6 +49,10 @@ const (
 	networkDNSPort = "5300"
 	// networkOldVPN is the application that handed out the old VPN.
 	networkOldVPN = "qits-network-access-goservice"
+	// networkOldVPNProbes is how often the registry is asked before the old VPN counts as gone, and
+	// networkOldVPNWait is longer than that takes.
+	networkOldVPNProbes = 5
+	networkOldVPNWait   = 10 * time.Minute
 	// networkEntranceWait is how long the agent may take to report this host's public address.
 	networkEntranceWait = 2 * time.Minute
 )
@@ -58,23 +62,38 @@ const networkSkip = "target-localhost declared no target of this installation's,
 
 const networkOldVPNSkip = "the old VPN brings this host to the registry, and a rerun does not change that"
 
-// oldVPNRuns is whether this is a platform of before qits-5772.
-func (p *pipelinePhases) oldVPNRuns(ctx context.Context) bool {
-	return slices.Contains(p.boot.Docker.ServiceNames(ctx), model.ApplicationWireAlias(networkOldVPN, p.boot.Config.EnvName))
+// oldVPNRuns is whether this is a platform of before qits-5772. Docker's silence is an error, and no "there
+// is none": the phases would then change a network that works.
+func (p *pipelinePhases) oldVPNRuns(ctx context.Context) (bool, error) {
+	services, err := p.boot.serviceNames(ctx, "")
+	return slices.Contains(services, model.ApplicationWireAlias(networkOldVPN, p.boot.Config.EnvName)), err
 }
 
 // oldVPNCarries is whether the old VPN does all that these phases are for. A bootstrap of before that broke
-// off earlier goes on in the new way, and so does a host that the old one does not serve any more.
-func (p *pipelinePhases) oldVPNCarries(ctx context.Context) bool {
-	if !p.oldVPNRuns(ctx) || !p.registryDeployed(ctx) {
-		return false
+// off before the registry's seed deploy goes on in the new way. The registry is asked a few times, because
+// one lost answer says nothing about the VPN.
+func (p *pipelinePhases) oldVPNCarries(ctx context.Context, pc engine.PhaseContext) (bool, error) {
+	runs, err := p.oldVPNRuns(ctx)
+	if err != nil || !runs || !p.registryDeployed(ctx) {
+		return false, err
 	}
 	domain, err := p.boot.Config.RequiredDomain()
 	if err != nil {
-		return false
+		return false, err
 	}
-	status, err := p.registryFromHost(ctx, pipelinePublicRegistryHost(domain))
-	return err == nil && status == "401"
+	probes := 0
+	return engine.Await(ctx, pc, "the registry to answer over the old VPN", networkOldVPNWait, p.boot.Config.PollInterval,
+		func(ctx context.Context) (engine.Poll[bool], error) {
+			status, err := p.registryFromHost(ctx, pipelinePublicRegistryHost(domain))
+			if err != nil {
+				return engine.Poll[bool]{}, err
+			}
+			probes++
+			if status == "401" || probes == networkOldVPNProbes {
+				return engine.PollDone(status == "401", status), nil
+			}
+			return engine.PollPending[bool](status), nil
+		})
 }
 
 // networkShareOf is the network that node shares, api.Missing without one.
@@ -146,7 +165,9 @@ func (p *pipelinePhases) networkShare() engine.Phase {
 			if id == "" {
 				return engine.Skip(networkSkip)
 			}
-			if p.oldVPNCarries(ctx) {
+			if carries, err := p.oldVPNCarries(ctx, pc); err != nil {
+				return err
+			} else if carries {
 				return engine.Skip(networkOldVPNSkip)
 			}
 			subnets := platform.NewPrivateEdgeResolvers(b.Runner).Subnets(ctx)
@@ -212,7 +233,9 @@ func (p *pipelinePhases) networkUse() engine.Phase {
 			if id == "" {
 				return engine.Skip(networkSkip)
 			}
-			if p.oldVPNCarries(ctx) {
+			if carries, err := p.oldVPNCarries(ctx, pc); err != nil {
+				return err
+			} else if carries {
 				return engine.Skip(networkOldVPNSkip)
 			}
 			trials := 0
@@ -290,7 +313,9 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 			if id == "" {
 				return engine.Skip(networkSkip)
 			}
-			if p.oldVPNRuns(ctx) {
+			if runs, err := p.oldVPNRuns(ctx); err != nil {
+				return err
+			} else if runs {
 				return engine.Skip("the old VPN runs, and devices connect as its admins decided")
 			}
 			recorded := platform.NewBootstrapState(filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName))

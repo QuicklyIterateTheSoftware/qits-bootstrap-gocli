@@ -34,6 +34,8 @@ type nodesWorldNetwork struct {
 	asked      []string
 	later      map[string][]api.Response // refusals before the door takes the change
 	oldVPN     bool                      // the tunnel of before brings the host to the registry
+	lostProbes int                       // so many probes of the registry get no answer
+	noServices bool                      // Docker does not list its services
 	skipped    []string
 }
 
@@ -277,6 +279,22 @@ func TestTheOldVPNStaysAsItIs(t *testing.T) {
 		t.Errorf("skipped %q, shared %q, entrance %q", w.skipped, w.shared, w.entrance)
 	}
 	w.finished()
+
+	// One lost answer of the registry, or none from Docker, is not the end of the VPN.
+	w = old()
+	w.lostProbes = 2
+	w.must("network-share", "network-use", "device-entrance")
+	if len(w.skipped) != 3 || len(w.changes) != 0 {
+		t.Errorf("skipped %q, changes %v", w.skipped, w.changes)
+	}
+	for _, phase := range []string{"network-share", "network-use", "device-entrance"} {
+		w = old()
+		w.noServices = true
+		nodesWorldFails(t, w.run(phase), "asking Docker for its services failed")
+		if len(w.changes) != 0 {
+			t.Errorf("changes %v", w.changes)
+		}
+	}
 
 	w = old()
 	w.oldVPN = false
