@@ -106,6 +106,9 @@ func TestEveryCallHasAPact(t *testing.T) {
 			" progress-page request its policy permits to this run's own UI upstream and streams back" +
 			" whatever that answered, holding no credential; it reads no qits service's API, so no" +
 			" row is owed for what it passes through",
+		"internal/restore.ExecRunner.HasRegistryImage": "standard OCI Distribution Spec HEAD /v2/<repo>/manifests/<tag>" +
+			" existence probe used during total-loss disaster recovery (qits-6000) to detect 404 images in an" +
+			" empty qits-artifacts registry; not an OpenAPI JSON endpoint with a golden-master recording",
 	}})
 }
 

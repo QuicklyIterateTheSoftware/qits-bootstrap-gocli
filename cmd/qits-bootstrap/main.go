@@ -65,7 +65,7 @@ const rootName = "qits-bootstrap"
 const rootDescription = "Bring the qits platform up on this workstation, and take it down again."
 
 func commands() []command {
-	return []command{bootstrapCommand(), unwrapCommand(), loginCommand(), gitCredentialCommand(),
+	return []command{bootstrapCommand(), restoreCommand(), unwrapCommand(), loginCommand(), gitCredentialCommand(),
 		bootstrapEdgeCommand(), progressSupervisorCommand(), orderCommand()}
 }
 
