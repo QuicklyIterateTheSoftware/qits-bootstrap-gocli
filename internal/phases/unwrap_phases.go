@@ -113,7 +113,7 @@ func UnwrapPlan(b *Boot, withVolumes, withDataVolumes, dryRun bool) []engine.Pha
 }
 
 func (u *unwrapPhases) build() []engine.Phase {
-	phases := []engine.Phase{u.nodesAgent(), u.stackDown(), u.composeDown(), u.services(), u.containers()}
+	phases := []engine.Phase{u.nodesAgent(), u.oldVPN(), u.stackDown(), u.composeDown(), u.services(), u.containers()}
 	switch {
 	case u.withVolumes:
 		phases = append(phases, u.volumes())
@@ -160,6 +160,50 @@ func (u *unwrapPhases) nodesAgent() engine.Phase {
 			return errors.New("nodes-control's agent was not taken off this host, and would make every service again " +
 				"that the unwrap removes. No service was removed. It said: " + result.TailText(3) + "\nRun `sudo " +
 				NodeAgentPath + " uninstall`, and then the unwrap again")
+		}
+		return nil
+	}}
+}
+
+// unwrapOldVPNMark is the file in which a bootstrap of before qits-5772 kept the target that it joined this
+// host to the old VPN as. A host that somebody joined to another platform by hand has none.
+const unwrapOldVPNMark = "/etc/qits/node-tunnel/bootstrap-target"
+
+// unwrapOldVPNGone is what the phase old-vpn prints when it took the old VPN's program off.
+const unwrapOldVPNGone = "the old VPN is gone from this host"
+
+// unwrapOldVPNRemove takes the program of the old VPN off a host that a bootstrap joined.
+func unwrapOldVPNRemove() ([]string, error) {
+	return nodeAgentOnHost("set -eu\n" +
+		"[ -f " + unwrapOldVPNMark + " ] || exit 0\n" +
+		"systemctl disable --now qits-node-tunnel\n" +
+		"rm -f /etc/systemd/system/qits-node-tunnel.service /usr/local/bin/qits-node-tunnel\n" +
+		"rm -f /etc/qits/node-tunnel/private.key /etc/qits/node-tunnel/tunnel.json " + unwrapOldVPNMark + "\n" +
+		"systemctl daemon-reload\n" +
+		"echo '" + unwrapOldVPNGone + "'")
+}
+
+// oldVPN is THE HOST'S PART OF THE OLD VPN, of a machine bootstrapped before qits-5772. No bootstrap joins
+// one any more, and one that stays would go on sending the lookups of the platform's names to a
+// resolver that is gone, so a new bootstrap on this machine would not find its own registry.
+func (u *unwrapPhases) oldVPN() engine.Phase {
+	return engine.Phase{ID: "old-vpn", Title: "take the old VPN off this host", Action: func(ctx context.Context, pc engine.PhaseContext) error {
+		if u.dryRun {
+			pc.Log("  would remove qits-node-tunnel from this host, where a bootstrap installed it: " + unwrapOldVPNMark)
+			return nil
+		}
+		argv, err := unwrapOldVPNRemove()
+		if err != nil {
+			return err
+		}
+		result := u.boot.Docker.Run(ctx, proc.CmdOf(argv).WithTimeout(5*time.Minute), pc.Log)
+		if !result.OK() {
+			pc.Warn("the old VPN was not taken off this host: " + result.TailText(3) + ". Run `sudo systemctl disable " +
+				"--now qits-node-tunnel` before the next bootstrap")
+			return nil
+		}
+		if !slices.Contains(result.Captured, unwrapOldVPNGone) {
+			return engine.Skip("no bootstrap joined this host to it")
 		}
 		return nil
 	}}

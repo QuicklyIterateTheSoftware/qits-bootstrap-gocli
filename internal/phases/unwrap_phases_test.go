@@ -244,6 +244,52 @@ func TestUnwrapTheAgentGoesBeforeAnyServiceAndStopsTheUnwrapWhenItStays(t *testi
 	}
 }
 
+// A MACHINE BOOTSTRAPPED BEFORE qits-5772 IS CLEANED UP TOO: the services of the old VPN and the container of a
+// host-join that broke off go with the sweeps, and the VPN's program goes from the host, where a
+// bootstrap put it.
+func TestUnwrapTakesTheOldVPNOff(t *testing.T) {
+	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		line := strings.Join(argv, " ")
+		switch {
+		case strings.HasPrefix(line, "docker service ls --format"):
+			return proctest.OK("prod-qits-network-access-goservice", "prod-qits-gateway", "prod-qits-public")
+		case strings.HasPrefix(line, "docker ps") && strings.Contains(line, "label="+SeedTemporaryLabel):
+			return proctest.OK("qits-bootstrap-host-join")
+		case strings.Contains(line, unwrapOldVPNMark):
+			return proctest.OK(unwrapOldVPNGone)
+		}
+		return proctest.OK()
+	})
+	for _, phase := range []string{"old-vpn", "services", "containers"} {
+		if err := unwrapRun(t, runner, phase, &recorder{}); err != nil {
+			t.Fatalf("%s: %v", phase, err)
+		}
+	}
+	for _, want := range []string{"docker service rm prod-qits-network-access-goservice", "docker service rm prod-qits-gateway",
+		"docker service rm prod-qits-public", "docker rm -f qits-bootstrap-host-join"} {
+		if !unwrapContains(runner.Lines(), want) {
+			t.Errorf("no %q in %v", want, runner.Lines())
+		}
+	}
+
+	// No mark is no VPN of ours, and a removal that fails is a warning.
+	if _, skipped := engine.IsSkip(unwrapRun(t, proctest.NewScripted(func([]string) proc.ProcessResult { return proctest.OK() }),
+		"old-vpn", &recorder{})); !skipped {
+		t.Error("it did not stand aside")
+	}
+	pc := &recorder{}
+	if err := unwrapRun(t, proctest.NewScripted(func([]string) proc.ProcessResult { return proctest.Failed("no systemd") }), "old-vpn", pc); err != nil ||
+		len(pc.logs) != 1 || !strings.Contains(pc.logs[0], "no systemd") {
+		t.Errorf("%v, said %q", err, pc.logs)
+	}
+	// A dry run asks for nothing.
+	dry := proctest.NewScripted(func([]string) proc.ProcessResult { return proctest.OK() })
+	if err := newUnwrapPhases(testBoot(t, map[string]string{}, dry, nil), false, false, true).oldVPN().
+		Action(context.Background(), &recorder{}); err != nil || len(dry.Lines()) != 0 {
+		t.Errorf("a dry run: %v, ran %v", err, dry.Lines())
+	}
+}
+
 // What nodes-control runs is swept by its label and by the application's, services and containers.
 func TestUnwrapSweepsWhatNodesControlRuns(t *testing.T) {
 	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
