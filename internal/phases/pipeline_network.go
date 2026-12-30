@@ -3,6 +3,7 @@ package phases
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -69,9 +70,27 @@ func (p *pipelinePhases) oldVPNRuns(ctx context.Context) (bool, error) {
 	return slices.Contains(services, model.ApplicationWireAlias(networkOldVPN, p.boot.Config.EnvName)), err
 }
 
+// networkUseEnded is the states of a use without routes: a trial that is over, a use that somebody at the
+// machine ended, and one that is on while another way, the old VPN's, does its work.
+var networkUseEnded = []string{"failed", "expired", "stopped", "withdrawn"}
+
+// networkUsesOwnShare is whether this host uses its own share, or tries it: the registry then answers over that,
+// whatever else is there. The text is why nodes-control did not say.
+func (p *pipelinePhases) networkUsesOwnShare(ctx context.Context) (bool, string) {
+	answer, err := p.boot.Nodes.Shares(ctx)
+	if err != nil {
+		return false, err.Error()
+	}
+	share, said := networkShareOf(answer, p.boot.State.TargetID)
+	use := networkUseOf(share, p.boot.State.TargetID)
+	return slices.Contains([]string{"trial", "on"}, api.Text(use, "setting")) &&
+		!slices.Contains(networkUseEnded, api.Text(use, "state")), said
+}
+
 // oldVPNCarries is whether the old VPN does all that these phases are for. A bootstrap of before that broke
-// off before the registry's seed deploy goes on in the new way. The registry is asked a few times, because
-// one lost answer says nothing about the VPN.
+// off before the registry's seed deploy goes on in the new way, and so does a host that uses its share already:
+// a trial that a broken run left would otherwise end with nobody to confirm it. The registry and nodes-control
+// are asked a few times, because one lost answer says nothing about the VPN.
 func (p *pipelinePhases) oldVPNCarries(ctx context.Context, pc engine.PhaseContext) (bool, error) {
 	runs, err := p.oldVPNRuns(ctx)
 	if err != nil || !runs || !p.registryDeployed(ctx) {
@@ -89,10 +108,18 @@ func (p *pipelinePhases) oldVPNCarries(ctx context.Context, pc engine.PhaseConte
 				return engine.Poll[bool]{}, err
 			}
 			probes++
-			if status == "401" || probes == networkOldVPNProbes {
-				return engine.PollDone(status == "401", status), nil
+			last := probes == networkOldVPNProbes
+			if status != "401" {
+				if last {
+					return engine.PollDone(false, status), nil
+				}
+				return engine.PollPending[bool](status), nil
 			}
-			return engine.PollPending[bool](status), nil
+			own, said := p.networkUsesOwnShare(ctx)
+			if said != "" && !last {
+				return engine.PollPending[bool](said), nil
+			}
+			return engine.PollDone(!own, status), nil
 		})
 }
 
@@ -254,7 +281,7 @@ func (p *pipelinePhases) networkUse() engine.Phase {
 					says := strings.TrimSpace(state + " " + api.Text(use, "problem"))
 					switch {
 					case setting == "on" && state == "on":
-						return "", nil
+						return p.networkRouteMissing(ctx, api.Text(share, "subnet"))
 					case setting == "on" && !slices.Contains([]string{"failed", "expired", "stopped"}, state):
 						return "it is on, and the agent says: " + says, nil
 					case setting == "trial" && state == "passed":
@@ -291,18 +318,51 @@ func (p *pipelinePhases) networkUse() engine.Phase {
 				})
 			if err != nil {
 				return pipelineAdvice(err, "`qits nodes shares list` and `sudo nodes-agent status` on this host say what "+
-					"the agent misses. The registry is still served on this host's 443. Then rerun")
+					"the agent misses. A person at this host may have ended the use with `nodes-agent use off`: the phase "+
+					"node-agent then brings the agent back to nodes-control, so rerun the whole bootstrap")
 			}
 			pc.Note("over the agent of " + p.targetLabel(ctx))
 			return nil
 		}}
 }
 
+// networkRouteMissing is why packets of this host to subnet do not go to the agent, "" when they do.
+// nodes-control keeps the last report of an agent that does not reach it any more, and one that lost its routes
+// does not: so `on` there is no proof, and the host is asked.
+func (p *pipelinePhases) networkRouteMissing(ctx context.Context, subnet string) (string, error) {
+	prefix, err := netip.ParsePrefix(subnet)
+	if err != nil {
+		return "", errors.New("nodes-control names no subnet of " + PrivateNetwork + ": " + err.Error())
+	}
+	argv, err := nodeAgentRouteRead(prefix.Addr().Next().String())
+	if err != nil {
+		return "", err
+	}
+	read := p.boot.Docker.Run(ctx, proc.CmdOf(argv).WithTimeout(time.Minute), nil)
+	if read.OK() && strings.Contains(read.Trimmed()+" ", " dev "+NodeAgentDevice+" ") {
+		return "", nil
+	}
+	return "nodes-control says that it is on, and this host has no route to " + subnet + " over " + NodeAgentDevice +
+		": " + strings.TrimSpace(read.TailText(1)), nil
+}
+
+// entranceLostWith is whether nodes-control switched the entrance off by itself because of node: the machine
+// joined with new keys, as after an unwrap, or left. That is nobody's decision. nodes-control keeps the reason
+// until somebody sets the entrance or switches it off, so it outlives a run that broke off, and gives it only as
+// text (its internal/nodes/devices.go, whyLost). One that a person moved to another node names that node. A text
+// that is not understood is no such sign: the phase then leaves the entrance off and shows it.
+func entranceLostWith(problem, node string) bool {
+	return node != "" && strings.Contains(problem, ", because "+node+" ")
+}
+
 // deviceEntrance lets people's devices in through this host. The first account needs it: the link of
 // `connect-device` connects a device to the network, and without an entrance none can (the idp's README).
 //
-// ONCE, AND NEVER AGAIN: an admin may close it, or give it to another node. So the state file says that a
-// bootstrap opened it. A platform that still has the old VPN is left to its admins too (qits-4989).
+// ONCE FOR EACH NODE: an admin may close it, or give it to another node. So the state file has the id of the
+// node that a bootstrap opened it for. A platform whose data was deleted has a new node, and so an entrance to
+// open. It is opened AGAIN only when nodes-control itself switched it off because of this host
+// (entranceLostWith), which unwrap and a new bootstrap bring about. A platform that still has the old VPN is
+// left to its admins too (qits-4989).
 //
 // A failure is a warning: the platform runs without it, and the summary says how a device connects.
 func (p *pipelinePhases) deviceEntrance() engine.Phase {
@@ -322,10 +382,10 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 			if err := recorded.Read(); err != nil {
 				return err
 			}
-			if _, opened := recorded.Value(platform.BootstrapDeviceEntranceKey); opened {
-				return engine.Skip("a bootstrap opened it before, and its admins decide since then")
-			}
-			endpoint, elsewhere := "", ""
+			// The first release of this phase wrote 1 for the id.
+			openedFor, _ := recorded.Value(platform.BootstrapDeviceEntranceKey)
+			opened := openedFor == id || openedFor == "1"
+			endpoint, elsewhere, left, again := "", "", "", false
 			err := p.awaitNodes(ctx, pc, "nodes-control to let devices in through "+p.targetLabel(ctx),
 				p.nodesWait(networkEntranceWait), func(ctx context.Context) (string, error) {
 					now, err := b.Nodes.DeviceEntrance(ctx)
@@ -336,7 +396,16 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 						return said, err
 					}
 					entrance := api.Parse(now.Body)
-					if at := api.Text(entrance.Path("node"), "id"); at != "" {
+					at, problem := api.Text(entrance.Path("node"), "id"), api.Text(entrance, "problem")
+					lost := at == "" && entranceLostWith(problem, b.State.TargetName)
+					if opened && !again && !lost {
+						left = "a bootstrap opened it before, and its admins decide since then"
+						if at == "" && problem != "" {
+							left += ". nodes-control says: " + problem + ". That is done with `qits devices entrance set --node " + b.State.TargetName + "`"
+						}
+						return "", nil
+					}
+					if at != "" {
 						if at != id {
 							elsewhere = api.Text(entrance.Path("node"), "target")
 						}
@@ -347,6 +416,7 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 					if err != nil {
 						return "", err
 					}
+					again = again || lost
 					said, err := networkRefusal(put, "let devices in", "not-joined", "no-public-address", "no-shared-dns", "entrance-elsewhere")
 					if err != nil || said != "" {
 						return said, err
@@ -362,13 +432,20 @@ func (p *pipelinePhases) deviceEntrance() engine.Phase {
 					"`qits nodes address --node " + b.State.TargetName + "`, and rerun")
 				return nil
 			}
-			recorded.Put(platform.BootstrapDeviceEntranceKey, "1")
+			if left != "" {
+				return engine.Skip(left)
+			}
+			recorded.Put(platform.BootstrapDeviceEntranceKey, id)
 			if err := recorded.Write(); err != nil {
 				return err
 			}
 			if elsewhere != "" {
 				pc.Note("through " + elsewhere + " already")
 				return nil
+			}
+			if again {
+				pc.Log("  nodes-control had switched it off, as this host joined anew — it is open again, and every " +
+					"device needs a new config")
 			}
 			pc.Log("  devices call " + endpoint + " with UDP — a firewall in front of this host has to let it in")
 			pc.Note(endpoint)

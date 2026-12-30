@@ -25,9 +25,10 @@ import (
 // nothing.
 //
 // THE SERVICE REQUIRES A DNS RECORD FOR EVERY NEW PROJECT. This one says that the project's
-// domain, qits.<domain>, is a CNAME of node.<domain>. qits-projects keeps it and nobody reads it, so
-// no such record comes into the zone. The value is the one that qits-projects' golden masters hold, which
-// is why it still names the node (qits-5772).
+// domain, qits.<domain>, is a CNAME of node.<domain>. qits-projects keeps it, and nobody reads it: no
+// registrar is wired there, so no such record comes into the zone. IT STAYS because a create without a
+// domain, a type and a value is refused with a 400, and the value is the one of the recording that this
+// call's pact row is held to (qits-5772).
 //
 // THE WRAPPER IS THE GIT HOST'S GREENFIELD ONE: its main holds the project template, not the
 // wrapper checkout this run reads. git-repos registers every other repository.

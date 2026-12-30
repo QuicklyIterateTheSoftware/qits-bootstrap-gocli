@@ -187,12 +187,16 @@ qits-egress: `nodes.<domain>` with the first one, `registry.qits.<domain>` with 
 the registry's name has this host's public address. There is no `node.<domain>`.
 
 - What an admin set stays: more ports, another DNS, a share of another network (the run stops and says so).
-- `device-entrance` opens the entrance once and writes `DEVICE_ENTRANCE_OPENED` into the state file, so an admin
-  may close or move it. Without a public address it warns and goes on. Devices call a UDP port, which a
+- `device-entrance` opens the entrance once and writes this node's id as `DEVICE_ENTRANCE_OPENED` into the state
+  file, so an admin may close or move it. After `unwrap` and a new `bootstrap` the host has new keys, and
+  nodes-control switches the entrance off by itself: then the phase opens it again, and **every device needs a
+  new config**. Without a public address it warns and goes on. Devices call a UDP port, which a
   firewall in front of the host has to let in: `qits devices entrance show`.
-- Look at `qits nodes shares list` and, on the host, `sudo nodes-agent status`.
+- Look at `qits nodes shares list` and, on the host, `sudo nodes-agent status`. After `nodes-agent use off` rerun
+  the whole bootstrap, not `network-use` alone: `node-agent` first brings the agent back to nodes-control.
 - **A platform bootstrapped before** has the old VPN (`qits-network-access`, `qits-gateway`, `qits-node-tunnel`).
-  A rerun leaves it alone, and does nothing of the above while the VPN brings the host to the registry.
+  A rerun leaves it alone, and does nothing of the above while the VPN brings the host to the registry. A host
+  that uses its own share already, or tries it, goes on with that.
   qits-4989 removes it. `unwrap` takes the program off a host that a bootstrap joined.
 
 **`unwrap` and the agent.** The agent makes every service again that disappears, so `unwrap` takes it off

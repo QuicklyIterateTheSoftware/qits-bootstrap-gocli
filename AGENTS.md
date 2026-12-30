@@ -709,7 +709,11 @@ it.
   no names**: the seed deploys write `nodes.<domain>` and `registry.qits.<domain>` into the zone
   (`seedRecord`), and the probe runs in the host's network, with its resolver. The seed containers dial
   nodes-control at its alias, because a lookup before the record exists is remembered for up to an hour.
-  **A platform that still has the old VPN keeps it**: `oldVPNCarries` makes the first two phases stand aside.
+  **A platform that still has the old VPN keeps it**: `oldVPNCarries` makes the first two phases stand aside,
+  unless the host uses its own share already. **`on` at nodes-control is no proof**: it keeps the last report of
+  an agent that is cut off, so `network-use` also asks the host for the route. **The entrance is opened again
+  only when nodes-control says that this host's new keys or its leaving switched it off** (`entranceLostWith`),
+  never because it is off.
   There is no pact row for nodes-control (see `excludedPaths` in `callguard_test.go`); the fakes in
   `pipeline_nodes_test.go` and `pipeline_network_test.go` have the shape of its golden masters.
   There is no `registry-mirrors` advice either — dockerd sends no credential to a mirror, so the

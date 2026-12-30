@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -445,6 +447,55 @@ func TestUnwrapTakesTheOldVPNOff(t *testing.T) {
 	if err := newUnwrapPhases(testBoot(t, map[string]string{}, dry, nil), false, false, true).oldVPN().
 		Action(context.Background(), &recorder{}); err != nil || len(dry.Lines()) != 0 {
 		t.Errorf("a dry run: %v, ran %v", err, dry.Lines())
+	}
+}
+
+// THE SCRIPT ITSELF, run for real on a copy of the host's directories with a systemctl that takes notes: without the
+// mark, a tunnel that somebody set up by hand stays as it is.
+func TestUnwrapLeavesATunnelThatNoBootstrapMade(t *testing.T) {
+	for _, marked := range []bool{false, true} {
+		root := t.TempDir()
+		write := func(path, text string, mode os.FileMode) {
+			t.Helper()
+			file := filepath.Join(root, path)
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(text), mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		calls := filepath.Join(root, "calls")
+		write("bin/systemctl", "#!/bin/sh\necho \"$*\" >> '"+calls+"'\n", 0o755)
+		files := []string{"/etc/systemd/system/qits-node-tunnel.service", "/usr/local/bin/qits-node-tunnel",
+			"/etc/qits/node-tunnel/private.key", "/etc/qits/node-tunnel/tunnel.json"}
+		if marked {
+			files = append(files, unwrapOldVPNMark)
+		}
+		for _, file := range files {
+			write(file, "x", 0o644)
+		}
+		argv, err := unwrapOldVPNRemove()
+		if err != nil {
+			t.Fatal(err)
+		}
+		words := slices.Clone(argv[slices.Index(argv, "sh"):])
+		words[2] = strings.NewReplacer("/etc/", root+"/etc/", "/usr/", root+"/usr/").Replace(words[2])
+		cmd := exec.Command(words[0], words[1:]...)
+		cmd.Env = []string{"PATH=" + filepath.Join(root, "bin") + ":" + os.Getenv("PATH")}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		asked, _ := os.ReadFile(calls)
+		for _, file := range files {
+			if _, err := os.Stat(filepath.Join(root, file)); (err == nil) == marked {
+				t.Errorf("marked %v: %s is there: %v", marked, file, err == nil)
+			}
+		}
+		if (len(asked) > 0) != marked || strings.Contains(string(out), unwrapOldVPNGone) != marked {
+			t.Errorf("marked %v: systemctl was asked %q, and it said %q", marked, asked, out)
+		}
 	}
 }
 

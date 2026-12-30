@@ -182,6 +182,11 @@ func (w *nodesWorld) docker(argv []string) proc.ProcessResult {
 			return proctest.OK("401")
 		}
 		return proctest.OK("000")
+	case line == "docker run --rm --network host alpine:3 ip route get 10.231.0.1":
+		if w.noRoute || w.useSetting == "" {
+			return proctest.OK("10.231.0.1 via 192.0.2.1 dev eth0  src 192.0.2.7")
+		}
+		return proctest.OK("10.231.0.1 dev nodes0  src 100.97.0.1")
 	case strings.HasPrefix(line, "docker service ls") && w.noServices:
 		return proctest.Failed("Cannot connect to the Docker daemon")
 	case strings.HasPrefix(line, "docker service ls"):
@@ -273,7 +278,12 @@ func (w *nodesWorld) docker(argv []string) proc.ProcessResult {
 		if at == nodesWorldHome && (w.hostsLine || !w.home()) || at != nodesWorldHome && !(w.started && w.hostsLine) {
 			return proctest.Failed("nodes-agent: the control service does not answer: connection refused", "Nothing was changed")
 		}
-		return changed("join at "+at, func() { w.agentURL, w.agentUp = at, true })
+		return changed("join at "+at, func() {
+			if w.agentURL == "" { // new keys
+				w.joinedAnew()
+			}
+			w.agentURL, w.agentUp = at, true
+		})
 	case line == "docker rm -f cid":
 		return proctest.OK()
 	}

@@ -89,6 +89,10 @@ Functions are named rather than lines, because lines move.
 - **A held qits CLI ignores a changed `QITS_DOMAIN`.** The domain is baked into the binary, which is
   not built again when it exists. The node mirror gets no domain. Where: `(*seedPhases).qitsCliSeed`
   (`internal/phases/seed_train_images.go`). Shows in: a rerun with a new domain.
+- **`device-entrance` reads a sentence of nodes-control.** Why the entrance is off, after an `unwrap` or by an
+  admin, is only in the text `problem` of `GET /nodes/api/device-entrance`. If nodes-control words it
+  differently, the phase leaves the entrance off, and shows the text and the command that opens it. Where:
+  `entranceLostWith` (`internal/phases/pipeline_network.go`). Shows in: A.
 - **`--skip-build` after unwrap pulls postgres from Docker Hub.** unwrap removes
   `qits/oci-postgresql`, so the next start asks Docker Hub's `qits/` namespace for it. Where:
   `(*seedPhases).startSeedPostgres` (`internal/phases/seed_postgres.go`). Shows in: A with

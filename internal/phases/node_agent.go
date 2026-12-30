@@ -132,6 +132,15 @@ func nodeAgentStateRead() ([]string, error) {
 		"systemctl is-active " + NodeAgentUnit + " 2>/dev/null || true")
 }
 
+// NodeAgentDevice is the agent's tunnel device (its internal/agent/machine/tunnel.go).
+const NodeAgentDevice = "nodes0"
+
+// nodeAgentRouteRead prints the route of the host's own packets to address.
+func nodeAgentRouteRead(address string) ([]string, error) {
+	return platform.DockerHostRunArgv(docker.HostRunRemovedSpec(HostHelperImage).Network("host").
+		Args("ip", "route", "get", address).Build())
+}
+
 // nodeAgentState is the agent on this host: the address it joined at, "" without one, and whether its
 // service runs.
 type nodeAgentState struct {
