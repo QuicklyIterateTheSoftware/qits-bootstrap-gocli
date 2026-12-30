@@ -52,12 +52,12 @@ func pipelineWantedTargetName(ctx context.Context, b *Boot) string {
 	if b.Config.TargetName != "" {
 		return strings.TrimSpace(b.Config.TargetName)
 	}
-	return hostJoinShortName(b.Docker.HostName(ctx))
+	return hostShortName(b.Docker.HostName(ctx))
 }
 
 // pipelineRequireNewTargetName is A NAME THAT IS NO DNS LABEL IS REFUSED, NEVER REPAIRED: the node
 // carries the name in the private network, and a name this program made up is one nobody looks
-// for. Capitals and the domain are gone already (hostJoinShortName); an underscore or a leading
+// for. Capitals and the domain are gone already (hostShortName); an underscore or a leading
 // digit is a person's to decide about.
 func pipelineRequireNewTargetName(name string) (string, error) {
 	if pipelineNewTargetName.MatchString(name) && !pipelineReadsAsID.MatchString(name) &&
@@ -511,7 +511,7 @@ func pipelineTargetUrl(domain string) string {
 // pipelineTargetRunnerImage is registry.qits.<domain>/<runner image>:<pin> — the reference
 // qits-system hands every runner it tells to upgrade, so the container this boot starts is already
 // named the way its successor will be. Pulled by the HOST's daemon by that name; the registry is
-// private, so the daemon reaches it through this host's qits0 node tunnel, which host-join joins
+// private, so the daemon reaches it over the way into qits-private that network-use gives this host
 // before target-runner pulls anything.
 func pipelineTargetRunnerImage(domain, version string) string {
 	return pipelinePublicRegistryHost(domain) + "/" + seedImage(SeedSystemRunnerImage, version)
@@ -649,10 +649,10 @@ func pipelineTargetIssued(answer api.Node, what string) (pipelineIssued, error) 
 // The machine gate has to be on: the runner's socket reads its subject off a validated bearer, so
 // with QITS_MACHINE_AUTH=0 a runner registers and can never connect.
 //
-// Two phases with the agent, the seed deploys and host-join between them (qits-2830): this one decides and declares,
+// Two phases with the agent, the seed deploys and network-use between them (qits-2830): this one decides and declares,
 // localhostRunner pulls and starts. The join needs the target's id, and a warm rerun's runner pull
-// is a host pull of the private registry, which only the joined host can make — so the id is
-// settled here, the host joins, and only then is anything pulled. A runner image neither on the
+// is a host pull of the private registry, which only a host with a way to it can make — so the id is
+// settled here, the agent joins as it, and only then is anything pulled. A runner image neither on the
 // host nor in the store still stops the boot HERE, before anything is declared.
 func (p *pipelinePhases) localhostTarget() engine.Phase {
 	return engine.Phase{ID: "target-localhost", Title: "declare this host's target in qits-system",
@@ -720,7 +720,7 @@ func (p *pipelinePhases) localhostTarget() engine.Phase {
 				}
 			}
 			// Asked of the store now, pulled by target-runner: the pull is a host pull of the
-			// private registry, so it waits for host-join (qits-2830).
+			// private registry, so it waits for network-use (qits-5772).
 			pull := !b.Docker.ImageExists(ctx, image)
 			if pull {
 				published, err := b.Artifacts.ImagePublished(ctx, SeedSystemRunnerImage, version)
@@ -851,9 +851,9 @@ func (p *pipelinePhases) setPendingTarget(target *pipelinePendingTarget) {
 }
 
 // localhostRunner is THIS HOST'S TARGET RUNNER, pulled if it has to be and started — the second
-// half of localhostTarget, after host-join. A warm rerun that holds no runner image pulls it by its
-// registry name with the host's daemon, which reaches the private registry only through the qits0
-// tunnel host-join has just proved. The three shared volumes exist before the runner that may only
+// half of localhostTarget, after network-use. A warm rerun that holds no runner image pulls it by its
+// registry name with the host's daemon, which reaches the private registry only over the
+// way that registry-reached has just proved. The three shared volumes exist before the runner that may only
 // mount them starts. See startOrResume for every state a rerun finds the container in.
 func (p *pipelinePhases) localhostRunner() engine.Phase {
 	return engine.Phase{ID: "target-runner", Title: "start this host's target runner as a container",
@@ -948,6 +948,6 @@ func (p *pipelinePhases) pull(ctx context.Context, pc engine.PhaseContext, regis
 	}
 	return Must(b.Docker.Run(ctx, cmd, pc.Log), fmt.Sprintf("the pull of %s failed — "+
 		"the host's daemon reaches the registry by its public name, %s, which is private: the "+
-		"daemon reaches it only through this host's qits0 tunnel, which host-join joins and "+
-		"proves", reference, registryHost))
+		"daemon reaches it only over nodes-control's agent on this host, as network-use sets up and "+
+		"registry-reached proves", reference, registryHost))
 }

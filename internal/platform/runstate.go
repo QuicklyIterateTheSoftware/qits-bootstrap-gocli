@@ -136,8 +136,8 @@ type RunState struct {
 	BootstrapIngressEnvFile   string
 	BootstrapIngressExpiresAt int64
 	// TargetID is this host's target, when target-localhost declared or found one that is this
-	// installation's — and "" when it stood aside, which is what tells host-join there is no node
-	// to join as and target-connected there is nothing of ours to wait for.
+	// installation's — and "" when it stood aside, which is what tells the phases of nodes-control's
+	// agent there is no node to join as and target-connected there is nothing of ours to wait for.
 	TargetID string
 	// TargetName is that target's name, for messages: every read finds it by its id.
 	TargetName string
@@ -223,9 +223,16 @@ func (s *RunState) PlatformRepos() []string {
 	return names
 }
 
-// SourceRepos is PlatformRepos then the read-only ones: every repository sources clones.
+// SourceRepos is PlatformRepos then the read-only ones: every repository sources clones. The
+// superseded ones are among them only while the wrapper declares them.
 func (s *RunState) SourceRepos() []string {
-	return append(s.PlatformRepos(), model.ReadOnlyRepos...)
+	repos := append(s.PlatformRepos(), model.ReadOnlyRepos...)
+	for _, name := range model.SupersededRepos {
+		if s.WrapperDeclares(name) {
+			repos = append(repos, name)
+		}
+	}
+	return repos
 }
 
 // WrapperInitialised is WHETHER THIS WRAPPER'S SUBMODULES ARE CHECKED OUT AT ALL, which is the line

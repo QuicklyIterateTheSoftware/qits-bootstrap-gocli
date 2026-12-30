@@ -378,8 +378,8 @@ func TestComposeTemplateEverySeedServiceAnswersToExactlyItsOwnName(t *testing.T)
 	// exactly that: its key was the bare name while configuration had already moved to the
 	// qualified one, so it answered to both through the seed window. One name now.
 	for _, name := range model.Core {
-		// model.SeedDeployOnly has no block in this file at all (qits-certificates,
-		// qits-network-access): there is no alias line to find, and c1ServiceBlock refuses an
+		// model.SeedDeployOnly has no block in this file at all (qits-certificates):
+		// there is no alias line to find, and c1ServiceBlock refuses an
 		// empty one.
 		if model.SeedDeployOnly[name] {
 			continue
@@ -416,7 +416,7 @@ func TestComposeTemplateEveryPrivateSeedServiceIsOnBothNetworksAndThePublicOnesO
 	}
 
 	for _, name := range model.Core {
-		// qits-certificates and qits-network-access have no block in this file at all
+		// qits-certificates has no block in this file at all
 		// (model.SeedDeployOnly), and oci-postgresql names no server (qits-4323).
 		if model.SeedDeployOnly[name] || name == "oci-postgresql" {
 			continue
@@ -504,8 +504,8 @@ func TestComposeTemplateEverySeedServiceIsInTheStackUnderTheNameItsPeersDial(t *
 
 	// The service KEY is the name now: a stack ignores container_name, and what a peer resolves is
 	// the service — under qits_<alias> and under the bare alias both. model.SeedDeployOnly are
-	// Core's exceptions (qits-certificates, qits-2645; qits-network-access, qits-2830): neither has
-	// a hand-started container for the deployer to adopt, so there is nothing here to look for.
+	// Core's exceptions (qits-certificates, qits-2645): it has no
+	// hand-started container for the deployer to adopt, so there is nothing here to look for.
 	var want []string
 	for _, name := range model.SeedStack {
 		if model.SeedDeployOnly[name] {
@@ -1238,8 +1238,8 @@ func TestComposeTemplateEverythingGeneratedIsToldWhereTelemetryGoes(t *testing.T
 	c1NotContains(t, "postgres", c1ServiceBlock(t, compose, c1Env+"-qits-oci-postgresql-private"),
 		"QITS_OBSERVABILITY_URL")
 	for _, name := range model.Core {
-		// model.SeedDeployOnly are the others: no block in this file at all (qits-certificates,
-		// qits-network-access), so there is no service to look for either. idp and system derive
+		// model.SeedDeployOnly are the others: no block in this file at all (qits-certificates),
+		// so there is no service to look for either. idp and system derive
 		// the address from QITS_DOMAIN and read no such name (qits-4784).
 		if name == "oci-postgresql" || model.SeedDeployOnly[name] || name == "idp" || name == "system" {
 			continue

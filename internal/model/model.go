@@ -24,6 +24,7 @@ package model
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -103,11 +104,9 @@ const (
 	// the retired Java qits-workspace-daemon and qits-projects-daemon; it publishes qits/workspace.
 	WorkspaceDaemon = "workspace-godaemon"
 
-	// NetworkAccess is the network-access service's model name: network-access-goservice
-	// (qits-4248). It is qits-network-access-goservice, the Go service that replaced the retired
-	// Java qits-network-access-service; it deploys as the application its repository derives
-	// (qits-network-access-goservice, wire alias <env>-qits-network-access-goservice) and serves
-	// the host network-access.
+	// NetworkAccess is the model name of the old VPN's service, qits-network-access-goservice: no
+	// boot runs it any more (qits-5772, SupersededRepos). It serves the host network-access, which its
+	// golden masters are named after.
 	NetworkAccess = "network-access-goservice"
 
 	// Deployments is the deployments service's model name: deployments-goservice (qits-4273,
@@ -206,22 +205,6 @@ const (
 // through the manual door, once the images are in the store, exactly the way it creates any other
 // seed-deployed application with nothing running yet.
 //
-// qits-network-access joined on 2026-12-06 (qits-2830), and it is in the seed so that the
-// platform host can join its own private network before anything pulls from a private name. From
-// seed-deploy-artifacts-goservice on, registry.qits.<domain> answers only at the deployed
-// registry's VIP on qits-private, which the host's dockerd reaches only through a qits0 node
-// tunnel — and that tunnel is handed out by qits-network-access's join door. Deployed in the
-// train, it would come too late: its own first deploy is a host pull of the private registry. It
-// takes qits-certificates' exception and for the same reason: no block in the seed STACK, because
-// nothing in the compose window dials it. The deployer creates it fresh at
-// seed-deploy-network-access, with its two databases on the private postgres and its idp client,
-// the ordinary way resources: are provisioned.
-//
-// qits-gateway joined on 2026-12-07 (qits-3284, task T7.1 of qits-3259), and it is in the seed so
-// that it holds the tunnel host-join joins (UDP 47812). Its own release decides what it does, not
-// this program. The private edge that held the tunnel before it is retired (qits-3261). Like
-// qits-network-access it has no block in the seed STACK: nothing in the compose window dials it.
-//
 // qits-dns joined on 2026-12-07 (qits-3256, task D6), and it is in the seed because it is the
 // platform's resolver. Every private service the deployer creates after it resolves through its
 // VIP, and the WireGuard peers through its tunnel view on 5300. It is also the zone's record
@@ -239,16 +222,15 @@ const (
 var Core = []string{
 	Artifacts, Githost, Projects,
 	Deployments, "idp", Certificates, Events, "system",
-	Workspaces, NetworkAccess, "gateway", "dns", Maintenance, Release,
+	Workspaces, "dns", Maintenance, Release,
 	"oci-postgresql", NodesControl,
 }
 
 // SeedDeployOnly is the Core entries with no block in the generated seed STACK: built here and
 // seed-deployed, but never hand-started, because nothing in the compose window dials them. The
 // deployer creates each fresh at its seed-deploy- phase. qits-certificates was the first
-// (qits-2524, qits-2645), qits-network-access the second (qits-2830), qits-gateway the third
-// (qits-3284), qits-dns the fourth (qits-3256), qits-maintenance and qits-release the fifth and
-// sixth (qits-4061); see Core.
+// (qits-2524, qits-2645), then qits-dns (qits-3256), qits-maintenance and qits-release
+// (qits-4061); see Core.
 //
 // nodes-control (qits-5767) has no block either, for another reason: the stack would start it as
 // qits_<alias>, and it has to have its final name, because it replaces every other service and
@@ -259,8 +241,7 @@ var Core = []string{
 // and its seed deploy has no version to hand over. Nothing else reads its image, and a repository
 // that has never released may hold no Dockerfile at all.
 var SeedDeployOnly = map[string]bool{
-	NetworkAccess: true, "gateway": true, "dns": true, Maintenance: true, Release: true,
-	NodesControl: true,
+	"dns": true, Maintenance: true, Release: true, NodesControl: true,
 }
 
 // Reason is a model name with the reason it is listed.
@@ -282,8 +263,6 @@ type Reason struct {
 var DeferredToPhase4 = []Reason{
 	// Speech-to-text: nothing on the platform calls it at runtime.
 	{"stt-goservice", "speech-to-text — nothing calls it at runtime"},
-	// The one public host (qits-3262): people download and redeem there, after the boot.
-	{"public", "the public host — nothing in the boot itself calls it"},
 	// Telemetry's sink: every service runs without it; its address only collects.
 	{"observability-goservice", "the telemetry sink — every service runs without it"},
 	// Technical processes (the deletion run); a caller of four peers nothing calls (qits-4212).
@@ -305,6 +284,10 @@ var NotBuilt = []Reason{
 	// The web app at the door (qits-4841): the boot reads the repository for its pacts and does
 	// not host it (ReadOnlyRepos), so the train cannot release it.
 	{"landing-app", "the web app at the door — read for its pacts only"},
+	// The old VPN and the public host (qits-5772): see SupersededRepos.
+	{NetworkAccess, "the old VPN's peers — nodes-control and its agent have the network now"},
+	{"gateway", "the old VPN's way in — nodes-control's agent has it now"},
+	{"public", "the old public host — nodes-control's agents put what is public on the internet"},
 	// qits/workspace-editor: no consumer since qits-1152.
 	{"oci-workspace-editor", "qits/workspace-editor — no consumer since qits-1152"},
 }
@@ -339,14 +322,6 @@ func ReasonOf(list []Reason, name string) (string, bool) {
 // it has no hand-started container in the seed stack to be adopted from: the deployer creates it
 // fresh here, the same way it would for any ordinary application with nothing running yet.
 //
-// qits-network-access sits before qits-gateway (qits-2830): its image is pulled while the seed
-// registry still serves on this host's 443, and host-join, after names-ready, calls its join API
-// to give this host its qits0 tunnel. Like qits-certificates it has no hand-started container to
-// adopt: the deployer creates it fresh.
-//
-// qits-gateway sits after qits-network-access (qits-3284): it takes its peers from it, and it
-// holds UDP 47812, the tunnel host-join joins.
-//
 // qits-dns sits directly after qits-events (qits-3256, D6): it reads its routes and projects off
 // the bus and holds an idp client. Until it has read the log to the head once, it answers every
 // name in the zone SERVFAIL; so moving it earlier would not let the services before it resolve
@@ -360,7 +335,7 @@ func ReasonOf(list []Reason, name string) (string, bool) {
 var SeedDeployed = []string{
 	NodesControl,
 	"idp", Certificates, Projects, Workspaces, Events, "dns",
-	Githost, "system", NetworkAccess, "gateway", Maintenance, Release,
+	Githost, "system", Maintenance, Release,
 	Artifacts,
 }
 
@@ -370,12 +345,12 @@ var SeedDeployed = []string{
 // registry's seed deploy and the target, just before the train.
 var SeedDeployedForTheTrain = []string{Maintenance, Release}
 
-// SeedDeployedAfterHostJoin is the seed deploy that waits for host-join (qits-3273). The seed
-// registry (qits-artifacts-goservice since qits-3560) serves registry.qits.<domain> on the host's
-// 443, and its seed deploy removes it. Until the host has joined, that 443 is the only way the
-// host's docker daemon reaches the registry; after it, the daemon reaches the deployed registry
-// through the qits0 tunnel.
-const SeedDeployedAfterHostJoin = Artifacts
+// SeedDeployedAfterNetworkUse is the seed deploy that waits for the phase network-use (qits-3273,
+// qits-5772). The seed registry (qits-artifacts-goservice since qits-3560) serves registry.qits.<domain>
+// on the host's 443, and its seed deploy removes it. Until the host has its way into qits-private, that
+// 443 is the only way the host's docker daemon reaches the registry; after it, the daemon reaches the
+// deployed registry there.
+const SeedDeployedAfterNetworkUse = Artifacts
 
 // There is no platform plane, and this is where it used to be listed.
 //
@@ -435,6 +410,16 @@ const MavenGroupPath = "eu/wohlben/qits"
 //   - public-ingress-golib is a library that nodes-control is built with (qits-5767). It is of the
 //     project public, whose service, the public ingress, a new platform does without.
 var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app", "public-ingress-golib"}
+
+// SupersededRepos is the repositories that no new platform runs any more and that are not archived yet
+// (qits-5772): the old VPN (qits-network-access-goservice, qits-gateway-service) and the public host
+// (qits-public-service). nodes-control and its agent took all of it over.
+//
+// They are read-only like ReadOnlyRepos, for the golden masters that go.mod files of seed images still
+// pin (the idp's, among others, pins qits-network-access's), but only while the wrapper declares them:
+// archiving takes them out of it, and a boot is then the same without them. qits-4989 removes the old
+// VPN from the running platforms and archives the three; then they move to RetiredRepos.
+var SupersededRepos = []string{NetworkAccess, "gateway", "public"}
 
 // FurtherProject is a project of the platform beside Project, with the repositories of it that a
 // platform needs.
@@ -564,13 +549,13 @@ func IsArchivedSubmodule(entryName, path, repositoryName string) bool {
 }
 
 // IsExcludedFromBuild is whether a wrapper submodule repository is excluded from the bootstrap's
-// hosted build list: ReadOnlyRepos (read, never hosted), archived (defense-in-depth, qits-3743)
+// hosted build list: ReadOnlyRepos and SupersededRepos (read, never hosted), archived (defense-in-depth, qits-3743)
 // or retired (qits-4264).
 func IsExcludedFromBuild(repositoryName string) bool {
 	if repositoryName == "" || IsArchivedRepository(repositoryName) || IsRetiredRepository(repositoryName) {
 		return true
 	}
-	for _, readOnly := range ReadOnlyRepos {
+	for _, readOnly := range slices.Concat(ReadOnlyRepos, SupersededRepos) {
 		if Repo(readOnly) == repositoryName {
 			return true
 		}
@@ -643,8 +628,7 @@ func RepoPath(name string) string {
 // Maven file repository, and no pom of theirs is read.
 var GoSeedImages = map[string]bool{
 	Githost: true, Workspaces: true, Artifacts: true, Events: true, Certificates: true,
-	Projects: true, Deployments: true, "idp": true, "system": true, NetworkAccess: true,
-	"gateway": true, "dns": true, Maintenance: true, Release: true, NodesControl: true,
+	Projects: true, Deployments: true, "idp": true, "system": true, "dns": true, Maintenance: true, Release: true, NodesControl: true,
 }
 
 // GoSeedImage is whether this seed image is built with Go — see GoSeedImages.
@@ -734,7 +718,8 @@ var repositories = map[string]string{
 	// THE WORKSPACES SERVICE IS THE GO SERVICE (qits-3354): qits-workspaces-goservice, model
 	// Workspaces by the plain derivation. The Java qits-workspaces-service is no part of the
 	// boot's model any more.
-	// THE DIRECT-ACCESS CHAIN'S THREE (qits-3256, qits-3259, qits-3262). Their deployments.yml
+	// THE DIRECT-ACCESS CHAIN'S THREE (qits-3256, qits-3259, qits-3262; the last two are
+	// SupersededRepos). Their deployments.yml
 	// names the application without the role, so without an entry here the train would deploy and
 	// wait for qits-dns-service, a row the deployer never writes.
 	"dns":     "qits-dns-service",
@@ -962,8 +947,8 @@ const PrivateNetwork = "qits-private"
 // (PublicLabel).
 var PrivateExposureApps = map[string]bool{
 	"idp": true, Certificates: true, Projects: true, Workspaces: true, Events: true,
-	Artifacts: true, Githost: true, "system": true, Deployments: true, NetworkAccess: true,
-	"gateway": true, "dns": true, Maintenance: true, Release: true, NodesControl: true,
+	Artifacts: true, Githost: true, "system": true, Deployments: true,
+	"dns": true, Maintenance: true, Release: true, NodesControl: true,
 }
 
 // PrivateExposure is whether the application named is exposure: private — see

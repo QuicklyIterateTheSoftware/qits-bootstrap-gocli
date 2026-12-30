@@ -25,8 +25,9 @@ import (
 // nothing.
 //
 // THE SERVICE REQUIRES A DNS RECORD FOR EVERY NEW PROJECT. This one says that the project's
-// domain, qits.<domain>, is a CNAME of node.<domain>: every public name of this platform resolves
-// to the node (config.PublicIP).
+// domain, qits.<domain>, is a CNAME of node.<domain>. qits-projects keeps it and nobody reads it, so
+// no such record comes into the zone. The value is the one that qits-projects' golden masters hold, which
+// is why it still names the node (qits-5772).
 //
 // THE WRAPPER IS THE GIT HOST'S GREENFIELD ONE: its main holds the project template, not the
 // wrapper checkout this run reads. git-repos registers every other repository.
@@ -121,8 +122,8 @@ const PipelineProjectDnsType = "CNAME"
 // pipelineProjectDnsDomain is a project's domain: qits.<domain> for the project qits.
 func pipelineProjectDnsDomain(slug, domain string) string { return slug + "." + domain }
 
-// pipelineProjectDnsValue is what the project's domain is an alias of: node.<domain>, the node's
-// own name.
+// pipelineProjectDnsValue is what the project's domain is an alias of: node.<domain>, which names
+// nothing any more (see qitsProject).
 func pipelineProjectDnsValue(domain string) string { return "node." + domain }
 
 // pipelineCreatedProjectSlug is the slug of the project a create answer names, or none when the

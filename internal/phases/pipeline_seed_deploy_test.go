@@ -608,3 +608,81 @@ func TestPipelineAnApplicationAfterQitsDnsWritesNothing(t *testing.T) {
 		t.Errorf("calls %v", http.Calls)
 	}
 }
+
+// THE REGISTRY LEAVES THIS HOST'S 443 WITH ITS SEED DEPLOY (qits-5772): the record that dns-records wrote, with
+// this host's address, gets the one on qits-private and becomes a private name. Only then does the wait end.
+func TestPipelineTheRegistrysNameMovesToItsPrivateAddress(t *testing.T) {
+	http := apitest.New().
+		Answer(pipelineTestEnvZonePage("private"), 200, pipelineTestEnvRrsets()).
+		Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets(
+			pipelineTestEnvRrset("registry.qits", "A", "203.0.113.7"))).
+		Answer("POST "+pipelineTestEnvZone+"/registry.qits/A/actions/set_records", 201, "{}").
+		Answer("PUT "+pipelineTestEnvZone+"/registry.qits/A", 200, "{}")
+	b := pipelineTestEnvSeedRecordBoot(t, http)
+	b.Runner = pipelineTestPrivateService("qits-artifacts-goservice")
+	b.recordTTL = 0
+	served := []string{"203.0.113.7", pipelineTestEnvIdpVIP}
+	b.zoneServers = pipelineTestEnvZoneFunc(func(_, name string) map[string][]string {
+		if name != "registry.qits.qits-dev.eu" {
+			t.Errorf("asked for %s", name)
+		}
+		now := served[0]
+		if len(served) > 1 {
+			served = served[1:]
+		}
+		return map[string][]string{"ns1.": {now}}
+	})
+
+	if err := newPipelinePhases(b).seedRecord(context.Background(), &recorder{}, model.Artifacts, model.Application(model.Artifacts)); err != nil {
+		t.Fatal(err)
+	}
+
+	if body := http.Bodies["POST "+pipelineTestEnvZone+"/registry.qits/A/actions/set_records"]; !strings.Contains(body, pipelineTestEnvIdpVIP) {
+		t.Errorf("records %s", body)
+	}
+	if body := http.Bodies["PUT "+pipelineTestEnvZone+"/registry.qits/A"]; !strings.Contains(body, `"private"`) {
+		t.Errorf("label %s", body)
+	}
+	if len(served) != 1 {
+		t.Error("it did not wait for the new address")
+	}
+}
+
+// nodes-control's name is there from its own seed deploy on (qits-5772): the agent joins at it for good.
+func TestPipelineNodesControlsNameIsWrittenWithItsSeedDeploy(t *testing.T) {
+	http := apitest.New().
+		Answer(pipelineTestEnvZonePage("private"), 200, pipelineTestEnvRrsets()).
+		Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets()).
+		Answer("POST "+pipelineTestEnvZone, 201, "{}")
+	b := pipelineTestEnvSeedRecordBoot(t, http)
+	b.Runner = pipelineTestPrivateService(model.Application(model.NodesControl))
+	b.recordTTL = 0
+	b.zoneServers = pipelineTestEnvZoneFunc(func(string, string) map[string][]string {
+		return map[string][]string{"ns1.": {pipelineTestEnvIdpVIP}}
+	})
+
+	if err := newPipelinePhases(b).seedRecord(context.Background(), &recorder{}, model.NodesControl, model.Application(model.NodesControl)); err != nil {
+		t.Fatal(err)
+	}
+
+	body := pipelineJSON(http.Bodies["POST "+pipelineTestEnvZone])
+	if api.Text(body, "name") != "nodes" || api.Text(body.Path("records").At(0), "value") != pipelineTestEnvIdpVIP {
+		t.Errorf("body %s", http.Bodies["POST "+pipelineTestEnvZone])
+	}
+}
+
+// pipelineTestPrivateService is a Docker whose one service on qits-private is application.
+func pipelineTestPrivateService(application string) proc.Runner {
+	return proctest.NewScripted(func(argv []string) proc.ProcessResult {
+		line := strings.Join(argv, " ")
+		switch {
+		case strings.HasPrefix(line, "docker network inspect --format {{.Id}} qits-private"):
+			return proctest.OK("ovl0123456789")
+		case strings.HasPrefix(line, "docker service ls -q --filter label=qits.platform.deployments.app-name="+application):
+			return proctest.OK("svc01")
+		case strings.HasPrefix(line, "docker service inspect") && strings.HasSuffix(line, "svc01"):
+			return proctest.OK("ovl0123456789 " + pipelineTestEnvIdpVIP + "/20")
+		}
+		return proctest.Failed("unscripted: " + line)
+	})
+}

@@ -60,7 +60,7 @@ func DomainTokens(domain string) *TokenValues {
 // and spells no key at all.
 //
 // nodeAddress is QITS_PUBLIC_IP, checked. No seed service reads it any more: the bootstrap writes
-// node.<domain> itself (dns-records). Kept in the signature so the callers' checks stay where they
+// the registry's record itself (dns-records). Kept in the signature so the callers' checks stay where they
 // are.
 func DomainTokensOf(domain, mode, email, hetznerToken, existingSecret string, extraSans []string,
 	nodeAddress string) *TokenValues {

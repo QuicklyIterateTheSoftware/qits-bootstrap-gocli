@@ -18,7 +18,7 @@ import (
 // graph.ProjectSource a ProjectGraph of this estate is built from (qits-3).
 //
 // The nodes are the wrapper's submodules, keyed by repository name (the url's last segment, see
-// graph.ParseGitmodules) and sorted by it, less model.ReadOnlyRepos: those are read by the boot and
+// graph.ParseGitmodules) and sorted by it, less model.ReadOnlyRepos and model.SupersededRepos: those are read by the boot and
 // never hosted, deployed or replayed, so they are no part of the order. The repositories of
 // model.FurtherProjects are nodes too (withFurther).
 //
@@ -32,6 +32,7 @@ import (
 //   - deployment: .config/qits/deployments.yml, when the repository carries one.
 type CheckoutProjectSource struct {
 	repositories       []string
+	superseded         []string
 	consumes           map[string][]graph.Pin
 	produces           map[string][]graph.Coordinate
 	deployments        map[string]graph.Deployment
@@ -159,8 +160,13 @@ func ReadCheckouts(checkouts Checkouts) (*CheckoutProjectSource, error) {
 		return nil, err
 	}
 	files := map[string]graph.RepositoryFiles{}
-	var names []string
+	var names, superseded []string
 	for _, submodule := range graph.ParseGitmodules(gitmodules) {
+		for _, name := range model.SupersededRepos {
+			if model.Repo(name) == submodule.Name {
+				superseded = append(superseded, name)
+			}
+		}
 		if model.IsExcludedFromBuild(submodule.Name) ||
 			model.IsArchivedSubmodule(submodule.Entry, submodule.Path, submodule.Name) {
 			continue
@@ -178,6 +184,7 @@ func ReadCheckouts(checkouts Checkouts) (*CheckoutProjectSource, error) {
 	sort.Strings(names)
 	source := &CheckoutProjectSource{
 		repositories:       names,
+		superseded:         superseded,
 		consumes:           map[string][]graph.Pin{},
 		produces:           map[string][]graph.Coordinate{},
 		deployments:        map[string]graph.Deployment{},
@@ -233,6 +240,9 @@ func (s *CheckoutProjectSource) read(repository string, repo graph.RepositoryFil
 func (s *CheckoutProjectSource) Repositories() []string {
 	return append([]string(nil), s.repositories...)
 }
+
+// Superseded is the model names of model.SupersededRepos that the wrapper still declares.
+func (s *CheckoutProjectSource) Superseded() []string { return s.superseded }
 
 // Consumes is the repository's internal pins.
 func (s *CheckoutProjectSource) Consumes(repository string) []graph.Pin {

@@ -24,7 +24,7 @@ import (
 
 func c1Inputs(port int, extraSans []string, hetznerToken string) DeploymentInputs {
 	return DeploymentInputs{"prod", "qits-dev.eu", port, true, "production",
-		"hostmaster@qits-dev.eu", hetznerToken, "203.0.113.7", extraSans, "pg-superuser-secret",
+		"hostmaster@qits-dev.eu", hetznerToken, extraSans, "pg-superuser-secret",
 		"push-token-secret", "sealing-key-secret", SourceNames{"qits.qits-dev.eu"}}
 }
 
@@ -63,8 +63,6 @@ func TestDeploymentSettingsCoverEveryPerInstallationKeyAndNothingElse(t *testing
 		// The Hetzner token is qits-egress's route secret since qits-2618; the deployed
 		// qits-certificates and qits-dns call through it and hold none.
 		"qits-egress-goservice QITS_EGRESS_SECRET_HETZNER_DNS",
-		// qits-dns's node address (qits-3256): it writes node.<domain>.
-		"qits-dns QITS_EDGE_DNS_NODE_ADDRESS",
 		// qits-dns writes the zone (qits-3256, D6).
 		"qits-dns QITS_DNS_ZONE_MODE",
 		// No qits-ci row: qits-ci left the seed (qits-4058).
@@ -147,7 +145,7 @@ func TestDeploymentSettingsEveryCredentialIsMaskedByTheDeployerAndNeverPrinted(t
 }
 
 // Only what applies. The port is stated only when it differs from the images' default; the DNS
-// token and the node address beside it only when there is a token; the extra certificate names
+// token only when there is one; the extra certificate names
 // only when there are any. QITS_ARTIFACTS_REGISTRY_HOST is retired and is never written at all,
 // whatever the port: the deployer derives its registry host from QITS_DOMAIN now.
 func TestDeploymentSettingsASettingARunHasNothingToSayAboutIsLeftUnwritten(t *testing.T) {
@@ -163,14 +161,12 @@ func TestDeploymentSettingsASettingARunHasNothingToSayAboutIsLeftUnwritten(t *te
 	}
 	c1NotContains(t, "moved", strings.Join(c1Keys(moved), "\n")+"\n",
 		"qits-deployments-goservice QITS_ARTIFACTS_REGISTRY_HOST\n", "qits-ci QITS_ARTIFACTS_REGISTRY_HOST\n")
-	// qits-certificates gets the extra names (qits-3273), and none when there are none; qits-dns
-	// gets the node address only with the token.
+	// qits-certificates gets the extra names (qits-3273), and none when there are none. There is no
+	// node.<domain>, so qits-dns gets no address for it (qits-5772).
 	if got := c1Value(t, moved, "qits-certificates-goservice", "QITS_CERTIFICATES_ACME_ADDITIONAL_NAMES"); got != "status.support.qits-dev.eu" {
 		t.Errorf("the additional names = %s", got)
 	}
-	if got := c1Value(t, moved, "qits-dns", "QITS_EDGE_DNS_NODE_ADDRESS"); got != "203.0.113.7" {
-		t.Errorf("the node address = %s", got)
-	}
+	c1NotContains(t, "moved", strings.Join(c1Keys(moved), "\n"), "DNS_NODE_ADDRESS")
 }
 
 // qits-dns writes the zone (qits-3256, D6) on every boot, ACME or not, token or not. No edge row is
@@ -179,7 +175,7 @@ func TestDeploymentSettingsQitsDnsWritesTheZoneAndNoEdgeRowIsWritten(t *testing.
 	for _, in := range []DeploymentInputs{
 		c1Inputs(8080, nil, "hetzner-secret"),
 		c1Inputs(8080, nil, ""),
-		{"prod", "qits-dev.eu", 8080, false, "off", "hostmaster@qits-dev.eu", "", "203.0.113.7", nil, "pg",
+		{"prod", "qits-dev.eu", 8080, false, "off", "hostmaster@qits-dev.eu", "", nil, "pg",
 			"push", "sealing-key-secret", SourceNames{"qits.qits-dev.eu"}},
 	} {
 		settings := c1MustSettings(t, in)
@@ -200,7 +196,7 @@ func TestDeploymentSettingsQitsDnsWritesTheZoneAndNoEdgeRowIsWritten(t *testing.
 func TestDeploymentSettingsQitsCertificatesGetsItsModeAndIsTheWriterFromTheStart(t *testing.T) {
 	for _, mode := range []string{"production", "staging", "off"} {
 		settings := c1MustSettings(t, DeploymentInputs{"prod", "qits-dev.eu", 8080, mode != "off", mode,
-			"hostmaster@qits-dev.eu", "token", "203.0.113.7", nil, "pg", "push", "sealing-key-secret",
+			"hostmaster@qits-dev.eu", "token", nil, "pg", "push", "sealing-key-secret",
 			SourceNames{"qits.qits-dev.eu"}})
 		if got := c1Value(t, settings, "qits-certificates-goservice", "QITS_CERTIFICATES_ACME_MODE"); got != mode {
 			t.Errorf("%s: the mode = %s", mode, got)
@@ -220,7 +216,7 @@ func TestDeploymentSettingsQitsCertificatesGetsItsModeAndIsTheWriterFromTheStart
 // A blank password is a bug in the run, never a row: it would deploy a database nobody opens.
 func TestDeploymentSettingsAMissingRequiredValueStopsRatherThanWritingAnEmptyRow(t *testing.T) {
 	_, err := DeploymentSettingsOf(DeploymentInputs{"prod", "qits-dev.eu", 8080, true, "production", "a@b", "",
-		"203.0.113.7", nil, "", "push", "sealing-key-secret", SourceNames{"qits.qits-dev.eu"}})
+		nil, "", "push", "sealing-key-secret", SourceNames{"qits.qits-dev.eu"}})
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -252,7 +248,7 @@ func TestDeploymentSettingsEveryRowNamesAnApplicationADeploymentsYmlDeclares(t *
 	}
 	// Every optional row too: a port, extra names, a token, sources of another domain.
 	settings := c1MustSettings(t, DeploymentInputs{"prod", "qits-dev.eu", 9090, true, "production",
-		"a@b", "t", "203.0.113.7", []string{"x.qits-dev.eu"}, "pg", "push", "key",
+		"a@b", "t", []string{"x.qits-dev.eu"}, "pg", "push", "key",
 		SourceNames{"qits.example.org"}})
 
 	keys := map[string]bool{}

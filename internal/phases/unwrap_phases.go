@@ -176,9 +176,9 @@ func (u *unwrapPhases) nodeAgentOfThisPlatform(ctx context.Context) (bool, error
 	if !read.OK() {
 		return false, errors.New("whether nodes-control's agent is on this host is not known, and it would make every " +
 			"service again that the unwrap removes. Nothing was removed. Docker said: " + read.TailText(3) +
-			"\nThis check needs the image " + HostJoinHelperImage + " and a privileged container. See that `docker pull " +
-			HostJoinHelperImage + "` works, and then run the unwrap again. Without a network, bring the image from " +
-			"another machine: `docker save " + HostJoinHelperImage + " > image.tar` there, and `docker load < image.tar` here")
+			"\nThis check needs the image " + HostHelperImage + " and a privileged container. See that `docker pull " +
+			HostHelperImage + "` works, and then run the unwrap again. Without a network, bring the image from " +
+			"another machine: `docker save " + HostHelperImage + " > image.tar` there, and `docker load < image.tar` here")
 	}
 	if !slices.Contains(read.Captured, nodeAgentInstalled) {
 		return false, nil

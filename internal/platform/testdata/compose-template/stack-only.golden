@@ -32,8 +32,8 @@
 # three names needs a bearer, reads included. On qits-net they are not aliases of the
 # edge (qits-1434). All three are exposure: private, so their names resolve to the
 # PRIVATE edge (qits-2811): a container reaches them by alias on qits-private, or by
-# name only through the resolver edge's VIP; the host's daemon through the host's qits0
-# node tunnel, which the host-join phase joins after names-ready.
+# name only through the resolver edge's VIP; the host's daemon over the way into
+# qits-private that the network-use phase gives the host.
 #
 # TLS, so the daemon needs no `insecure-registries` entry, and no `registry-mirrors`
 # entry either: dockerd sends no credential to a mirror, so mirror.qits.<domain> would
@@ -204,6 +204,9 @@ services:
       # THE BUS, AT ITS ALIAS. Unset, the Go service derives https://events.qits.<domain>,
       # which this seed container does not resolve.
       QITS_EVENTS_URL: http://prod-qits-events-goservice:8080
+      # nodes-control, AT ITS ALIAS TOO. This container asks for it from its start on, before the
+      # name has a record, and a resolver would remember that there is none (qits-5772).
+      QITS_NODES_URL: http://prod-nodes-control:8080/nodes
       # WHERE ITS DISCOVERY DOCUMENT SENDS A SEED SERVICE FOR THE SIGNING KEYS. Unset, the
       # Go service answers https://idp.qits.<domain>/idp, which no seed container
       # resolves, so none of them could check a token. The deployer sets nothing here:

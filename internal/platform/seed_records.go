@@ -38,10 +38,10 @@ const (
 	// SeedRecordsResolver is the application that answers private names once it is up.
 	SeedRecordsResolver = "dns"
 
-	// SeedRecordsRegistryHost is the registry's host, never written here (qits-3560): dns-records
-	// writes registry.qits as a CNAME to the node for the seed registry on this host's 443, and
-	// qits-dns takes the name over once the deployed registry runs. Excluded by its host, so no
-	// reorder of model.SeedDeployed can make a seed deploy write over it.
+	// SeedRecordsRegistryHost is the registry's host, never one of SeedRecordsNames (qits-3560):
+	// dns-records writes registry.qits with this host's address for the seed registry on its 443,
+	// and seed-names would write over it. Its own seed deploy moves the record (qits-5772). Excluded
+	// by its host, whatever the order of model.SeedDeployed.
 	SeedRecordsRegistryHost = "registry"
 )
 
@@ -75,8 +75,8 @@ func SeedRecordsNames() []string {
 
 // SeedRecordsNamesOf is SeedRecordsNames for a given seed order, less the registry
 // (SeedRecordsRegistryHost) and the services of further projects: their names are not
-// <host>.qits, and nodes-control, the one there is, is dialled at its alias by the deployer
-// (qits-5767).
+// <host>.qits. nodes-control, the one there is, has its record from its own seed deploy, the first of
+// all (qits-5772).
 func SeedRecordsNamesOf(seed []string) []string {
 	resolver := seedRecordsIndex(seed, SeedRecordsResolver)
 	var names []string
@@ -127,7 +127,12 @@ func SeedRecordsHostLabel(name string) string {
 
 // SeedRecordsRelativeName is the record's name relative to the zone, as qits-dns writes it:
 // <host>.qits.
+//
+// nodes-control's is its project's own host (qits-5772): nodes.
 func SeedRecordsRelativeName(name string) string {
+	if name == model.NodesControl {
+		return model.ProjectOf(name)
+	}
 	return SeedRecordsHostLabel(name) + "." + model.Project
 }
 

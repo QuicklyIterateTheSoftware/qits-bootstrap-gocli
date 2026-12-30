@@ -59,10 +59,6 @@ func (p *pipelinePhases) deploymentSettings() engine.Phase {
 				return err
 			}
 			pc.Log("  release sealing key: " + origin)
-			publicIP, err := config.PublicIP(b.Config)
-			if err != nil {
-				return err
-			}
 			extraSans, err := config.ExtraSans(b.Config, domain)
 			if err != nil {
 				return err
@@ -74,9 +70,9 @@ func (p *pipelinePhases) deploymentSettings() engine.Phase {
 			settings, err := platform.DeploymentSettingsOf(platform.DeploymentInputs{
 				EnvName: env, Domain: domain, Port: b.Config.Port,
 				AcmeEnabled: mode != config.AcmeOff, AcmeMode: mode.Word(),
-				AcmeEmail:    config.AcmeEmail(b.Config, domain),
-				HetznerToken: strings.TrimSpace(b.Config.DNSHetznerToken),
-				NodeAddress:  publicIP, ExtraSans: extraSans,
+				AcmeEmail:        config.AcmeEmail(b.Config, domain),
+				HetznerToken:     strings.TrimSpace(b.Config.DNSHetznerToken),
+				ExtraSans:        extraSans,
 				PostgresPassword: b.State.PgSuperuserPassword, PushToken: b.Config.PushToken,
 				ReleaseSealingKey: sealingKey, SourceNames: names})
 			if err != nil {

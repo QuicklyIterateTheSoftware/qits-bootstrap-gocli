@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -53,7 +54,8 @@ func fixtureEstate(t *testing.T) (*CheckoutProjectSource, *graph.ProjectGraph, B
 // qits-bootstrap-javalib at 2704dab, less what the Go port retired since (qits-4295):
 // qits-bootstrap-javalib and qits-containers-javalib are gone from the pushes, and so are both
 // from the repository count (36 to 34). qits-mirror-node-godaemon joined with qits-5049 (35), and
-// qits-onboarding-goservice left with qits-5482 (34). nodes-control-goservice joined with qits-5767 (35). The Java CLI is archived, so the golden is this program's
+// qits-onboarding-goservice left with qits-5482 (34). nodes-control-goservice joined with qits-5767 (35), and the old VPN
+// and qits-public left with qits-5772 (32). The Java CLI is archived, so the golden is this program's
 // now: refresh it from `qits-bootstrap order` whenever testdata/estate is refreshed.
 func TestOrderGoldenOnTheEstateFixture(t *testing.T) {
 	want, err := os.ReadFile("testdata/order-fixture.golden")
@@ -93,10 +95,9 @@ func TestBootOrderEstateTheDeploysAreTheRepositoriesThatDeclareADeployment(t *te
 	assertSameMembers(t, "deploys", order.Deploys, []string{
 		"nodes-control", "observability-goservice", "idp", "stt-goservice", "projects-goservice", "workspaces-goservice", "events-goservice",
 		"artifacts-goservice", "githost-goservice", "orchestrator-goservice", "maintenance-goservice",
-		"system", "deployments-goservice", "certificates-goservice", "network-access-goservice",
-		// The direct-access chain's three, under their model names (qits-3256, qits-3259,
-		// qits-3262).
-		"dns", "gateway", "public",
+		"system", "deployments-goservice", "certificates-goservice",
+		// Under its model name (qits-3256).
+		"dns",
 		// Under their model names too (qits-3320, qits-3709, qits-4662).
 		"egress-goservice", "toggles-goservice",
 		// The MCP service, by the repository that releases it (qits-3494): no longer read-only,
@@ -158,7 +159,7 @@ func TestBootOrderEstateThePushesAreEveryHostedRepositoryThatIsNoDeploy(t *testi
 	// (qits-1245) are no part of the wrapper.
 	assertNone(t, "pushes", order.Pushes, "workspaces-runner-daemon", "spa-workspaces")
 	// The read-only repositories are read, never hosted.
-	assertNone(t, "pushes", order.Pushes, model.ReadOnlyRepos...)
+	assertNone(t, "pushes", order.Pushes, slices.Concat(model.ReadOnlyRepos, model.SupersededRepos)...)
 	if len(order.Unnamed) != 0 {
 		t.Errorf("repositories NameOf cannot name: %v", order.Unnamed)
 	}

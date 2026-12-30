@@ -12,8 +12,8 @@ import (
 
 // ipv6Loopback is the phase "ipv6-loopback": RESET IPv6 LOOPBACK CONNECTIONS TO THE EDGE PORT.
 //
-// (The public names go over 443 now, qits-1433 — private hosts the host reaches through its qits0
-// tunnel to the private edge, joined by host-join — so this guards the door rather than every
+// (The public names go over 443 now, qits-1433 — private hosts the host reaches over
+// nodes-control's agent, network-use — so this guards the door rather than every
 // pull.) The edge publishes its port in swarm INGRESS mode and the routing mesh is IPv4-only: the
 // v6 listener accepts the connection and then serves nothing, so curl, docker, git, maven and npm
 // all HANG instead of failing over to IPv4. A host-mode publish never showed this — docker-proxy

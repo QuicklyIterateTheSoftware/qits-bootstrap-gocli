@@ -85,17 +85,15 @@ func quote(value string) string { return "'" + value + "'" }
 
 // PublicIP is QITS_PUBLIC_IP, read and checked, and MANDATORY BESIDE THE DOMAIN.
 //
-// WHY THE BOOTSTRAP NEEDS AN ADDRESS AT ALL. Every name this platform serves resolves to this one
-// host, and the edge is what says so (qits-2292): it writes node.<domain> as an A record holding
-// THIS value into the Hetzner zone, and every public name as a CNAME to it. The run hands the
-// address to the seed edge and to the deployed one, and dns-records waits for the node record to
-// hold it. The value cannot be derived — a container behind a NAT sees a private address, and
+// WHY THE BOOTSTRAP NEEDS AN ADDRESS AT ALL. The first push goes to registry.qits.<domain>, which the
+// seed registry serves on this host's 443: dns-records writes the name into the Hetzner zone with THIS
+// value (qits-5772). The value cannot be derived — a container behind a NAT sees a private address, and
 // asking a third party what it thinks this host's address is would make the whole public-name
 // path depend on a service nobody here owns. It is an input, and the person who holds the domain
 // already knows it.
 //
 // CHECKED HERE, BESIDE THE DOMAIN, FOR THE SAME REASON THE DOMAIN IS. Both values leave this
-// machine — into the records the edge writes at Hetzner, and into a certificate request — so the
+// machine — into the record at Hetzner, and into a certificate request — so the
 // shape is settled on the host half, before the payload image is built, where a wrong value costs
 // one line rather than a four-hour boot.
 //
@@ -114,9 +112,8 @@ func PublicIP(c BootstrapConfig) (string, error) {
 	if v == "" {
 		return "", errors.New("QITS_DOMAIN (--domain) is '" + domain + "' but " +
 			"QITS_PUBLIC_IP (--public-ip) is unset, and a domain without an address is a name " +
-			"nobody can reach. Every name under " + domain + " — the apex included — has to " +
-			"resolve to THIS host, and the edge says so: it writes node." + domain + " with " +
-			"this address into the Hetzner zone, and every public name as a CNAME to it. Set " +
+			"nobody can reach. This run writes registry.qits." + domain + " with this address into the " +
+			"Hetzner zone, because the registry serves the first images on this host's 443. Set " +
 			"QITS_PUBLIC_IP to it, as four dotted octets — 203.0.113.7. It cannot be " +
 			"derived: this run is a container behind a NAT.")
 	}

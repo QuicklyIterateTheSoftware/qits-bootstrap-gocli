@@ -42,7 +42,7 @@ func c1MustSettings(t *testing.T, in DeploymentInputs) []Setting {
 // and masked.
 func TestDomainTokensTheTokenIsQitsEgressesRouteSecretAndTheEdgeHasNone(t *testing.T) {
 	settings := c1MustSettings(t, DeploymentInputs{"prod", "wohlben.dev", 8080, true, "staging",
-		"hostmaster@wohlben.dev", c1HetznerToken, "198.51.100.4", nil, "pg", "push", "sealing-key-secret",
+		"hostmaster@wohlben.dev", c1HetznerToken, nil, "pg", "push", "sealing-key-secret",
 		SourceNames{"qits.wohlben.dev"}})
 
 	var holding []Setting
@@ -57,23 +57,6 @@ func TestDomainTokensTheTokenIsQitsEgressesRouteSecretAndTheEdgeHasNone(t *testi
 	if len(holding) != 1 || holding[0].Application != "qits-egress-goservice" ||
 		holding[0].Key != "QITS_EGRESS_SECRET_HETZNER_DNS" || !holding[0].Secret {
 		t.Errorf("the rows holding the token: %+v", holding)
-	}
-}
-
-// qits-dns is told the node address (qits-2293, qits-3256): it writes node.<domain> with it. A
-// plain row, because an address is no secret. No edge is.
-func TestDomainTokensQitsDnsIsToldTheNodeAddress(t *testing.T) {
-	settings := c1MustSettings(t, DeploymentInputs{"prod", "wohlben.dev", 8080, true, "production",
-		"hostmaster@wohlben.dev", c1HetznerToken, "198.51.100.4", nil, "pg", "push", "sealing-key-secret",
-		SourceNames{"qits.wohlben.dev"}})
-	var rows []Setting
-	for _, setting := range settings {
-		if setting.Key == "QITS_EDGE_DNS_NODE_ADDRESS" {
-			rows = append(rows, setting)
-		}
-	}
-	if len(rows) != 1 || rows[0].Application != "qits-dns" || rows[0].Value != "198.51.100.4" || rows[0].Secret {
-		t.Errorf("the node address rows: %+v", rows)
 	}
 }
 

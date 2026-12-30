@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
@@ -220,10 +221,10 @@ func seedNamedBuilds() map[string]string {
 	// Before the read-only repositories below, which it is one of.
 	built["public-ingress-golib"] = "a Go module of qits/" + model.NodesControl
 	built["platform-access-monorepo"] = "the qits binary, qits/qits-platform-access-mcp-service, pacts"
-	// Contract sources only: their pacts at the pinned releases.
-	for _, readOnly := range model.ReadOnlyRepos {
+	// Contract sources only: their pacts and golden masters at the pinned releases.
+	for _, readOnly := range slices.Concat(model.ReadOnlyRepos, model.SupersededRepos) {
 		if _, present := built[readOnly]; !present {
-			built[readOnly] = "pacts into " + SeedSeedRepoVolume
+			built[readOnly] = "pacts and golden masters into " + SeedSeedRepoVolume
 		}
 	}
 	return built

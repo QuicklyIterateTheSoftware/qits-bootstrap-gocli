@@ -81,9 +81,10 @@ func (p *pipelinePhases) summary() engine.Phase {
 				"are private: their")
 			add("           names resolve to their VIPs on qits-private, which this " +
 				"host reaches through")
-			add("           its qits0 node tunnel — joined by the host-join phase as the " +
-				"localhost target's")
-			add("           node. Containers resolve them through qits-dns.")
+			add("           nodes-control's agent (`sudo nodes-agent status`). " +
+				"Containers resolve them through")
+			add("           qits-dns. People's devices come in through a node: " +
+				"`qits devices entrance show`.")
 			add("apps:      EVERY SERVICE HAS A HOST OF ITS OWN: " + appHost + "/ serves")
 			add("           that service's UI at / and its wire routes beside it — idp, " +
 				"projects,")
@@ -327,7 +328,7 @@ func (p *pipelinePhases) summary() engine.Phase {
 }
 
 // dnsReport is the dns: lines' IO: the zone read twice — public, then private — with this run's
-// token, and node.<domain> and idp.qits.<domain> looked up. Done here, at the very end, because a
+// token, and registry.qits.<domain> and idp.qits.<domain> looked up. Done here, at the very end, because a
 // lookup now caches nothing a later phase depends on.
 func (p *pipelinePhases) dnsReport(ctx context.Context, domain string) ([]string, error) {
 	b := p.boot
@@ -339,12 +340,9 @@ func (p *pipelinePhases) dnsReport(ctx context.Context, domain string) ([]string
 		private := zone.Labelled(ctx, api.Private)
 		publics, privates = &public, &private
 	}
-	address, err := config.PublicIP(b.Config)
-	if err != nil {
-		return nil, err
-	}
-	return pipelineDnsLines(domain, address, publics, privates, []pipelineLookupRecord{
-		pipelineLookup(ctx, "node."+domain), pipelineLookup(ctx, api.EdgeHost(IdpLabel, domain))}), nil
+	return pipelineDnsLines(publics, privates, []pipelineLookupRecord{
+		pipelineLookup(ctx, api.EdgeHost(RegistryLabel, domain)),
+		pipelineLookup(ctx, api.EdgeHost(IdpLabel, domain))}), nil
 }
 
 // pipelineDeferredLines is WHAT PHASE 1 DID NOT BUILD, AND WHY — model.DeferredToPhase4 and

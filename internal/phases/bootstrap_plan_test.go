@@ -202,18 +202,18 @@ func TestBootstrapPlanABootstrapFromNothingHasEveryPhaseAndEachOneOnlyOnce(t *te
 	planSubsequence(t, ids, "git-repos", "target-connected", "plan-train", "push-oci", "push-spa-idp",
 		"release-integrations-angular", "deploy-idp")
 	planLacks(t, ids, "push-integrations-quarkus", "release-integrations-quarkus")
-	// qits-network-access is built and seed-deployed, and the host joins its private network
-	// once, between the target's declaration and its runner (qits-2830). The registry's seed
-	// deploy and the two proofs follow the join (qits-3273).
-	planSubsequence(t, ids, "seed-image-network-access-goservice",
-		"target-localhost", "seed-deploy-network-access-goservice", "host-join",
-		"seed-deploy-artifacts-goservice", "registry-tunnel", "names-ready", "target-runner",
+	// The host gets its way into qits-private once, between the target's declaration and its runner
+	// (qits-2830, qits-5772). The registry's seed deploy and the two proofs follow it (qits-3273).
+	planSubsequence(t, ids, "target-localhost", "node-agent", "seed-deploy-dns", "network-share", "network-use",
+		"device-entrance", "seed-deploy-artifacts-goservice", "registry-reached", "names-ready", "target-runner",
 		"target-connected")
-	// qits-gateway is built after qits-network-access and seed-deployed right after it, so
-	// host-join finds the tunnel's holder up whichever of the two holds it (qits-3284).
-	planSubsequence(t, ids, "seed-image-network-access-goservice",
-		"seed-image-gateway", "seed-deploy-network-access-goservice", "seed-deploy-gateway",
-		"host-join")
+	// The old VPN and the public host are part of no boot (qits-5772).
+	for _, id := range ids {
+		if strings.Contains(id, "network-access") || strings.Contains(id, "gateway") || strings.HasSuffix(id, "-public") ||
+			id == "host-join" {
+			t.Errorf("the plan has %s", id)
+		}
+	}
 	// No edge is built or deployed (qits-3273).
 	planLacks(t, ids, "seed-image-edge", "seed-deploy-edge", "deploy-edge", "edge-cert", "certificates-writer")
 	end := []string{"deploy-deployments-goservice", "bumps-on", "cleanup-on", "nodes-homes", "summary",
@@ -354,7 +354,7 @@ func TestBootstrapPlanNoPushPhaseRunsBeforeTheRegistryCertificateIsProven(t *tes
 			planSubsequence(t, ids, "seed-tls", "registry-tls-handoff", "seed-stack",
 				"seed-health", "docker-anchor", "registry-ready", "images-publish",
 				"seed-images-publish", "seed-deploy-idp", "seed-deploy-artifacts-goservice",
-				"registry-tunnel", "names-ready")
+				"registry-reached", "names-ready")
 			planBefore(t, ids, "seed-stack", "registry-tls-handoff")
 			// The registry's proof is names-ready's, narrowed: it comes before every push, and the
 			// full gate stays where the target needs it.
@@ -437,16 +437,16 @@ func TestBootstrapPlanTheTargetIsStartedAndConnectedBeforeTheFirstRun(t *testing
 			ids := planIDs(t, arm.env)
 			planSubsequence(t, ids, "seed-health", "images-publish",
 				"publish-credential-release", "qits-project", "git-repos",
-				"target-localhost", "seed-deploy-system", "host-join", "seed-deploy-artifacts-goservice",
-				"registry-tunnel", "names-ready", "target-runner", "target-connected", "plan-train")
-			// The host joins the private network between the declaration and the runner's start
+				"target-localhost", "seed-deploy-system", "network-use", "seed-deploy-artifacts-goservice",
+				"registry-reached", "names-ready", "target-runner", "target-connected", "plan-train")
+			// The host gets its way into the private network between the declaration and the runner's start
 			// (qits-2830); the registry's seed deploy frees 443 and the platform's names are proved
-			// through the tunnel right before the runner dials them (qits-3273).
-			join := slices.Index(ids, "host-join")
-			planExactly(t, ids[join-1:join+12],
-				"seed-deploy-gateway", "host-join", "seed-deploy-artifacts-goservice",
-				// The agent at its real address, as soon as the host resolves it (qits-5767).
-				"registry-tunnel", "node-agent-home", "names-ready", "target-runner", "target-connected",
+			// right before the runner dials them (qits-3273).
+			use := slices.Index(ids, "network-use")
+			planExactly(t, ids[use-2:use+13],
+				"seed-deploy-system", "network-share", "network-use", "device-entrance", "seed-deploy-artifacts-goservice",
+				// The agent at its real address, as soon as the host reaches it (qits-5767).
+				"registry-reached", "node-agent-home", "names-ready", "target-runner", "target-connected",
 				// No release step starts before the node's mirror serves (qits-4827).
 				"target-mirrors",
 				// What the train needs, after the registry and the target (qits-4061).
@@ -465,49 +465,35 @@ func TestBootstrapPlanTheTargetIsStartedAndConnectedBeforeTheFirstRun(t *testing
 	}
 }
 
-// THE HOST JOINS ITS OWN PRIVATE NETWORK BEFORE ANYTHING PULLS FROM A PRIVATE NAME (qits-2830), in
+// THE HOST HAS ITS WAY INTO qits-private BEFORE ANYTHING PULLS FROM A PRIVATE NAME (qits-2830, qits-5772), in
 // both arms:
-//   - qits-network-access and qits-gateway are seed-deployed while the seed registry still serves
-//     its name publicly;
-//   - host-join is after target-localhost, which settles the target id it joins as, and before the
-//     registry's own seed deploy, whose twin held 443 until then (qits-3273);
-//   - and before target-runner — whose warm-rerun pull is a host pull of the private registry — and
-//     before plan-train, whose deploys all are.
-func TestBootstrapPlanTheHostJoinsAfterTheTargetAndBeforeAnyPrivatePull(t *testing.T) {
+//   - after target-localhost, which settles the id of this host's node, and after qits-dns, which the
+//     share answers names through;
+//   - before the registry's own seed deploy, whose twin held 443 until then (qits-3273), before
+//     target-runner, whose warm-rerun pull is a host pull of the private registry, and before
+//     plan-train, whose deploys all are;
+//   - and before node-agent-home, while the agent has the temporary way to nodes-control.
+func TestBootstrapPlanTheHostHasItsWayBeforeAnyPrivatePull(t *testing.T) {
 	for _, arm := range planArms {
 		t.Run(arm.name, func(t *testing.T) {
 			ids := planIDs(t, arm.env)
-			networkAccess := slices.Index(ids, "seed-deploy-network-access-goservice")
-			if networkAccess < 0 {
-				t.Fatal("no seed-deploy-network-access-goservice")
-			}
-			// The gateway after the peers' source (qits-3284).
-			planExactly(t, ids[networkAccess+1:networkAccess+3],
-				"seed-deploy-gateway", "host-join")
-			join := slices.Index(ids, "host-join")
-			if join <= slices.Index(ids, "target-localhost") {
-				t.Error("host-join is not after target-localhost")
-			}
-			for _, later := range []string{"seed-deploy-artifacts-goservice", "registry-tunnel", "names-ready",
-				"target-runner", "target-connected", "plan-train"} {
-				if join >= slices.Index(ids, later) {
-					t.Errorf("host-join is not before %s", later)
-				}
-			}
-			if n := planCount(ids, planIs("host-join")); n != 1 {
-				t.Errorf("host-join %d times", n)
+			planSubsequence(t, ids, "target-localhost", "nodes-control", "node-agent", "seed-deploy-dns", "network-share",
+				"network-use", "seed-deploy-artifacts-goservice", "registry-reached", "node-agent-home", "names-ready",
+				"target-runner", "plan-train")
+			if n := planCount(ids, planIs("network-use")); n != 1 {
+				t.Errorf("network-use %d times", n)
 			}
 		})
 	}
-	// The train's every deploy pulls from the private registry: all of them after the join.
+	// The train's every deploy pulls from the private registry: all of them after it.
 	trained := planIDs(t, nil)
-	join := slices.Index(trained, "host-join")
+	use := slices.Index(trained, "network-use")
 	deploys := 0
 	for i, id := range trained {
 		if strings.HasPrefix(id, "deploy-") {
 			deploys++
-			if i <= join {
-				t.Errorf("%s before host-join", id)
+			if i <= use {
+				t.Errorf("%s before network-use", id)
 			}
 		}
 	}
@@ -518,7 +504,7 @@ func TestBootstrapPlanTheHostJoinsAfterTheTargetAndBeforeAnyPrivatePull(t *testi
 
 // THE OWNER'S FOUR STEPS, IN BOTH ARMS. Everything the platform needs is built locally first; then
 // the platform comes up as it runs in steady state — the seed images put live by the deployer at
-// their release tag, the registry last of them, after the host has joined; then this host's target;
+// their release tag, the registry last of them, after the host has its way there; then this host's target;
 // and only then the first build, the release replays and the train.
 //   - The project, the repositories and the platform environment are all before the first seed
 //     deploy: the spec is read name-addressed at the tag, and the manual door deploys nothing
@@ -535,15 +521,14 @@ func TestBootstrapPlanTheSeedImagesAreDeployedAfterTheRepositoriesAndBeforeTheTa
 				"seed-deploy-projects-goservice", "seed-deploy-workspaces-goservice", "seed-deploy-events-goservice",
 				"seed-deploy-dns", "seed-deploy-githost-goservice",
 				"seed-deploy-system",
-				"seed-deploy-network-access-goservice", "seed-deploy-gateway",
 				"seed-deploy-artifacts-goservice",
 				"seed-deploy-maintenance-goservice", "seed-deploy-release")
 			// Contiguous but the last three: nothing builds, publishes or pushes in the middle of
-			// step two. The registry's waits for the host's join (qits-3273); qits-maintenance's
+			// step two. The registry's waits for the host's way there (qits-3273); qits-maintenance's
 			// and qits-release's for the target (qits-4061).
 			first := slices.Index(ids, "seed-deploy-nodes-control")
 			planExactly(t, ids[first:first+len(seedDeploys)-3], seedDeploys[:len(seedDeploys)-3]...)
-			planSubsequence(t, ids, "seed-deploy-gateway", "host-join",
+			planSubsequence(t, ids, "seed-deploy-system", "network-use",
 				"seed-deploy-artifacts-goservice")
 			planSubsequence(t, ids, "seed-images-publish", "publish-credential-release", "qits-project",
 				"git-repos", "project-files", "environment", "deployment-settings", "certificate-ready", "seed-names",
@@ -659,22 +644,15 @@ func TestBootstrapPlanEveryDeployableIsItsOwnPhaseInTheOrderTheTrainRunsIn(t *te
 		t.Error("a replay after the first deploy")
 	}
 	planLacks(t, ids, "deploy-cd", "deploy-serviceregistry")
-	// qits-network-access is seed-deployed (qits-2830) and, like every seed service, deployed
-	// again in the train from its release run's image — after the idp, whose client it holds.
-	planSubsequence(t, ids, "seed-deploy-network-access-goservice", "host-join", "deploy-idp",
-		"deploy-network-access-goservice")
-	// The same for qits-gateway (qits-3284) and qits-dns (qits-3256, D6). qits-public is a train
-	// deploy only: no service the boot brings up claims a path on it.
-	planSubsequence(t, ids, "seed-deploy-gateway", "host-join", "deploy-idp", "deploy-gateway")
+	// qits-dns (qits-3256, D6) is seed-deployed and, like every seed service, deployed again in the
+	// train from its release run's image.
 	planSubsequence(t, ids, "seed-image-dns", "seed-deploy-events-goservice", "seed-deploy-dns",
 		"deploy-idp", "deploy-dns")
-	planContains(t, ids, "deploy-public")
-	planLacks(t, ids, "seed-deploy-public", "seed-image-public")
-	// qits-dns answers the tunnel view before the host joins, and the rows that configure it
+	// qits-dns answers for the share before there is one, and the rows that configure it
 	// are written before any seed deploy reads them.
 	dns := slices.Index(ids, "seed-deploy-dns")
-	if dns >= slices.Index(ids, "host-join") || dns <= slices.Index(ids, "deployment-settings") {
-		t.Error("seed-deploy-dns is not between deployment-settings and host-join")
+	if dns >= slices.Index(ids, "network-share") || dns <= slices.Index(ids, "deployment-settings") {
+		t.Error("seed-deploy-dns is not between deployment-settings and network-share")
 	}
 	// postgres is the seed database, never a train phase: re-reading its spec from qits-githost
 	// (whose storage is postgres) is a circular dependency that crash-loops it.
@@ -966,7 +944,7 @@ func TestBootstrapPlanEveryRepositoryIsBuiltInPhaseOneOrDeferredOrNotBuilt(t *te
 	}
 	slices.Sort(notBuiltNames)
 	// The boot-order library is retired with the Java bootstrap (qits-4295), so it is not cloned.
-	if want := []string{"landing-app", "oci-workspace-editor"}; !slices.Equal(notBuiltNames, want) {
+	if want := []string{"gateway", "landing-app", "network-access-goservice", "oci-workspace-editor", "public"}; !slices.Equal(notBuiltNames, want) {
 		t.Errorf("not built %v, want %v", notBuiltNames, want)
 	}
 	// Each heading of the summary is true: the train deploys the first list, and none of the other.

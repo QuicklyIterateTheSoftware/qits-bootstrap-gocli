@@ -44,15 +44,20 @@ type rerunRun struct {
 	runner *proctest.Scripted
 	http   *apitest.Canned
 	stacks []string
+	zone   string // the address that the zone has for the registry in the end
 }
 
-func rerun(t *testing.T, services []string, deployerReleased, joined bool, deployments []string,
+func rerun(t *testing.T, services []string, deployerReleased, reached bool, deployments []string,
 	phases []string, taken ...string) rerunRun {
 	t.Helper()
 	temp := t.TempDir()
 	var stacks []string
 	var mu sync.Mutex
-	up := joined
+	// Whether the zone has the address of the deployed registry, or still this host's.
+	address := "203.0.113.7"
+	if reached {
+		address = pipelineTestEnvIdpVIP
+	}
 	tasks := rerunTasks(services, deployments)
 	runner := proctest.NewScripted(func(command []string) proc.ProcessResult {
 		mu.Lock()
@@ -60,6 +65,9 @@ func rerun(t *testing.T, services []string, deployerReleased, joined bool, deplo
 		line := strings.Join(command, " ")
 		if strings.HasPrefix(line, "docker ps --format") {
 			return proctest.OK(tasks...)
+		}
+		if strings.HasPrefix(line, "docker service ls -q --filter label="+platform.PrivateEdgeAppNameLabel+"=qits-artifacts-goservice") {
+			return proctest.OK("svc-registry")
 		}
 		if strings.HasPrefix(line, "docker service ls") {
 			if strings.Contains(line, "label=qits.platform.deployments.deployment") {
@@ -85,20 +93,14 @@ func rerun(t *testing.T, services []string, deployerReleased, joined bool, deplo
 				}
 			}
 		}
-		if strings.Contains(line, "bootstrap-target 2>/dev/null") {
-			if up {
-				return proctest.OK()
-			}
-			return proctest.Failed()
+		if strings.HasPrefix(line, "docker network inspect") && strings.HasSuffix(line, " "+PrivateNetwork) && strings.Contains(line, "{{.Id}}") {
+			return proctest.OK("ovl0123456789")
 		}
-		if strings.Contains(line, " join --url ") {
-			up = true
-		}
-		if strings.Contains(line, "nc -z -w 3 100.96.0.1 53") && !up {
-			return proctest.Failed("qits-node-tunnel is not active")
+		if strings.HasPrefix(line, "docker service inspect") && strings.HasSuffix(line, "svc-registry") {
+			return proctest.OK("ovl0123456789 " + pipelineTestEnvIdpVIP + "/20")
 		}
 		if strings.Contains(line, "curlimages/curl") {
-			if up {
+			if address == pipelineTestEnvIdpVIP {
 				return proctest.OK("401")
 			}
 			return proctest.OK("000")
@@ -124,6 +126,21 @@ func rerun(t *testing.T, services []string, deployerReleased, joined bool, deplo
 		t.Fatal(err)
 	}
 	b.nameSources(names)
+	b.recordTTL = 0
+	b.zoneServers = pipelineTestEnvZoneFunc(func(string, string) map[string][]string {
+		return map[string][]string{"ns1.": {pipelineTestEnvIdpVIP}}
+	})
+	http.AnswerWith(pipelineTestEnvZonePage("private"), func() api.Response { return api.Response{Status: 200, Body: pipelineTestEnvRrsets()} })
+	http.AnswerWith(pipelineTestEnvZonePage("public"), func() api.Response {
+		return api.Response{Status: 200, Body: pipelineTestEnvRrsets(pipelineTestEnvRrset("registry.qits", "A", address))}
+	})
+	http.AnswerWith("POST "+pipelineTestEnvZone+"/registry.qits/A/actions/set_records", func() api.Response {
+		mu.Lock()
+		defer mu.Unlock()
+		address = pipelineTestEnvIdpVIP
+		return api.Response{Status: 201, Body: "{}"}
+	})
+	http.Answer("PUT "+pipelineTestEnvZone+"/registry.qits/A", 200, "{}")
 	b.State.WrapperDir = temp
 	b.State.ComposeFile = filepath.Join(temp, "docker-compose.qits.yml")
 	b.State.SrcDir = filepath.Join(temp, "src")
@@ -171,7 +188,7 @@ func rerun(t *testing.T, services []string, deployerReleased, joined bool, deplo
 	if !slices.Equal(sortedRan, sortedWanted) {
 		t.Fatalf("ran %v, wanted %v", ran, phases)
 	}
-	return rerunRun{boot: b, runner: runner, http: http, stacks: stacks}
+	return rerunRun{boot: b, runner: runner, http: http, stacks: stacks, zone: address}
 }
 
 func rerunDeployed(names []string) []string {
@@ -184,20 +201,27 @@ func rerunDeployed(names []string) []string {
 
 // rerunStandsAside is the common verdict: nothing gone is waited for, nothing deployed is started
 // again, and pushes may go.
-func rerunStandsAside(t *testing.T, r rerunRun, services []string) {
+func rerunStandsAside(t *testing.T, r rerunRun, services []string, zoneCalls int) {
 	t.Helper()
+	zone := 0
 	for _, call := range r.http.Calls {
-		if strings.Contains(call, "://registry.qits.") || strings.Contains(call, "hetzner") {
+		if strings.Contains(call, "://registry.qits.") {
 			t.Errorf("asked %s", call)
 		}
+		if strings.Contains(call, "hetzner") {
+			zone++
+		}
+	}
+	if zone != zoneCalls || r.zone != pipelineTestEnvIdpVIP {
+		t.Errorf("%d calls to the zone, which has %s: %v", zone, r.zone, r.http.Calls)
 	}
 	if !r.boot.RegistryCertificateProven() {
 		t.Error("the registry's certificate is not proven")
 	}
 	if !slices.ContainsFunc(r.runner.Lines(), func(line string) bool {
-		return strings.Contains(line, "curlimages/curl") && strings.Contains(line, "--dns 100.96.0.1")
+		return strings.Contains(line, "curlimages/curl") && strings.Contains(line, "--network host")
 	}) {
-		t.Error("no tunnel probe through 100.96.0.1")
+		t.Error("no probe from the host")
 	}
 	for _, stack := range r.stacks {
 		lines := strings.Split(stack, "\n")
@@ -224,18 +248,13 @@ func rerunSeedDeployedWithout(excluded ...string) []string {
 	return names
 }
 
-// A: the registry just deployed, and a host whose tunnel is down, as after a failed reboot.
-func TestRerunAfterTheRegistrysSeedDeployTheTunnelProvesIt(t *testing.T) {
+// A: the registry just deployed, and the run stopped before it wrote its new address into the zone.
+func TestRerunAfterTheRegistrysSeedDeployTheZoneGetsItsAddress(t *testing.T) {
 	services := rerunDeployed(rerunSeedDeployedWithout("maintenance", "release"))
 
 	r := rerun(t, services, false, false, nil, rerunTouching)
 
-	rerunStandsAside(t, r, services)
-	if !slices.ContainsFunc(r.runner.Lines(), func(line string) bool {
-		return strings.Contains(line, " join --url ") && strings.Contains(line, "--target "+rerunTarget)
-	}) {
-		t.Error("the host is not joined to its target")
-	}
+	rerunStandsAside(t, r, services, 4) // two pages, the address and the label
 	// The deployer is still the seed's, so the stack keeps it.
 	if len(r.stacks) != 1 || !strings.Contains(r.stacks[0], "\n  "+strings.TrimPrefix(rerunDeployer, "qits_")+":\n") {
 		t.Errorf("stacks %d, the deployer kept: %v", len(r.stacks), len(r.stacks) == 1)
@@ -248,10 +267,7 @@ func TestRerunAfterTheStopForTheSigningKeyNoSeedServiceIsStarted(t *testing.T) {
 
 	r := rerun(t, services, false, true, nil, rerunTouching)
 
-	rerunStandsAside(t, r, services)
-	if slices.ContainsFunc(r.runner.Lines(), func(line string) bool { return strings.Contains(line, " join --url ") }) {
-		t.Error("joined again")
-	}
+	rerunStandsAside(t, r, services, 0)
 }
 
 // C: in the train. Every seed was replaced by a release, and an earlier rerun's attempt to put the
@@ -269,7 +285,7 @@ func TestRerunInTheTrainNoSeedVersionGoesOverARelease(t *testing.T) {
 
 	r := rerun(t, services, false, true, rows, phases)
 
-	rerunStandsAside(t, r, services)
+	rerunStandsAside(t, r, services, 0)
 	for _, call := range r.http.Calls {
 		if strings.HasSuffix(call, "/events/software-released") {
 			t.Errorf("handed over: %s", call)
@@ -283,7 +299,7 @@ func TestRerunAfterTheTrainTheReleasedDeployerIsLeftAlone(t *testing.T) {
 
 	r := rerun(t, services, true, true, nil, rerunTouching)
 
-	rerunStandsAside(t, r, services)
+	rerunStandsAside(t, r, services, 0)
 	if len(r.stacks) != 1 || strings.Contains(r.stacks[0], "\n  "+strings.TrimPrefix(rerunDeployer, "qits_")+":\n") {
 		t.Errorf("stacks %d, or the released deployer is in the stack", len(r.stacks))
 	}

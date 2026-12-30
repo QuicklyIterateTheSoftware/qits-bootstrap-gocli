@@ -237,8 +237,8 @@ func TestSeedTheMavenSeedResolvesFromTheFileRepository(t *testing.T) {
 
 // TestSeedASeedDeployOnlyImageWithNoReleaseIsNotBuilt: A SEED-DEPLOY-ONLY SERVICE WITH NO RELEASE
 // IS PASSED BY, NOT BUILT (qits-3284): its seed deploy hands over a release or nothing, so an
-// image built from a checkout with no release tag would be read by nobody. qits-gateway is that
-// case until its first release.
+// image built from a checkout with no release tag would be read by nobody. qits-dns is such
+// a service.
 func TestSeedASeedDeployOnlyImageWithNoReleaseIsNotBuilt(t *testing.T) {
 	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
 		if strings.Contains(strings.Join(argv, " "), " tag --list") {
@@ -249,9 +249,9 @@ func TestSeedASeedDeployOnlyImageWithNoReleaseIsNotBuilt(t *testing.T) {
 	b := testBoot(t, map[string]string{}, runner, nil)
 	b.State.SrcDir = t.TempDir()
 
-	err := newSeedPhases(b).seedImage("gateway").Action(context.Background(), &recorder{})
+	err := newSeedPhases(b).seedImage("dns").Action(context.Background(), &recorder{})
 	reason, skipped := engine.IsSkip(err)
-	if !skipped || !strings.Contains(reason, "qits-gateway-service has no release tag") {
+	if !skipped || !strings.Contains(reason, "qits-dns-service has no release tag") {
 		t.Fatalf("err = %v", err)
 	}
 	for _, line := range runner.Lines() {

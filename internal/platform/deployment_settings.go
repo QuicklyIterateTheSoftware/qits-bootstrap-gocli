@@ -72,7 +72,6 @@ type DeploymentInputs struct {
 	AcmeMode          string
 	AcmeEmail         string
 	HetznerToken      string
-	NodeAddress       string
 	ExtraSans         []string
 	PostgresPassword  string
 	PushToken         string
@@ -131,9 +130,6 @@ func DeploymentSettingsOf(in DeploymentInputs) ([]Setting, error) {
 		if deploymentPresent(in.HetznerToken) {
 			rows.secret(model.Application(model.Egress),
 				"QITS_EGRESS_SECRET_HETZNER_DNS", in.HetznerToken)
-			// The address qits-dns writes node.<domain> with, as the zone's writer (qits-3256).
-			rows.plain(model.Application("dns"),
-				"QITS_EDGE_DNS_NODE_ADDRESS", in.NodeAddress)
 		}
 		// Names the derived wildcards cannot reach; usually none, and then no key.
 		if len(in.ExtraSans) > 0 {
@@ -142,9 +138,11 @@ func DeploymentSettingsOf(in DeploymentInputs) ([]Setting, error) {
 		}
 	}
 	// qits-dns WRITES THE ZONE (qits-3256, D6), from its first deployment on. Before qits-dns is
-	// up, the bootstrap creates node.<domain> and registry.qits.<domain> itself (dns-records,
-	// qits-3273). qits-dns writes through qits-egress once the train deploys it, and until then the
-	// zone keeps those two.
+	// up, the bootstrap writes the records itself that the boot needs (dns-records, seed-names,
+	// the seed deploys; qits-3273). qits-dns writes through qits-egress once the train deploys it.
+	//
+	// NO QITS_DNS_NODE_ADDRESS (qits-5772): no name leads to node.<domain> any more. A platform of before
+	// keeps the row it has, because nothing here deletes one (qits-4989).
 	rows.plain(model.Application("dns"), "QITS_DNS_ZONE_MODE", "write")
 
 	// No qits-ci row (qits-4058): its QITS_CI_DAEMON_VERSION_OVERRIDE went with it.

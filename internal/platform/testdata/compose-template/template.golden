@@ -32,8 +32,8 @@
 # three names needs a bearer, reads included. On qits-net they are not aliases of the
 # edge (qits-1434). All three are exposure: private, so their names resolve to the
 # PRIVATE edge (qits-2811): a container reaches them by alias on qits-private, or by
-# name only through the resolver edge's VIP; the host's daemon through the host's qits0
-# node tunnel, which the host-join phase joins after names-ready.
+# name only through the resolver edge's VIP; the host's daemon over the way into
+# qits-private that the network-use phase gives the host.
 #
 # TLS, so the daemon needs no `insecure-registries` entry, and no `registry-mirrors`
 # entry either: dockerd sends no credential to a mirror, so mirror.qits.<domain> would
@@ -193,6 +193,9 @@ services:
       # THE BUS, AT ITS ALIAS. Unset, the Go service derives https://events.qits.<domain>,
       # which this seed container does not resolve.
       QITS_EVENTS_URL: http://${DIAL_EVENTS_GOSERVICE}:8080
+      # nodes-control, AT ITS ALIAS TOO. This container asks for it from its start on, before the
+      # name has a record, and a resolver would remember that there is none (qits-5772).
+      QITS_NODES_URL: http://${ENV_NAME}-nodes-control:8080/nodes
       # WHERE ITS DISCOVERY DOCUMENT SENDS A SEED SERVICE FOR THE SIGNING KEYS. Unset, the
       # Go service answers https://idp.qits.<domain>/idp, which no seed container
       # resolves, so none of them could check a token. The deployer sets nothing here:
@@ -491,8 +494,8 @@ services:
   # and swarm starts it again. The bootstrap pushes its seed images here once
   # registry-ready has proved the name, and the host's docker daemon trusts the platform
   # CA from docker-anchor on. Every method needs a credential; only qits:ci-run
-  # publishes. Its seed deploy, after host-join, removes this twin and its 443; from
-  # then on the host reaches the deployed registry through the qits0 tunnel.
+  # publishes. Its seed deploy, after network-use, removes this twin and its 443; from
+  # then on the host reaches the deployed registry on qits-private.
   ${ALIAS_ARTIFACTS_GOSERVICE}:
     image: qits/artifacts-goservice:latest${REGISTRY_TLS_PORTS}
     environment:
@@ -685,6 +688,7 @@ services:
       QITS_PROJECTS_GITHOST_URL: http://${DIAL_GITHOST_GOSERVICE}:8080
       QITS_PROJECTS_WORKSPACES_URL: http://${DIAL_WORKSPACES_GOSERVICE}:8080
       QITS_PROJECTS_SYSTEM_URL: http://${DIAL_SYSTEM}:8080
+      QITS_PROJECTS_NODES_URL: http://${ENV_NAME}-nodes-control:8080
       QITS_EVENTS_URL: http://${DIAL_EVENTS_GOSERVICE}:8080
       QITS_OBSERVABILITY_URL: http://${ENV_NAME}-qits-observability:8080${SEED_DOMAIN}${TIER_ENV_PROJECTS_GOSERVICE}${SOURCE_NAMES_PROJECTS_GOSERVICE}
     # No volume: the Go service keeps nothing on disk.
@@ -792,6 +796,7 @@ services:
       # unset: qits-ci is retired (qits-3382), so the derived default is as good as
       # any alias.
       QITS_SYSTEM_URL: http://${DIAL_SYSTEM}:8080
+      QITS_WORKSPACES_NODES_URL: http://${ENV_NAME}-nodes-control:8080
       QITS_PROJECTS_URL: http://${DIAL_PROJECTS_GOSERVICE}:8080
       QITS_GITHOST_URL: http://${DIAL_GITHOST_GOSERVICE}:8080
       QITS_EVENTS_URL: http://${DIAL_EVENTS_GOSERVICE}:8080

@@ -8,6 +8,7 @@ import (
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
+	"qits.wohlben.eu/qits-integrations-golib/docker"
 )
 
 // The agent of nodes-control on the platform host, as the docker runs that install it (qits-5767).
@@ -17,7 +18,7 @@ import (
 // The script itself cannot be used: it downloads the program from the platform's store and joins at
 // https://nodes.<domain>, and that name is answered inside the private network, by a qits-dns that is
 // deployed later, by the agent that is not there yet. So the program comes from this run's own build,
-// and until the host has its tunnel the agent takes a TEMPORARY WAY:
+// and until the host has its way into qits-private the agent takes a TEMPORARY WAY:
 //
 //	the host's /etc/hosts     127.0.0.1 nodes.<domain>      (one marked line)
 //	alpine/socat              127.0.0.1:18091 -> <env>-nodes-control:443 on qits-private
@@ -25,7 +26,7 @@ import (
 // The name stays the real one, so the certificate is checked as always. The phase node-agent-home
 // takes the way away again.
 //
-// The join token is an environment NAME on every command line, like the bearer of host_join.go. Pure,
+// The join token is an environment NAME on every command line, never its value. Pure,
 // so every command is provable without a daemon; pipeline_nodes.go runs them.
 
 // NodeAgentTokenEnv is the environment name the agent reads its join token from (its main.go).
@@ -33,6 +34,9 @@ const NodeAgentTokenEnv = "QITS_NODES_TOKEN"
 
 // NodeAgentForwardContainer is the temporary way's container.
 const NodeAgentForwardContainer = "qits-bootstrap-node-agent"
+
+// NodeAgentForwardImage is its image.
+const NodeAgentForwardImage = "alpine/socat"
 
 // NodeAgentForwardPort is the host loopback port of the temporary way. 443 is the seed registry's.
 const NodeAgentForwardPort = 18091
@@ -66,16 +70,35 @@ func nodeAgentTemporaryURL(domain string) string {
 // the agent can derive it only from an address without a port.
 func nodeAgentAudience(domain string) string { return "nodes-control." + domain }
 
+// HostHelperImage is the image of the one-shots in the host's namespaces: busybox and nsenter.
+const HostHelperImage = "alpine:3"
+
+// hostHelper is a one-shot in the host's namespaces, as seedOnHost is. --pid host is what makes pid 1 the
+// host's init.
+func hostHelper() *docker.HostRunBuilder {
+	return docker.HostRunRemovedSpec(HostHelperImage).Privileged().PidHost().Network("host")
+}
+
+// hostShortName is the host's short name: up to the first dot, in lower case. Asked of the daemon, because
+// this program's own hostname is its container's id.
+func hostShortName(hostName string) string {
+	name := strings.TrimSpace(hostName)
+	if dot := strings.IndexByte(name, '.'); dot >= 0 {
+		name = name[:dot]
+	}
+	return strings.ToLower(name)
+}
+
 // nodeAgentOnHost is a script in the host's mount and network namespaces, its words positional.
 func nodeAgentOnHost(script string, words ...string) ([]string, error) {
 	args := append([]string{"nsenter", "-t", "1", "-m", "-n", "--", "sh", "-c", script, "sh"}, words...)
-	return platform.DockerHostRunArgv(hostJoinHostHelper(false).Args(args...).Build())
+	return platform.DockerHostRunArgv(hostHelper().Args(args...).Build())
 }
 
 // nodeAgentForwardCreate is the temporary way's container. It survives a restart of the host, because
 // the agent does too and has no other way until node-agent-home.
 func nodeAgentForwardCreate(envName string) ([]string, error) {
-	return platform.DockerHostRunArgv(seedTemporary(HostJoinForwardImage).
+	return platform.DockerHostRunArgv(seedTemporary(NodeAgentForwardImage).
 		Name(NodeAgentForwardContainer).
 		Restart("unless-stopped").
 		Network(model.PrivateNetwork).
@@ -157,7 +180,7 @@ func nodeAgentJoinCreate(url, domain string) ([]string, error) {
 		"nsenter -t 1 -m -n -- \"$file\" join --url \"$1\" --audience \"$2\" </dev/null || code=$?\n" +
 		"nsenter -t 1 -m -- rm -f \"$file\"\n" +
 		"exit $code"
-	return platform.DockerHostRunArgv(seedTemporary(HostJoinHelperImage).
+	return platform.DockerHostRunArgv(seedTemporary(HostHelperImage).
 		Privileged().PidHost().Network("host").
 		EnvName(NodeAgentTokenEnv).
 		Args("sh", "-c", script, "sh", url, nodeAgentAudience(domain)).

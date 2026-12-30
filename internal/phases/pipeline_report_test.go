@@ -41,8 +41,8 @@ func pipelineTestEdgeRrset(name, typ, value string) string {
 }
 
 var (
-	pipelineTestEdgeNode          = pipelineTestEdgeRrset("node", "A", "203.0.113.7")
-	pipelineTestEdgeRegistryCname = pipelineTestEdgeRrset("registry.qits", "CNAME", "node.qits-dev.eu.")
+	pipelineTestEdgeOther    = pipelineTestEdgeRrset("other", "A", "203.0.113.7")
+	pipelineTestEdgeRegistry = pipelineTestEdgeRrset("registry.qits", "A", "203.0.113.7")
 )
 
 func pipelineTestEdgeDNSBoot(t *testing.T, http *apitest.Canned) *Boot {
@@ -53,19 +53,18 @@ func pipelineTestEdgeDNSBoot(t *testing.T, http *apitest.Canned) *Boot {
 	return b
 }
 
-// DNS-RECORDS WRITES THE REGISTRY'S MISSING CNAME, THEN PASSES ONCE THE ZONE LISTS BOTH RECORDS
-// (qits-2293, qits-3273): node A with the given address and the registry host as a CNAME to
-// node.<domain>.. The token is the bearer and is printed nowhere.
+// DNS-RECORDS WRITES THE REGISTRY'S MISSING RECORD, THEN PASSES ONCE THE ZONE LISTS IT (qits-2293,
+// qits-3273): the registry host with the given address. The token is the bearer and is printed nowhere.
 func TestPipelineDnsRecordsWritesTheMissingRegistryNameAndPassesOnceListed(t *testing.T) {
 	asked := 0
 	http := apitest.New().
 		AnswerWith(pipelineTestEdgeZonePage(1), func() api.Response {
 			asked++
 			if asked < 3 {
-				return api.Response{Status: 200, Body: pipelineTestEdgeRrsets("null", pipelineTestEdgeNode)}
+				return api.Response{Status: 200, Body: pipelineTestEdgeRrsets("null", pipelineTestEdgeOther)}
 			}
-			return api.Response{Status: 200, Body: pipelineTestEdgeRrsets("null", pipelineTestEdgeNode,
-				pipelineTestEdgeRegistryCname)}
+			return api.Response{Status: 200, Body: pipelineTestEdgeRrsets("null", pipelineTestEdgeOther,
+				pipelineTestEdgeRegistry)}
 		}).
 		Answer(pipelineTestEdgeZonePost, 201, "{}")
 	b := pipelineTestEdgeDNSBoot(t, http)
@@ -99,7 +98,7 @@ func TestPipelineDnsRecordsWritesTheMissingRegistryNameAndPassesOnceListed(t *te
 			t.Errorf("%s: Authorization %q", call, got)
 		}
 	}
-	if !pipelineTestEdgeAnyLine(pc.logs, "wrote registry.qits CNAME") {
+	if !pipelineTestEdgeAnyLine(pc.logs, "wrote registry.qits A 203.0.113.7") {
 		t.Errorf("logs %v", pc.logs)
 	}
 	if pipelineTestEdgeAnyLine(pc.logs, pipelineTestEdgeHetznerToken) {
@@ -111,10 +110,10 @@ func TestPipelineDnsRecordsWritesTheMissingRegistryNameAndPassesOnceListed(t *te
 	}
 }
 
-// A zone that already lists both records gets no write at all.
-func TestPipelineAZoneThatListsBothRecordsIsNotWritten(t *testing.T) {
+// A zone that already lists the record gets no write at all.
+func TestPipelineAZoneThatListsTheRecordIsNotWritten(t *testing.T) {
 	http := apitest.New().Answer(pipelineTestEdgeZonePage(1), 200,
-		pipelineTestEdgeRrsets("null", pipelineTestEdgeNode, pipelineTestEdgeRegistryCname))
+		pipelineTestEdgeRrsets("null", pipelineTestEdgeOther, pipelineTestEdgeRegistry))
 	b := pipelineTestEdgeDNSBoot(t, http)
 
 	if err := pipelineTestEdgeRun(b, (*pipelinePhases).dnsRecords, &recorder{}); err != nil {
@@ -132,18 +131,16 @@ func TestPipelineAZoneThatListsBothRecordsIsNotWritten(t *testing.T) {
 // exists without this label is someone else's, and this run changes nothing.
 func TestPipelineARefusedWriteTimesOutNamingTheMissingRecord(t *testing.T) {
 	http := apitest.New().
-		Answer(pipelineTestEdgeZonePage(1), 200, pipelineTestEdgeRrsets("null", pipelineTestEdgeNode)).
+		Answer(pipelineTestEdgeZonePage(1), 200, pipelineTestEdgeRrsets("null", pipelineTestEdgeOther)).
 		Answer(pipelineTestEdgeZonePost, 409, `{"error":{"code":"uniqueness_error"}}`)
 	b := pipelineTestEdgeDNSBoot(t, http)
 	pc := &recorder{}
 
 	err := pipelineTestEdgeRun(b, (*pipelinePhases).dnsRecords, pc)
 
-	pipelineTestEdgeContains(t, err, "no registry.qits CNAME record", "changes none that exists")
-	for _, not := range []string{"no node A", pipelineTestEdgeHetznerToken} {
-		if strings.Contains(err.Error(), not) {
-			t.Errorf("error says %q", not)
-		}
+	pipelineTestEdgeContains(t, err, "no registry.qits A record", "changes none that exists")
+	if strings.Contains(err.Error(), pipelineTestEdgeHetznerToken) {
+		t.Error("the token is in the error")
 	}
 	if !slices.ContainsFunc(pc.logs, func(line string) bool {
 		return strings.Contains(line, "answered 409") && strings.Contains(line, "left as it is")
@@ -152,32 +149,29 @@ func TestPipelineARefusedWriteTimesOutNamingTheMissingRecord(t *testing.T) {
 	}
 }
 
-// A node record holding another address is not the one the run was given: no pass.
-func TestPipelineANodeRecordWithAnotherAddressDoesNotPass(t *testing.T) {
+// A record holding another address is not the one the run was given: no pass.
+func TestPipelineARecordWithAnotherAddressDoesNotPass(t *testing.T) {
 	http := apitest.New().Answer(pipelineTestEdgeZonePage(1), 200, pipelineTestEdgeRrsets("null",
-		pipelineTestEdgeRrset("node", "A", "198.51.100.9"), pipelineTestEdgeRegistryCname))
+		pipelineTestEdgeOther, pipelineTestEdgeRrset("registry.qits", "A", "198.51.100.9")))
 	b := pipelineTestEdgeDNSBoot(t, http)
 
 	err := pipelineTestEdgeRun(b, (*pipelinePhases).dnsRecords, &recorder{})
 
-	pipelineTestEdgeContains(t, err, "node A holds [198.51.100.9], not 203.0.113.7")
-	if strings.Contains(err.Error(), "CNAME") {
-		t.Errorf("error names the CNAME: %v", err)
-	}
+	pipelineTestEdgeContains(t, err, "registry.qits A holds [198.51.100.9], not 203.0.113.7")
 }
 
 // Every page is read: the registry's record on page two still counts.
 func TestPipelineDnsRecordsReadsEveryPageOfTheZone(t *testing.T) {
 	http := apitest.New().
-		Answer(pipelineTestEdgeZonePage(1), 200, pipelineTestEdgeRrsets("2", pipelineTestEdgeNode)).
-		Answer(pipelineTestEdgeZonePage(2), 200, pipelineTestEdgeRrsets("null", pipelineTestEdgeRegistryCname))
+		Answer(pipelineTestEdgeZonePage(1), 200, pipelineTestEdgeRrsets("2", pipelineTestEdgeOther)).
+		Answer(pipelineTestEdgeZonePage(2), 200, pipelineTestEdgeRrsets("null", pipelineTestEdgeRegistry))
 	b := pipelineTestEdgeDNSBoot(t, http)
 
 	if err := pipelineTestEdgeRun(b, (*pipelinePhases).dnsRecords, &recorder{}); err != nil {
 		t.Fatal(err)
 	}
 
-	// Read once to plan the writes (none: both are on some page), once by the wait.
+	// Read once to plan the writes (none: it is on some page), once by the wait.
 	want := []string{pipelineTestEdgeZonePage(1), pipelineTestEdgeZonePage(2),
 		pipelineTestEdgeZonePage(1), pipelineTestEdgeZonePage(2)}
 	if !reflect.DeepEqual(http.Calls, want) {
@@ -649,8 +643,8 @@ func TestPipelineTheReportPrintsTheProjectScopedCloneUrl(t *testing.T) {
 }
 
 // THE CLOSING REPORT NAMES ONLY PUBLIC HOSTS FOR THE BYTE PLANE (owner ruling 2026-11-05): the
-// registry, the mirror and the git host at <label>.qits.<domain>, reached by this host through the
-// qits0 tunnel host-join joins (qits-2830) — with no registry-mirrors advice, no
+// registry, the mirror and the git host at <label>.qits.<domain>, reached by this host over
+// nodes-control's agent (qits-2830, qits-5772) — with no registry-mirrors advice, no
 // insecure-registries entry, and no machine name anywhere.
 func TestPipelineTheReportNamesOnlyPublicHostsAndNoInsecureRegistries(t *testing.T) {
 	lines := pipelineTestEdgeSummary(t, nil, nil)
@@ -659,9 +653,9 @@ func TestPipelineTheReportNamesOnlyPublicHostsAndNoInsecureRegistries(t *testing
 		t.Error("no registry line")
 	}
 	all := strings.Join(lines, "\n")
-	if !strings.Contains(all, "its qits0 node tunnel — joined by the host-join phase as the localhost target's") ||
+	if !strings.Contains(all, "nodes-control's agent (`sudo nodes-agent status`)") ||
 		strings.Contains(all, "registry-mirrors") || strings.Contains(all, "qits-2830") {
-		t.Error("the tunnel lines are wrong")
+		t.Error("the lines about the way there are wrong")
 	}
 	machine := regexp.MustCompile(`\b(registry|mirror|githost)\.[a-z0-9-]+\.(localhost|internal)\b`)
 	for _, line := range lines {

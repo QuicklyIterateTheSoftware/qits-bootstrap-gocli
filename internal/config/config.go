@@ -76,12 +76,12 @@ type BootstrapConfig struct {
 	//
 	// The edge gets 80, 443 and a loopback management port with a certificate slot on a volume,
 	// and a real Let's Encrypt certificate is ordered for the name. PublicIP is mandatory beside
-	// this, because the edge needs an address to write the node record with.
+	// this, because the registry's first record holds it.
 	//
-	// THE ZONE IS AT HETZNER, AND THE EDGE KEEPS IT (qits-2292). It writes node.<domain>, the apex
-	// and one CNAME per host with QITS_DNS_HETZNER_TOKEN — the seed edge directly, the deployed
-	// edge through qits-egress (qits-2618); nothing is typed in by hand, and no wildcard is
-	// wanted. The dns-records phase waits for the records the first push needs, and the closing
+	// THE ZONE IS AT HETZNER, AND qits-dns KEEPS IT (qits-3256), through qits-egress (qits-2618).
+	// Until the train has deployed both, this run writes what the boot needs, with
+	// QITS_DNS_HETZNER_TOKEN; nothing is typed in by hand, and no wildcard is wanted. The
+	// dns-records phase waits for the record the first push needs, and the closing
 	// report reads the zone back.
 	//
 	// Validated by DomainName, on the host half, before the payload image is built: a typo here
@@ -94,9 +94,9 @@ type BootstrapConfig struct {
 	// PublicIP (QITS_PUBLIC_IP, --public-ip): THIS HOST'S PUBLIC IPv4 ADDRESS, AND MANDATORY
 	// BESIDE Domain.
 	//
-	// It is what the edge writes the node record with: node.<domain> holds it, and every public
-	// name is a CNAME to that record. The run cannot learn the address for itself — it is a
-	// container behind a NAT — so it is told, and hands it to the seed edge and the deployed one.
+	// registry.qits.<domain> holds it until the registry's seed deploy: the seed registry serves
+	// that name on this host's 443. The run cannot learn the address for itself — it is a
+	// container behind a NAT — so it is told.
 	//
 	// Checked by PublicIP on the host half, beside the domain and in the same manner: four dotted
 	// octets, and a hostname refused rather than resolved.

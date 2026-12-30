@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -267,9 +268,9 @@ func TestPipelineAPrintedCommandHandsCurlTheBootstrapsOwnClient(t *testing.T) {
 // --- the domain in the closing report ---------------------------------------------------------
 
 var pipelineTestSeedZonePublic = api.Listing{RrSets: []api.RrSet{
-	{Name: "node", Type: "A", Values: []string{"203.0.113.7"}},
+	{Name: "status.other", Type: "A", Values: []string{"203.0.113.7"}},
 	{Name: "@", Type: "A", Values: []string{"203.0.113.7"}},
-	{Name: "registry.qits", Type: "CNAME", Values: []string{"node.qits-dev.eu."}},
+	{Name: "registry.qits", Type: "A", Values: []string{"203.0.113.7"}},
 }}
 
 var pipelineTestSeedZonePrivate = api.Listing{RrSets: []api.RrSet{
@@ -279,7 +280,7 @@ var pipelineTestSeedZonePrivate = api.Listing{RrSets: []api.RrSet{
 var pipelineTestSeedAcmeModes = []config.AcmeMode{config.AcmeStaging, config.AcmeProduction, config.AcmeOff}
 
 func pipelineTestSeedDnsReport(publics, privates *api.Listing, lookups []pipelineLookupRecord) []string {
-	return pipelineDnsLines("qits-dev.eu", "203.0.113.7", publics, privates, lookups)
+	return pipelineDnsLines(publics, privates, lookups)
 }
 
 func pipelineTestSeedDomainReport(mode config.AcmeMode, certificate string, projectSlugs, extraSans []string) string {
@@ -287,26 +288,24 @@ func pipelineTestSeedDomainReport(mode config.AcmeMode, certificate string, proj
 	return strings.Join(pipelineDomainLines("qits-dev.eu", pipelineTestSeedEnv, mode,
 		"hostmaster@qits-dev.eu", certificate, projectSlugs, extraSans,
 		pipelineTestSeedDnsReport(&public, &private, []pipelineLookupRecord{
-			{Name: "node.qits-dev.eu", Addresses: []string{"203.0.113.7"}},
-			{Name: "idp.qits.qits-dev.eu", Addresses: []string{"203.0.113.7"}},
+			{Name: "registry.qits.qits-dev.eu", Addresses: []string{"10.231.0.5"}},
+			{Name: "idp.qits.qits-dev.eu", Addresses: []string{"10.231.0.6"}},
 		})), "\n")
 }
 
 // THE dns: LINES READ THE ZONE BACK, ONE LINE PER EXPOSURE (qits-2293): the RRSets the edge
-// labelled public and private, counted and named, and the two lookups beside them, each held
-// against the given address.
+// labelled public and private, counted and named, and the two lookups beside them.
 func TestPipelineTheDnsLinesCountAndNameEachExposureAndCheckTheTwoNames(t *testing.T) {
 	report := pipelineTestSeedDomainReport(config.AcmeProduction, "production", nil, nil)
 
 	pipelineTestSeedContainsAll(t, "report", report,
-		"dns:       qits-dns writes node.qits-dev.eu (A 203.0.113.7), the apex and a "+
-			"CNAME per host; no wildcard.",
+		"dns:       qits-dns writes a record per host, most of them with their address on qits-private; no wildcard.",
 		"public  3 RRSets labelled qits-exposure=public:",
-		"@ A, node A, registry.qits CNAME",
+		"@ A, registry.qits A, status.other A",
 		"private 1 RRSets labelled qits-exposure=private:",
 		"ci.qits A")
-	for _, pattern := range []string{`node\.qits-dev\.eu +resolves to 203\.0\.113\.7 — the given address`,
-		`idp\.qits\.qits-dev\.eu +resolves to 203\.0\.113\.7 — the given address`} {
+	for _, pattern := range []string{`registry\.qits\.qits-dev\.eu +resolves to 10\.231\.0\.5`,
+		`idp\.qits\.qits-dev\.eu +resolves to 10\.231\.0\.6`} {
 		if !regexp.MustCompile(pattern).MatchString(report) {
 			t.Errorf("no %s in\n%s", pattern, report)
 		}
@@ -324,12 +323,11 @@ func TestPipelineTheReportAsksForNoWildcardAndNoRecordByHand(t *testing.T) {
 	}
 }
 
-// A FAILED READ, A FAILED LOOKUP OR A FOREIGN ADDRESS IS A LINE, NOT A FAILED BOOT. The platform
+// A FAILED READ OR A FAILED LOOKUP IS A LINE, NOT A FAILED BOOT. The platform
 // is up by the time the report prints; this is evidence for the reader.
-func TestPipelineAFailedReadOrLookupOrAForeignAddressIsALine(t *testing.T) {
+func TestPipelineAFailedReadOrLookupIsALine(t *testing.T) {
 	report := strings.Join(pipelineTestSeedDnsReport(
 		&api.Listing{Failure: "zones/qits-dev.eu/rrsets answered 401"}, nil, []pipelineLookupRecord{
-			{Name: "node.qits-dev.eu", Addresses: []string{"198.51.100.9"}},
 			{Name: "idp.qits.qits-dev.eu", Addresses: []string{},
 				Failure: "java.net.UnknownHostException: idp.qits.qits-dev.eu"},
 		}), "\n")
@@ -337,7 +335,6 @@ func TestPipelineAFailedReadOrLookupOrAForeignAddressIsALine(t *testing.T) {
 	pipelineTestSeedContainsAll(t, "report", report,
 		"public  not read: zones/qits-dev.eu/rrsets answered 401",
 		"private not read: no QITS_DNS_HETZNER_TOKEN in this run",
-		"resolves to 198.51.100.9 — NOT the given address 203.0.113.7",
 		"does NOT resolve here: java.net.UnknownHostException")
 }
 
@@ -350,37 +347,42 @@ func TestPipelineLookupAnswersTheFailure(t *testing.T) {
 	}
 }
 
-// DNS-RECORDS WRITES WHAT NO ONE ELSE WRITES BEFORE QITS-DNS RUNS (qits-3273): on an empty zone,
-// node A first and then the registry's CNAME to it.
-func TestPipelineAnEmptyZoneGetsTheNodeRecordAndThenTheRegistryName(t *testing.T) {
+// DNS-RECORDS WRITES WHAT NO ONE ELSE WRITES BEFORE QITS-DNS RUNS (qits-3273): on an empty zone, the
+// registry's name with this host's address, and no node.<domain> (qits-5772).
+func TestPipelineAnEmptyZoneGetsTheRegistryNameAndNoNodeRecord(t *testing.T) {
 	create := pipelineRecordsToCreate(api.Listing{}, "qits-dev.eu", "203.0.113.7")
 
-	want := []api.RrSet{{Name: "node", Type: "A", Values: []string{"203.0.113.7"}},
-		{Name: "registry.qits", Type: "CNAME", Values: []string{"node.qits-dev.eu."}}}
-	if len(create) != 2 || create[0].Name != want[0].Name || create[0].Type != want[0].Type ||
-		!slices.Equal(create[0].Values, want[0].Values) || create[1].Name != want[1].Name ||
-		create[1].Type != want[1].Type || !slices.Equal(create[1].Values, want[1].Values) {
+	if want := []api.RrSet{{Name: "registry.qits", Type: "A", Values: []string{"203.0.113.7"}}}; !reflect.DeepEqual(create, want) {
 		t.Errorf("got %+v", create)
 	}
 }
 
-// A RECORD THAT EXISTS IS NEVER WRITTEN OVER, whatever it holds: a node record with another
-// address is someone's, and the wait names it rather than this run changing it.
+// A RECORD THAT EXISTS IS NEVER WRITTEN OVER, whatever it holds: one with another address is someone's, and
+// the wait names it rather than this run changing it. The CNAME that an unfinished bootstrap of before left
+// will do as long as it leads to the address.
 func TestPipelineAListedRecordIsNotWrittenAgainEvenWithAnotherValue(t *testing.T) {
-	foreign := api.Listing{RrSets: []api.RrSet{
-		{Name: "node", Type: "A", Values: []string{"198.51.100.9"}},
-		{Name: "registry.qits", Type: "CNAME", Values: []string{"elsewhere.example."}},
-	}}
-
-	if got := pipelineRecordsToCreate(foreign, "qits-dev.eu", "203.0.113.7"); len(got) != 0 {
-		t.Errorf("foreign: %+v", got)
+	const address = "203.0.113.7"
+	cname := func(to, node string) api.Listing {
+		return api.Listing{RrSets: []api.RrSet{{Name: "node", Type: "A", Values: []string{node}},
+			{Name: "registry.qits", Type: "CNAME", Values: []string{to}}}}
 	}
-	if got := pipelineRecordsToCreate(pipelineTestSeedZonePublic, "qits-dev.eu", "203.0.113.7"); len(got) != 0 {
-		t.Errorf("public: %+v", got)
+	for name, c := range map[string]struct {
+		listing api.Listing
+		missing []string
+	}{
+		"ours":           {pipelineTestSeedZonePublic, []string{}},
+		"of before":      {cname("node.qits-dev.eu.", address), []string{}},
+		"another node":   {cname("node.qits-dev.eu.", "198.51.100.9"), []string{"registry.qits CNAME holds [node.qits-dev.eu.], which does not lead to 203.0.113.7"}},
+		"somebody's":     {cname("elsewhere.example.", address), []string{"registry.qits CNAME holds [elsewhere.example.], which does not lead to 203.0.113.7"}},
+		"another number": {api.Listing{RrSets: []api.RrSet{{Name: "registry.qits", Type: "A", Values: []string{"198.51.100.9"}}}}, []string{"registry.qits A holds [198.51.100.9], not 203.0.113.7"}},
+	} {
+		if got := pipelineRecordsToCreate(c.listing, "qits-dev.eu", address); len(got) != 0 {
+			t.Errorf("%s: writes %+v", name, got)
+		}
+		if got := pipelineRecordsMissing(c.listing, "qits-dev.eu", address); !slices.Equal(got, c.missing) {
+			t.Errorf("%s: missing %q", name, got)
+		}
 	}
-	pipelineTestSeedEqual(t, "missing", pipelineRecordsMissing(foreign, "qits-dev.eu", "203.0.113.7"),
-		[]string{"node A holds [198.51.100.9], not 203.0.113.7",
-			"registry.qits CNAME holds [elsewhere.example.], not node.qits-dev.eu."})
 }
 
 // A long zone wraps its names rather than printing one line of hundreds of characters.
@@ -388,7 +390,7 @@ func TestPipelineALongZoneWrapsItsNames(t *testing.T) {
 	many := api.Listing{}
 	for i := 0; i < 40; i++ {
 		many.RrSets = append(many.RrSets, api.RrSet{Name: "app" + strconv.Itoa(i) + ".qits", Type: "CNAME",
-			Values: []string{"node.qits-dev.eu."}})
+			Values: []string{"elsewhere.example."}})
 	}
 	private := pipelineTestSeedZonePrivate
 	lines := pipelineTestSeedDnsReport(&many, &private, nil)
@@ -918,7 +920,7 @@ func TestPipelineAColdStoreIsPushedEverySeedDeployedImageAtItsReleaseTag(t *test
 	want := []string{}
 	for _, app := range []string{"nodes-control", "qits-idp-goservice", "qits-certificates-goservice", "qits-projects-goservice",
 		"qits-workspaces-goservice", "qits-events-goservice", "qits-dns", "qits-githost-goservice",
-		"qits-system-go", "qits-network-access-goservice", "qits-gateway",
+		"qits-system-go",
 		"qits-maintenance-goservice", "qits-release", "qits-artifacts-goservice"} {
 		want = append(want, "registry.qits.qits-dev.eu/qits/"+app+":"+pipelineTestSeedRelease)
 	}
@@ -949,7 +951,7 @@ func TestPipelineASeedImageTheStoreHoldsIsLeftAlone(t *testing.T) {
 	}
 	rerun := pipelineTestSeedPushBoot(t, again, pipelineTestSeedSeedStore(held), map[string]string{"QITS_MACHINE_AUTH": "0"})
 	err := newPipelinePhases(rerun).seedImagesPublish().Action(context.Background(), &recorder{})
-	pipelineTestSeedSkipped(t, err, "the registry holds all 14 seed-deployed images")
+	pipelineTestSeedSkipped(t, err, "the registry holds all 12 seed-deployed images")
 	for _, line := range again.Lines() {
 		if strings.HasPrefix(line, "docker tag") || strings.Contains(line, " push ") {
 			t.Errorf("ran %q", line)

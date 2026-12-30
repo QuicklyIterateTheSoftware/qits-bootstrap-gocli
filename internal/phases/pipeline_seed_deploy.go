@@ -176,27 +176,37 @@ func (p *pipelinePhases) copyGone(ctx context.Context, name string) string {
 // qits-dns's shape, so qits-dns and the services before it can resolve it, and qits-dns adopts it
 // unchanged. Asks the zone, never a resolver, for the reason dnsRecords gives. Any other
 // application writes nothing.
+//
+// Two more are written here and not by seed-names, as nothing private serves them before (qits-5772):
+// registry.qits.<domain>, which leaves this host's own address with the registry's seed deploy, and
+// nodes.<domain>, from the first seed deploy of all on.
 func (p *pipelinePhases) seedRecord(ctx context.Context, pc engine.PhaseContext, name, application string) error {
-	if !platform.SeedRecordsWanted(name) {
+	if !platform.SeedRecordsWanted(name) && name != model.Artifacts && name != model.NodesControl {
 		return nil
 	}
-	vip := platform.NewPrivateEdgeResolvers(p.boot.Runner).VIP(ctx, application)
+	relative := platform.SeedRecordsRelativeName(name)
+	services := platform.NewPrivateEdgeResolvers(p.boot.Runner)
+	vip := services.VIP(ctx, application)
+	if vip.Address == "" && name == model.NodesControl {
+		// The hand-started one runs under this name too, and nodes-control replaces it in place.
+		vip = services.ServiceVIP(ctx, model.WireAlias(name, p.boot.Config.EnvName))
+	}
 	if vip.Address == "" {
 		domain, err := p.boot.Config.RequiredDomain()
 		if err != nil {
 			return err
 		}
 		return errors.New(application + " has no VIP on " + PrivateNetwork + " (" + vip.Why +
-			"), so " + platform.SeedRecordsRelativeName(name) + "." + domain +
+			"), so " + relative + "." + domain +
 			" cannot be written. Rerun once it is deployed.")
 	}
-	replaced, written, err := p.writeRecord(ctx, pc, name, vip.Address)
+	replaced, written, err := p.writeRecord(ctx, pc, relative, vip.Address)
 	if err != nil {
 		return err
 	}
 	if written {
 		return p.awaitServedRecords(ctx, pc, []pipelineServedName{
-			{Name: platform.SeedRecordsRelativeName(name), Address: vip.Address}}, replaced)
+			{Name: relative, Address: vip.Address}}, replaced)
 	}
 	return nil
 }
@@ -230,7 +240,7 @@ func (p *pipelinePhases) seedNames() engine.Phase {
 						vip.Why)
 					continue
 				}
-				written, ok, err := p.writeRecord(ctx, pc, name, vip.Address)
+				written, ok, err := p.writeRecord(ctx, pc, platform.SeedRecordsRelativeName(name), vip.Address)
 				if err != nil {
 					return err
 				}
@@ -329,18 +339,17 @@ func pipelineJavaMap(answers map[string][]string) string {
 	return "{" + strings.Join(parts, ", ") + "}"
 }
 
-// writeRecord makes the zone hold address for one of platform.SeedRecordsNames' names.
+// writeRecord makes the zone hold address for a name relative to it.
 //
 // It answers whether another value stood there before (replaced), and written false where Java
 // answered null: a person's record stands there.
-func (p *pipelinePhases) writeRecord(ctx context.Context, pc engine.PhaseContext, name,
+func (p *pipelinePhases) writeRecord(ctx context.Context, pc engine.PhaseContext, relative,
 	address string) (replaced bool, written bool, err error) {
 	b := p.boot
 	domain, err := b.Config.RequiredDomain()
 	if err != nil {
 		return false, false, err
 	}
-	relative := platform.SeedRecordsRelativeName(name)
 	token := strings.TrimSpace(b.Config.DNSHetznerToken)
 	if token == "" {
 		return false, false, errors.New("QITS_DNS_HETZNER_TOKEN is unset, so this run cannot " +

@@ -323,7 +323,7 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 	expected := map[string]string{
 		// The environment tier's services.
 		"certificates-goservice": "qits-certificates-goservice",
-		// Seed-deployed since qits-2830; the Go service since qits-4248.
+		// Read while the wrapper declares it, like the next two but qits-dns (qits-5772).
 		"network-access-goservice": "qits-network-access-goservice",
 		// The direct-access chain's three (qits-3256, qits-3259, qits-3262): their application
 		// drops the role, qits-dns, qits-gateway and qits-public.
@@ -384,7 +384,9 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 	}
 	var expectedNames []string
 	for name, repo := range expected {
-		expectedNames = append(expectedNames, name)
+		if !slices.Contains(model.SupersededRepos, name) {
+			expectedNames = append(expectedNames, name)
+		}
 		eq(t, name, model.Repo(name), repo)
 	}
 	// Every repository of the platform, and nothing that is not one.
@@ -490,8 +492,8 @@ func TestEveryDeployableIsAnOrdinaryServiceOfTheOneEnvironment(t *testing.T) {
 		"workspaces-goservice", "events-goservice", "artifacts-goservice",
 		"githost-goservice",
 		"orchestrator-goservice", "maintenance-goservice", "system",
-		"deployments-goservice", "certificates-goservice", "network-access-goservice",
-		"dns", "gateway", "public", "egress-goservice", "toggles-goservice",
+		"deployments-goservice", "certificates-goservice",
+		"dns", "egress-goservice", "toggles-goservice",
 		"platform-access-monorepo", "release"})
 	// The chain's three deploy as the application their deployments.yml names, never as the
 	// repository: the train waits for that row (qits-3256, qits-3259, qits-3262).
@@ -548,11 +550,8 @@ func TestTheSeedIsEveryServiceTheRestIsBuiltAndReachedThrough(t *testing.T) {
 	// qits-configuration joined with it and left with its retirement (qits-1396).
 	// qits-certificates is in it since 2026-11-25 (qits-2524, qits-2645): the platform's own
 	// certificate authority, built here like everything else but with no block in the generated
-	// seed STACK — see model.Core's own doc. qits-network-access is in it since 2026-12-06
-	// (qits-2830), on qits-certificates' terms: the door the platform host joins its own private
-	// network through, which has to be up before anything pulls from a private name. qits-gateway
-	// is in it since 2026-12-07 (qits-3284) on the same terms: the tunnel's holder after the
-	// gateway cutover, which host-join has to find up before the edge. qits-dns is in it since
+	// seed STACK — see model.Core's own doc. The old VPN, qits-network-access and
+	// qits-gateway, left it with qits-5772. qits-dns is in it since
 	// 2026-12-07 (qits-3256, D6): both edge resolvers forward to it from their first deployment.
 	// qits-edge left it with qits-3273: it is retired, and qits-certificates took its place in the
 	// seed stack. The registry is the Go service since qits-3560; the Java one left the seed, and
@@ -563,13 +562,11 @@ func TestTheSeedIsEveryServiceTheRestIsBuiltAndReachedThrough(t *testing.T) {
 	sameSet(t, "core", model.Core, []string{
 		"artifacts-goservice", "githost-goservice", "projects-goservice",
 		"deployments-goservice", "idp", "certificates-goservice", "events-goservice", "system",
-		"workspaces-goservice", "network-access-goservice", "gateway", "dns", "maintenance-goservice",
+		"workspaces-goservice", "dns", "maintenance-goservice",
 		"release", "oci-postgresql", "nodes-control"})
-	sameSet(t, "seed deploy only", keys(model.SeedDeployOnly), []string{"network-access-goservice",
-		"gateway", "dns", "maintenance-goservice", "release", "nodes-control"})
-	// qits-public is a train deploy, never seeded: no service the boot brings up claims a path on
-	// it.
-	hasNone(t, "core", model.Core, "public")
+	sameSet(t, "seed deploy only", keys(model.SeedDeployOnly), []string{"dns", "maintenance-goservice",
+		"release", "nodes-control"})
+	hasNone(t, "core", model.Core, model.SupersededRepos...)
 	hasAll(t, "core", model.Core, keys(model.SeedDeployOnly)...)
 	hasAll(t, "seed deployed", model.SeedDeployed, keys(model.SeedDeployOnly)...)
 	// Every seed service is also deployed through the pipeline afterwards, with ONE exception:
@@ -586,21 +583,17 @@ func TestTheSeedIsEveryServiceTheRestIsBuiltAndReachedThrough(t *testing.T) {
 
 // The seed images the deployer puts live before the first build, in the train's order: every
 // seed service it deploys at all, less the deployer itself, whose self-update stays last of the
-// train. The edge is last, because its cutover takes the bootstrap ingress's door away;
-// qits-network-access directly before it, so it is running when the edge's deployment brings the
-// private edge up (qits-2830); qits-gateway between the two, after the peers' source and before
-// the edge whose tunnel it takes over (qits-3284). nodes-control is the first of all: every
+// train. nodes-control is the first of all: every
 // deployment goes through it, its own too (qits-5767).
 func TestTheSeedDeployedAreTheCoreLessTheDeployerInTrainOrder(t *testing.T) {
 	eq(t, "seed deployed", model.SeedDeployed, []string{
 		"nodes-control", "idp", "certificates-goservice", "projects-goservice", "workspaces-goservice", "events-goservice", "dns",
-		"githost-goservice", "system", "network-access-goservice",
-		"gateway", "maintenance-goservice", "release", "artifacts-goservice"})
-	// The registry's seed deploy waits for host-join (qits-3273), and it is the last of this
+		"githost-goservice", "system", "maintenance-goservice", "release", "artifacts-goservice"})
+	// The registry's seed deploy waits for network-use (qits-3273), and it is the last of this
 	// list. qits-maintenance's and qits-release's wait for the target (qits-4061).
 	eq(t, "for the train", model.SeedDeployedForTheTrain, []string{"maintenance-goservice", "release"})
 	hasAll(t, "seed deployed", model.SeedDeployed, model.SeedDeployedForTheTrain...)
-	eq(t, "last", model.SeedDeployed[len(model.SeedDeployed)-1], model.SeedDeployedAfterHostJoin)
+	eq(t, "last", model.SeedDeployed[len(model.SeedDeployed)-1], model.SeedDeployedAfterNetworkUse)
 	hasNone(t, "seed deployed", model.SeedDeployed, model.Deployments, "oci-postgresql")
 }
 
@@ -1178,8 +1171,8 @@ func TestABrowserLabelIsTheApplicationNameWithoutItsPrefixes(t *testing.T) {
 // since. A derivation asserted against itself would pass while the platform and the template
 // disagreed.
 //
-// The environment and the deployables' browser labels (qits-network-access joined the estate's
-// deploys with qits-2830; qits-dns, qits-gateway and qits-public with the direct-access chain;
+// The environment and the deployables' browser labels (qits-dns with the direct-access chain,
+// whose other three left with qits-5772;
 // qits-egress and qits-toggles with the estate fixture in qits-3320 (qits-agents retired in
 // qits-4213); qits-release in qits-3493), workspaces-goservice's derived label beside the host
 // workspaces it declares (qits-3354), the MCP service's derived label access-mcp-service beside
@@ -1191,8 +1184,8 @@ func TestABrowserLabelIsTheApplicationNameWithoutItsPrefixes(t *testing.T) {
 func TestTheReservedSlugsAreTheEnvironmentAndEveryServiceLabel(t *testing.T) {
 	eq(t, "slugs", model.ReservedSlugs("dev", fixtureEstate(t).Deploys()), "dev,"+
 		"access-mcp-service,artifacts-goservice,certificates,certificates-goservice,deployments,deployments-goservice,dns,edge,egress,egress-goservice,"+
-		"events,events-goservice,gateway,githost,githost-goservice,idp,idp-goservice,maintenance,maintenance-goservice,mcp,network-access,network-access-goservice,"+
-		"observability,observability-goservice,orchestrator,orchestrator-goservice,projects,projects-goservice,public,registry,release,"+
+		"events,events-goservice,githost,githost-goservice,idp,idp-goservice,maintenance,maintenance-goservice,mcp,"+
+		"observability,observability-goservice,orchestrator,orchestrator-goservice,projects,projects-goservice,registry,release,"+
 		"stt,stt-goservice,system,system-go,toggles,toggles-goservice,workspaces,workspaces-goservice")
 }
 
@@ -1263,6 +1256,10 @@ func TestTheReadOnlyRepositoriesAreClonedButNeverHosted(t *testing.T) {
 	hasAll(t, "source repos", e.SourceRepos(), e.Repos()...)
 	hasAll(t, "source repos", e.SourceRepos(), model.ReadOnlyRepos...)
 	hasNone(t, "repos", e.Repos(), model.ReadOnlyRepos...)
+	// The superseded ones too, as long as the wrapper declares them (qits-5772): the fixture does.
+	eq(t, "superseded", model.SupersededRepos, []string{"network-access-goservice", "gateway", "public"})
+	hasAll(t, "source repos", e.SourceRepos(), model.SupersededRepos...)
+	hasNone(t, "repos", e.Repos(), model.SupersededRepos...)
 	for repository, want := range map[string]string{"qits-landing-app": "landing-app", "qits-idp-frontend": "spa-idp",
 		"qits-bootstrap-gocli": "bootstrap-gocli"} {
 		got, _ := model.SourceNameOf(repository)
@@ -1282,14 +1279,14 @@ func TestTheReadOnlyRepositoriesAreClonedButNeverHosted(t *testing.T) {
 // wants this" apart from "this boot never does", and neither list may claim an entry of the other.
 func TestDeferredToPhaseFourIsExactlyTheSatellitesAndNotBuiltWhatTheTrainNeverReleases(t *testing.T) {
 	sameSet(t, "deferred", names(model.DeferredToPhase4), []string{
-		"stt-goservice", "observability-goservice", "orchestrator-goservice", "public",
+		"stt-goservice", "observability-goservice", "orchestrator-goservice",
 		// qits-3320, qits-3709, qits-4662: deployed by the train, and nothing the boot brings up
 		// calls them.
 		"egress-goservice", "toggles-goservice"})
 	// qits-maintenance and qits-release left it: the seed builds them (qits-4061).
 	sameSet(t, "not built", names(model.NotBuilt), []string{"oci-workspace-editor",
 		// qits-4841: read, and never released by the train. bootstrap-javalib left with qits-4295.
-		"landing-app"})
+		"landing-app", "network-access-goservice", "gateway", "public"})
 	hasNone(t, "deferred", names(model.DeferredToPhase4), names(model.NotBuilt)...)
 	for _, reason := range append(slices.Clone(model.DeferredToPhase4), model.NotBuilt...) {
 		if strings.TrimSpace(reason.Reason) == "" {
@@ -1311,7 +1308,7 @@ func TestEveryDeclaredApplicationIsTheOneTheModelDerives(t *testing.T) {
 	// application they declare is no row it waits for: qits-landing-app declares qits-landing.
 	// qits-platform-access-monorepo is held like any deploy since qits-3494.
 	var readOnly []string
-	for _, name := range model.ReadOnlyRepos {
+	for _, name := range slices.Concat(model.ReadOnlyRepos, model.SupersededRepos) {
 		readOnly = append(readOnly, model.Repo(name))
 	}
 	dirs, err := os.ReadDir(estateDir)

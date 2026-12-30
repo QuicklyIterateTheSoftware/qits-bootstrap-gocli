@@ -17,24 +17,26 @@ import (
 // record exists caches NXDOMAIN for the zone's negative TTL — an hour on wohlben.eu — and a record
 // arriving a minute later still stalls the boot. So this asks the ZONE, never a resolver: the
 // Hetzner API with this run's token, every page of the RRSets labelled qits-exposure=public, until
-// node A holds QITS_PUBLIC_IP and the registry host is a CNAME to node.<domain>.. Bounded by
-// QITS_EDGE_READY_TIMEOUT, because it is the first half of the same wait.
+// the registry host's A record holds QITS_PUBLIC_IP. Bounded by QITS_EDGE_READY_TIMEOUT, because it is
+// the first half of the same wait.
 //
-// THIS RUN WRITES THE TWO RECORDS ITSELF (qits-3273). The seed edge wrote them until qits-3256's D3
+// THIS RUN WRITES THE RECORD ITSELF (qits-3273). The seed edge wrote them until qits-3256's D3
 // took the record writer out of the edge; qits-dns, the zone's writer since, starts only at its
-// seed deploy, long after the first push. So whatever of the two is missing is created here first
-// (pipelineRecordsToCreate), in qits-dns's shape, and qits-dns adopts both. A record that exists
+// seed deploy, long after the first push. So it is created here first when it is
+// missing (pipelineRecordsToCreate), in qits-dns's shape, and the registry's seed deploy gives it the
+// private address (seedRecord). There is no node.<domain> any more (qits-5772); an unfinished bootstrap
+// of before left the name as a CNAME to it, which will do. A record that exists
 // is never changed: a refused write (409 for a name that exists unlabelled) or a record with
 // another value is left as it is, and the wait names it.
 //
-// ONCE THE DEPLOYED REGISTRY RUNS, NEITHER RECORD IS THIS RUN'S (qits-4839): qits-dns wrote the
-// registry's private address over the CNAME, and this would wait for it for ever.
+// ONCE THE DEPLOYED REGISTRY RUNS, THE NAME IS NOT THIS PHASE'S (qits-4839): it has the registry's
+// private address, and this would wait for the public one for ever.
 //
 // No phase before this one dials a name in the zone: everything up to here dials wire aliases on
 // qits-net and qits-private, and a docker tag under the registry host is a local name, not a dial.
 func (p *pipelinePhases) dnsRecords() engine.Phase {
 	return engine.Phase{ID: "dns-records",
-		Title: "write node.<domain> and registry.qits.<domain> and wait for them",
+		Title: "write registry.qits.<domain> and wait for it",
 		Action: func(ctx context.Context, pc engine.PhaseContext) error {
 			b := p.boot
 			domain, err := b.Config.RequiredDomain()
@@ -46,7 +48,7 @@ func (p *pipelinePhases) dnsRecords() engine.Phase {
 				return engine.Skip(registry + " is already proven")
 			}
 			if p.registryDeployed(ctx) {
-				return engine.Skip("the deployed registry runs, and qits-dns writes " + registry)
+				return engine.Skip("the deployed registry runs, and " + registry + " has its private address")
 			}
 			address, err := config.PublicIP(b.Config)
 			if err != nil {
@@ -74,9 +76,8 @@ func (p *pipelinePhases) dnsRecords() engine.Phase {
 					}
 				}
 			}
-			pc.Log("  asking the Hetzner zone, not a resolver, for node." + domain + " A " + address +
-				" and " + registry + " CNAME node." + domain + ".")
-			_, err = engine.Await(ctx, pc, "the records in "+domain, b.Config.EdgeReadyTimeout,
+			pc.Log("  asking the Hetzner zone, not a resolver, for " + registry + " A " + address)
+			_, err = engine.Await(ctx, pc, registry+" in the zone of "+domain, b.Config.EdgeReadyTimeout,
 				b.Config.PollInterval, func(ctx context.Context) (engine.Poll[string], error) {
 					missing := pipelineRecordsMissing(zone.Labelled(ctx, api.Public), domain, address)
 					if len(missing) == 0 {
@@ -93,7 +94,7 @@ func (p *pipelinePhases) dnsRecords() engine.Phase {
 			if err != nil {
 				return err
 			}
-			pc.Note("node and " + pipelineRelativeName(registry, domain) + " listed")
+			pc.Note(pipelineRelativeName(registry, domain) + " listed")
 			return nil
 		}}
 }

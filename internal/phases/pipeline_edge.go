@@ -3,7 +3,6 @@ package phases
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -353,8 +352,8 @@ func (p *pipelinePhases) askThroughResolverEdge(ctx context.Context,
 // entry — but asked from THIS process through the host's own resolvers, never through qits-dns.
 // registry-ready runs before the seed images are pushed, long before seed-deploy-dns brings
 // qits-dns up, and what it proves is the name the HOST's daemon pushes to: the seed registry on
-// this host's 443 (dns-records). After host-join, the host's daemon reaches the deployed registry
-// through its qits0 node tunnel.
+// this host's 443 (dns-records). After network-use, the host's daemon reaches the deployed registry
+// over nodes-control's agent.
 func (p *pipelinePhases) registryProbes(ctx context.Context, domain string) []pipelineEdgeProbe {
 	probes := []pipelineEdgeProbe{}
 	for _, probe := range p.edgeProbes(ctx, domain) {
@@ -461,12 +460,12 @@ func pipelineDockerAnchorCommand(registryHost, pem string) ([]string, error) {
 // registry.qits.<domain>/qits/<app>:<version> through this same name.
 //
 // A pass latches the registry label in Boot.Addresses. The store is still READ at its alias, over
-// qits-private. Every host pull after the registry's own seed deploy goes through the qits0 tunnel
-// host-join joins (registry-tunnel proves it).
+// qits-private. Every host pull after the registry's own seed deploy goes over the way that
+// network-use gives this host (registry-reached proves it).
 //
 // SO DOES EVERY PUSH OF A RERUN PAST THAT SEED DEPLOY (qits-4839): this host's 443 no longer holds
-// the registry, so the phase proves it through the tunnel. That needs the host joined, which
-// host-join does only later, so a tunnel that is down is joined here.
+// the registry, so the phase proves the way an earlier run made, and writes the registry's address
+// into the zone where that run stopped before it did.
 func (p *pipelinePhases) registryReady() engine.Phase {
 	return engine.Phase{ID: "registry-ready",
 		Title: "wait for registry.qits.<domain> to answer over a certificate this host trusts",
@@ -483,18 +482,7 @@ func (p *pipelinePhases) registryReady() engine.Phase {
 				return engine.Skip(api.EdgeHost(RegistryLabel, domain) + " is already proven")
 			}
 			if p.registryDeployed(ctx) {
-				recorded := platform.NewBootstrapState(
-					filepath.Join(b.State.WrapperDir, platform.BootstrapStateFileName))
-				if err := recorded.Read(); err != nil {
-					return err
-				}
-				// No target of this installation's: nothing to join as, and the proof decides.
-				if id, ok := recorded.LocalhostTargetID(); ok {
-					if err := p.ensureJoined(ctx, pc, id); err != nil {
-						return err
-					}
-				}
-				if err := p.awaitRegistryThroughTunnel(ctx, pc, pipelinePublicRegistryHost(domain)); err != nil {
+				if err := p.registryBackInReach(ctx, pc, pipelinePublicRegistryHost(domain)); err != nil {
 					return err
 				}
 			} else if err := p.awaitServedProbes(ctx, pc, api.EdgeHost(RegistryLabel, domain),

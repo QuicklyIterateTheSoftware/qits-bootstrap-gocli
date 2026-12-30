@@ -14,7 +14,7 @@ import (
 // is a rerun near its end, and needs no progress door.
 func seedDeployerManagedEdge(running, services []string, env string) bool {
 	return seedContains(pipelineSeedPlan(running, services, env).Managed,
-		model.WireAlias(model.SeedDeployedAfterHostJoin, env))
+		model.WireAlias(model.SeedDeployedAfterNetworkUse, env))
 }
 
 // standAsideForADeployedEdge: A RERUN OVER A DEPLOYED EDGE STARTS NO BOOTSTRAP INGRESS — NEITHER
@@ -31,7 +31,7 @@ func (s *seedPhases) standAsideForADeployedEdge(ctx context.Context, pc engine.P
 	}
 	env := b.Config.EnvName
 	if seedDeployerManagedEdge(b.Docker.RunningNames(ctx), b.Docker.ServiceNames(ctx), env) {
-		return engine.Skip("the deployer's " + model.WireAlias(model.SeedDeployedAfterHostJoin, env) +
+		return engine.Skip("the deployer's " + model.WireAlias(model.SeedDeployedAfterNetworkUse, env) +
 			" is live, so every seed deploy is done — no bootstrap ingress")
 	}
 	return nil

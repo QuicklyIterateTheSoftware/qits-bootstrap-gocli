@@ -1,0 +1,326 @@
+package phases
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
+)
+
+// THIS HOST'S WAY INTO qits-private (qits-5772), in the world of pipeline_nodes_test.go. The answers have the
+// shape of nodes-control's golden masters (listShares, putShare, putShareUse, getDeviceEntrance).
+
+const nodesWorldSubnet = "10.231.0.0/20"
+
+// nodesWorldNetwork is what nodes-control keeps of the network.
+type nodesWorldNetwork struct {
+	shared     string // the share's network, "" without a share
+	subnet     string
+	ports      string
+	dns        string
+	shareState string
+	useSetting string
+	useState   string
+	trial      int
+	failing    int // so many trials fail
+	entrance   string
+	asked      []string
+	later      map[string][]api.Response // refusals before the door takes the change
+	oldVPN     bool                      // the tunnel of before brings the host to the registry
+	skipped    []string
+}
+
+// home is whether this host reaches nodes-control at its own name.
+func (w *nodesWorld) home() bool {
+	return w.named && (w.oldVPN || w.useSetting == "on" && w.useState == "on")
+}
+
+func (w *nodesWorld) shares() string {
+	if w.shared == "" {
+		return `{"shares":[]}`
+	}
+	node, check, uses := `{"id":"`+rerunTarget+`","target":"host"}`, "null", ""
+	if w.shareState == "working" {
+		check = `"10.231.0.5:443"`
+	}
+	if w.useSetting != "" {
+		problem := "null"
+		if w.useState == "failed" {
+			problem = `"no connection to 10.231.0.5:443"`
+		}
+		uses = `{"node":` + node + `,"setting":"` + w.useSetting + `","trial":"trial-` + strconv.Itoa(w.trial) +
+			`","seconds":600,"state":"` + w.useState + `","problem":` + problem + `}`
+	}
+	return `{"shares":[{"node":{"id":"other","target":"other"},"network":"theirs","subnet":"10.9.0.0/24","ports":[443],` +
+		`"dns":null,"state":"working","check":"10.9.0.2:443","problem":null,"uses":[],"conflicts":[]},{"node":` + node +
+		`,"network":"` + w.shared + `","subnet":"` + w.subnet + `","ports":[` + w.ports + `],"dns":` + w.dns +
+		`,"state":"` + w.shareState + `","check":` + check + `,"problem":null,"uses":[` + uses + `],"conflicts":[]}]}`
+}
+
+func (w *nodesWorld) serveNetwork(nodes func(call, path string, answer func() api.Response)) {
+	body := func(call string) api.Node {
+		return api.Parse(w.http.Bodies[call+" "+nodesWorldAPI+w.asked[len(w.asked)-1]])
+	}
+	put := func(path string, answer func(body api.Node) api.Response) {
+		nodes("PUT", path, func() api.Response {
+			if later := w.later[path]; len(later) > 0 {
+				w.later[path] = later[1:]
+				return later[0]
+			}
+			w.asked = append(w.asked, path)
+			return answer(body("PUT"))
+		})
+	}
+	ok := func(body string) api.Response { return api.Response{Status: 200, Body: body} }
+	nodes("GET", "/api/shares", func() api.Response {
+		said := w.shares()
+		// The agent reports a moment after it was told.
+		if w.agentUp && w.reaches() {
+			switch {
+			case w.shareState == "waiting":
+				w.shareState = "working"
+			case w.useSetting == "trial" && w.useState == "waiting":
+				w.useState = "passed"
+				if w.failing > 0 {
+					w.failing--
+					w.useState = "failed"
+				}
+			case w.useSetting == "on":
+				w.useState = "on"
+			}
+		}
+		return ok(said)
+	})
+	put("/api/nodes/"+rerunTarget+"/share", func(asked api.Node) api.Response {
+		if !w.change("share", func() {
+			w.shared, w.subnet = api.Text(asked, "network"), api.Text(asked, "subnet")
+			w.dns, w.shareState = `"`+api.Text(asked, "dns")+`"`, "waiting"
+			var ports []string
+			for _, port := range asked.Path("ports").Elements() {
+				if !port.IsInt() {
+					w.t.Errorf("a port is no number: %s", port)
+				}
+				ports = append(ports, port.AsText())
+			}
+			w.ports = strings.Join(ports, ",")
+		}) {
+			return api.Response{}
+		}
+		return ok("{}")
+	})
+	put("/api/nodes/"+rerunTarget+"/shares/"+rerunTarget, func(asked api.Node) api.Response {
+		if w.shareState != "working" {
+			w.t.Error("a use of a share that does not work")
+		}
+		what, do := "try", func() { w.trial++; w.useSetting, w.useState = "trial", "waiting" }
+		if api.Text(asked, "state") == "on" {
+			if w.useState != "passed" || api.Text(asked, "id") != "trial-"+strconv.Itoa(w.trial) {
+				return api.Response{Status: 409, Body: `{"code":"no-passed-trial","message":"no trial has passed"}`}
+			}
+			what, do = "keep", func() { w.useSetting, w.useState = "on", "waiting" }
+		} else if asked.Path("seconds").AsInt(0) != 600 {
+			w.t.Errorf("a trial of %s", asked.Path("seconds"))
+		}
+		if !w.change(what, do) {
+			return api.Response{}
+		}
+		return ok("{}")
+	})
+	entrance := func() string {
+		if w.entrance == "" {
+			return `{"node":null,"endpoint":null,"publicKey":null,"problem":null}`
+		}
+		return `{"node":{"id":"` + w.entrance + `","target":"` + w.entrance + `"},"endpoint":"203.0.113.7:51820","publicKey":"key","problem":null}`
+	}
+	nodes("GET", "/api/device-entrance", func() api.Response { return ok(entrance()) })
+	put("/api/device-entrance", func(asked api.Node) api.Response {
+		if !w.change("let devices in", func() { w.entrance = api.Text(asked, "node") }) {
+			return api.Response{}
+		}
+		return ok(entrance())
+	})
+}
+
+func refused(code string) api.Response {
+	return api.Response{Status: 409, Body: `{"code":"` + code + `","message":"it says ` + code + `"}`}
+}
+
+// readyForNetwork is the world right before network-share.
+func readyForNetwork(t *testing.T) *nodesWorld {
+	w := newNodesWorld(t)
+	w.must("nodes-control", "node-agent", "nodes-takeover")
+	w.changes = nil
+	return w
+}
+
+// What the agent reports late is waited for. What a person set stays: more ports, another DNS, and the share of
+// another network, which stops the run.
+func TestNetworkShareKeepsWhatAPersonSet(t *testing.T) {
+	door := "/api/nodes/" + rerunTarget + "/share"
+	w := readyForNetwork(t)
+	w.later = map[string][]api.Response{door: {{Status: 503, Body: "starting"}, refused("no-manager"), refused("no-such-network")}}
+	w.must("network-share", "network-share")
+	if !slices.Equal(w.changes, []string{"share"}) || w.shared != PrivateNetwork || w.subnet != nodesWorldSubnet ||
+		w.ports != "443" || w.dns != `"prod-qits-dns:5300"` {
+		t.Errorf("changes %v, the share %+v", w.changes, w.nodesWorldNetwork)
+	}
+
+	w.changes, w.ports, w.dns = nil, "22,443", `"theirs:53"`
+	w.must("network-share")
+	if len(w.changes) != 0 {
+		t.Errorf("changes %v", w.changes)
+	}
+	w.ports, w.dns = "22", "null"
+	w.must("network-share")
+	if w.ports != "22,443" || w.dns != `"prod-qits-dns:5300"` {
+		t.Errorf("ports %s, dns %s", w.ports, w.dns)
+	}
+	// The network was made anew.
+	w.changes, w.subnet = nil, "10.99.0.0/20"
+	w.must("network-share")
+	if w.subnet != nodesWorldSubnet {
+		t.Errorf("subnet %s", w.subnet)
+	}
+
+	w.changes, w.shared = nil, "theirs"
+	nodesWorldFails(t, w.run("network-share"), "shares the network theirs already", "qits nodes shares remove --node host")
+	if len(w.changes) != 0 {
+		t.Errorf("changes %v", w.changes)
+	}
+
+	w = readyForNetwork(t)
+	w.later = map[string][]api.Response{door: {refused("subnet-conflict")}}
+	nodesWorldFails(t, w.run("network-share"), "it says subnet-conflict")
+}
+
+// A trial that failed is tried again, a few times, and one that nodes-control began by itself is confirmed.
+func TestNetworkUseTriesAgainAndGivesUp(t *testing.T) {
+	w := readyForNetwork(t)
+	w.failing = 2
+	w.must("network-share", "network-use")
+	if want := []string{"share", "try", "try", "try", "keep"}; !slices.Equal(w.changes, want) {
+		t.Errorf("changes %v", w.changes)
+	}
+
+	w = readyForNetwork(t)
+	w.failing = 3
+	nodesWorldFails(t, w.run("network-share", "network-use"), "3 trials", "no connection to 10.231.0.5:443", "nodes-agent status")
+	if w.useSetting == "on" {
+		t.Error("it is on")
+	}
+
+	w = readyForNetwork(t)
+	w.must("network-share")
+	w.useSetting, w.useState, w.changes = "trial", "waiting", nil
+	w.must("network-use")
+	if !slices.Equal(w.changes, []string{"keep"}) {
+		t.Errorf("changes %v", w.changes)
+	}
+}
+
+// The entrance is opened once: what an admin decides after that stays. Without a public address the bootstrap
+// goes on and says what to do.
+func TestDeviceEntranceIsOpenedOnce(t *testing.T) {
+	w := readyForNetwork(t)
+	w.must("network-share", "network-use", "device-entrance")
+	w.entrance, w.changes = "", nil
+	w.must("device-entrance")
+	if len(w.changes) != 0 || w.entrance != "" {
+		t.Errorf("changes %v", w.changes)
+	}
+
+	w = readyForNetwork(t)
+	w.entrance = "elsewhere"
+	w.must("device-entrance")
+	if len(w.changes) != 0 || w.entrance != "elsewhere" {
+		t.Errorf("changes %v", w.changes)
+	}
+
+	w = readyForNetwork(t)
+	w.later = map[string][]api.Response{"/api/device-entrance": {{Status: 404, Body: `{"code":"unknown-node","message":"gone"}`}}}
+	w.must("device-entrance")
+	if !slices.ContainsFunc(w.logs, func(line string) bool {
+		return strings.HasPrefix(line, "!! ") && strings.Contains(line, "qits nodes address --node host")
+	}) {
+		t.Errorf("no warning in %q", w.logs)
+	}
+	raw, _ := os.ReadFile(filepath.Join(w.temp, platform.BootstrapStateFileName))
+	if strings.Contains(string(raw), platform.BootstrapDeviceEntranceKey) {
+		t.Error("recorded as opened")
+	}
+	w.must("device-entrance") // the next run opens it
+	if w.entrance != rerunTarget {
+		t.Errorf("entrance %q", w.entrance)
+	}
+}
+
+// A PLATFORM OF BEFORE: its VPN brings the host to the registry, and a rerun changes nothing of the network.
+// Where it does not any more, the new way is made beside it.
+func TestTheOldVPNStaysAsItIs(t *testing.T) {
+	old := func() *nodesWorld {
+		w := readyForNetwork(t)
+		w.oldVPN = true
+		w.services["prod-qits-network-access-goservice"] = map[string]string{}
+		w.services["prod-qits-artifacts-goservice"] = map[string]string{}
+		return w
+	}
+	w := old()
+	w.must("network-share", "network-use", "device-entrance", "registry-reached", "node-agent-home")
+	if len(w.skipped) != 3 || w.shared != "" || w.entrance != "" {
+		t.Errorf("skipped %q, shared %q, entrance %q", w.skipped, w.shared, w.entrance)
+	}
+	w.finished()
+
+	w = old()
+	w.oldVPN = false
+	w.must("network-share", "network-use", "device-entrance", "registry-reached")
+	if want := []string{"share", "try", "keep"}; !slices.Equal(w.changes, want) {
+		t.Errorf("changes %v", w.changes)
+	}
+}
+
+// Without a target of this installation there is no node, and nothing to do.
+func TestTheNetworkPhasesStandAsideWithoutATarget(t *testing.T) {
+	b := testBoot(t, map[string]string{"QITS_DOMAIN": "qits-dev.eu"}, proctest.NewScripted(nil), nil)
+	p := newPipelinePhases(b)
+	for _, phase := range []engine.Phase{p.networkShare(), p.networkUse(), p.deviceEntrance(), p.registryReached()} {
+		if _, skipped := engine.IsSkip(phase.Action(t.Context(), &recorder{})); !skipped {
+			t.Errorf("%s ran", phase.ID)
+		}
+	}
+}
+
+// A registry that the host does not reach ends the run with where to look.
+func TestRegistryReachedSaysWhereToLook(t *testing.T) {
+	w := readyForNetwork(t)
+	nodesWorldFails(t, w.run("registry-reached"), "registry.qits.qits-dev.eu", "getent hosts", "nodes-agent status")
+}
+
+// The probe asks as the host's docker daemon does: the host's resolver, its routes, and the platform's CA beside
+// the public roots.
+func TestTheRegistryProbeRunsInTheHostsNetwork(t *testing.T) {
+	plain, err := networkRegistryProbe("registry.qits.qits-dev.eu", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(plain, " "); got != "docker run --rm --network host curlimages/curl -s -o /dev/null -w "+
+		"%{http_code} --connect-timeout 5 --max-time 20 https://registry.qits.qits-dev.eu/v2/" {
+		t.Error(got)
+	}
+	anchored, err := networkRegistryProbe("registry.qits.qits-dev.eu", "PEM")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, word := range []string{"--network host", api.AnchorsEnv + "=PEM", "--entrypoint sh", "--cacert '/tmp/qits-ca.pem'"} {
+		if !strings.Contains(strings.ReplaceAll(strings.Join(anchored, " "), "--cacert /tmp/qits-ca.pem", "--cacert '/tmp/qits-ca.pem'"), word) {
+			t.Errorf("no %s in %q", word, anchored)
+		}
+	}
+}

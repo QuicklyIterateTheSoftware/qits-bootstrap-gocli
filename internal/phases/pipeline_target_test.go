@@ -702,7 +702,7 @@ func TestPipelineAColdPlatformGetsItsTargetDeclaredRecordedAndStarted(t *testing
 
 // THE DECLARATION PULLS NOTHING AND STARTS NOTHING (qits-2830): target-localhost asks the store and
 // declares, and the runner's pull — a host pull of the private registry — and its start are
-// target-runner's, after host-join.
+// target-runner's, after network-use.
 func TestPipelineTheDeclarationPullsNothingAndTheRunnerPhasePullsAndStarts(t *testing.T) {
 	f := pipelineTestTargetNew(t)
 	runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {

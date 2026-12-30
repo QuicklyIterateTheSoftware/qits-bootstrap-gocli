@@ -672,7 +672,7 @@ func (r *seedSibRun) settingsApplications() error {
 	}
 	settings, err := platform.DeploymentSettingsOf(platform.DeploymentInputs{
 		EnvName: r.b.Config.EnvName, Domain: domain, Port: 9090, AcmeEnabled: true,
-		AcmeMode: "production", AcmeEmail: "a@b", HetznerToken: "token", NodeAddress: "203.0.113.7",
+		AcmeMode: "production", AcmeEmail: "a@b", HetznerToken: "token",
 		ExtraSans: []string{"x.example.org"}, PostgresPassword: "pg", PushToken: "push",
 		ReleaseSealingKey: "key", SourceNames: names})
 	if err != nil {

@@ -36,7 +36,8 @@ const (
 	nodesWorldClient = "client-secret-of-nodes"
 )
 
-var nodesWorldPhases = []string{"nodes-control", "node-agent", "nodes-takeover", "node-agent-home", "nodes-homes"}
+var nodesWorldPhases = []string{"nodes-control", "node-agent", "nodes-takeover", "network-share", "network-use",
+	"device-entrance", "registry-reached", "node-agent-home", "nodes-homes"}
 
 var nodesWorldTaken = []string{"nodes-control", "qits-oci-postgresql-private", "qits-deployments-goservice"}
 
@@ -57,7 +58,7 @@ type nodesWorld struct {
 	agentUp   bool
 
 	// What stands around it.
-	tunnel     bool // nodes.<domain> is answered through the tunnel
+	named      bool // the zone has nodes.<domain>, which this host reaches once it uses its share
 	healthy    bool
 	homes      map[string]string // by application
 	problems   map[string]string
@@ -73,6 +74,8 @@ type nodesWorld struct {
 	gone       bool            // nodes-control has nobody to ask, and removes an entry at once
 	forgotten  int             // so many moves are answered with 202 and forgotten
 	noRegistry bool            // the deployer's database is not there
+
+	nodesWorldNetwork
 
 	// changes is every command and call that changed something.
 	changes []string
@@ -94,7 +97,7 @@ func newNodesWorld(t *testing.T) *nodesWorld {
 		"qits_prod-qits-deployments-goservice":  {},
 		"qits_prod-qits-oci-postgresql-private": {}},
 		homes: map[string]string{}, problems: map[string]string{}, lost: map[string]string{}, stale: map[string]bool{},
-		healthy: true, tunnel: true, registry: &testDatabase{}}
+		healthy: true, named: true, registry: &testDatabase{}}
 	for _, application := range nodesWorldTaken {
 		w.homes[application] = "docker"
 	}
@@ -148,7 +151,7 @@ func (w *nodesWorld) reaches() bool {
 		return false
 	}
 	if w.agentURL == nodesWorldHome {
-		return w.connected || w.tunnel && !w.hostsLine
+		return w.connected || w.home() && !w.hostsLine
 	}
 	return w.forward && w.started && w.hostsLine
 }
@@ -167,6 +170,13 @@ func (w *nodesWorld) docker(argv []string) proc.ProcessResult {
 	switch {
 	case strings.HasPrefix(line, "git "):
 		return proctest.OK(rerunSeedVersion)
+	case strings.HasPrefix(line, "docker network inspect"):
+		return proctest.OK(nodesWorldSubnet)
+	case strings.HasPrefix(line, "docker run --rm --network host") && strings.Contains(line, "https://registry.qits.qits-dev.eu/v2/"):
+		if w.oldVPN || w.useSetting == "on" && w.useState == "on" {
+			return proctest.OK("401")
+		}
+		return proctest.OK("000")
 	case strings.HasPrefix(line, "docker service ls"):
 		var names []string
 		for name, labels := range w.services {
@@ -213,6 +223,8 @@ func (w *nodesWorld) docker(argv []string) proc.ProcessResult {
 			return proctest.Failed("no such container")
 		}
 		return changed("remove the way", func() { w.forward, w.started = false, false })
+	case line == "docker ps --format {{.Names}}":
+		return proctest.OK()
 	case strings.HasPrefix(line, "docker ps -a"):
 		if w.forward {
 			return proctest.OK(NodeAgentForwardContainer)
@@ -251,7 +263,7 @@ func (w *nodesWorld) docker(argv []string) proc.ProcessResult {
 			}
 		}
 		at := w.joining
-		if at == nodesWorldHome && (w.hostsLine || !w.tunnel) || at != nodesWorldHome && !(w.started && w.hostsLine) {
+		if at == nodesWorldHome && (w.hostsLine || !w.home()) || at != nodesWorldHome && !(w.started && w.hostsLine) {
 			return proctest.Failed("nodes-agent: the control service does not answer: connection refused", "Nothing was changed")
 		}
 		return changed("join at "+at, func() { w.agentURL, w.agentUp = at, true })
@@ -339,6 +351,7 @@ func (w *nodesWorld) serve() *apitest.Canned {
 		return api.Response{Status: 201, Body: `{"token":"join-secret-` + strconv.Itoa(w.tokens) + `","line":"curl join-secret-` +
 			strconv.Itoa(w.tokens) + `"}`}
 	})
+	w.serveNetwork(nodes)
 	http.AnswerWith("GET "+nodesWorldPd+"/api/service-homes", alive(ok(func() string {
 		var rows []string
 		for _, application := range nodesWorldTaken {
@@ -429,6 +442,10 @@ func (w *nodesWorld) run(phases ...string) error {
 			continue
 		}
 		if err := phase.Action(ctx, pc); err != nil {
+			if reason, skipped := engine.IsSkip(err); skipped {
+				w.skipped = append(w.skipped, phase.ID+": "+reason)
+				continue
+			}
 			return err
 		}
 		if w.dead {
@@ -445,6 +462,9 @@ func (w *nodesWorld) finished() {
 	}
 	if w.forward || w.hostsLine {
 		w.t.Errorf("the temporary way is there: container %v, line %v", w.forward, w.hostsLine)
+	}
+	if !w.oldVPN && (w.useSetting != "on" || w.useState != "on" || w.entrance != rerunTarget) {
+		w.t.Errorf("the use is %s, %s, and devices come in at %q", w.useSetting, w.useState, w.entrance)
 	}
 	for application, home := range w.homes {
 		if home != "nodes" {
@@ -505,7 +525,7 @@ func TestNodesFirstOnAnEmptyMachineAndASecondRunChangesNothing(t *testing.T) {
 	w.noSecret()
 	want := []string{"create the service", "create the way", "start the way", "write the line",
 		"join at https://nodes.qits-dev.eu:18091", "move nodes-control", "move qits-oci-postgresql-private",
-		"move qits-deployments-goservice", "remove the line", "join at https://nodes.qits-dev.eu", "remove the way"}
+		"move qits-deployments-goservice", "share", "try", "keep", "let devices in", "remove the line", "join at https://nodes.qits-dev.eu", "remove the way"}
 	if !slices.Equal(w.changes, want) {
 		t.Errorf("changes\n%s\nwant\n%s", strings.Join(w.changes, "\n"), strings.Join(want, "\n"))
 	}
@@ -536,8 +556,8 @@ func TestNodesFirstOnAnEmptyMachineAndASecondRunChangesNothing(t *testing.T) {
 
 // BROKEN OFF AT EVERY CHANGE, right before it and right after it: the next run ends as an undisturbed one.
 func TestNodesFirstARunThatBreaksOffAnywhereIsGoneOnWith(t *testing.T) {
-	t.Run("an empty machine", func(t *testing.T) { nodesWorldBreaks(t, newNodesWorld, 11) })
-	t.Run("a recovery", func(t *testing.T) { nodesWorldBreaks(t, newNodesRecovery, 12) })
+	t.Run("an empty machine", func(t *testing.T) { nodesWorldBreaks(t, newNodesWorld, 15) })
+	t.Run("a recovery", func(t *testing.T) { nodesWorldBreaks(t, newNodesRecovery, 16) })
 }
 
 func nodesWorldBreaks(t *testing.T, fresh func(*testing.T) *nodesWorld, changes int) {
@@ -663,21 +683,21 @@ func TestNodeAgentThatWasInstalledGoesOnAfterItsOwnDoubt(t *testing.T) {
 }
 
 // An agent at the real address that does not reach it now is joined through the way again.
-func TestNodeAgentAtHomeWithoutATunnelTakesTheWayAgain(t *testing.T) {
+func TestNodeAgentAtHomeThatDoesNotReachItTakesTheWayAgain(t *testing.T) {
 	w := newNodesWorld(t)
 	w.must(nodesWorldPhases...)
-	w.changes, w.tunnel = nil, false
+	w.changes, w.named = nil, false
 	w.must("nodes-control", "node-agent")
 	if !slices.Contains(w.changes, "join at https://nodes.qits-dev.eu:18091") {
 		t.Errorf("changes %v", w.changes)
 	}
-	// And without the tunnel the way stays, whole.
+	// And while the name leads nowhere the way stays, whole.
 	nodesWorldFails(t, w.run("node-agent-home"), "nodes-control to take this host's join at "+nodesWorldHome,
-		"goes on through the temporary way", "qits0")
+		"goes on through the temporary way", "its way into qits-private")
 	if !w.forward || !w.hostsLine || !w.reaches() {
 		t.Errorf("the way: container %v, line %v", w.forward, w.hostsLine)
 	}
-	w.tunnel = true
+	w.named = true
 	w.must("node-agent-home")
 	w.finished()
 

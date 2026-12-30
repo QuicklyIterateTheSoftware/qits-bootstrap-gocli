@@ -10,6 +10,7 @@ package estate
 import (
 	"fmt"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
+	"slices"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/graph"
 )
@@ -169,11 +170,12 @@ func (e *Estate) AndroidApps() []string {
 	return apps
 }
 
-// SourceRepos is every repository the boot clones: Repos then the read-only ones.
+// SourceRepos is every repository the boot clones: Repos then the read-only ones, the superseded among
+// them only while the wrapper declares them.
 func (e *Estate) SourceRepos() []string {
 	var all []string
 	seen := map[string]bool{}
-	for _, name := range append(e.Repos(), model.ReadOnlyRepos...) {
+	for _, name := range slices.Concat(e.Repos(), model.ReadOnlyRepos, e.Source.Superseded()) {
 		if !seen[name] {
 			seen[name] = true
 			all = append(all, name)

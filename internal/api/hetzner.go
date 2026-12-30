@@ -10,10 +10,11 @@ import (
 // qits-exposure=<public|private>, every page, and the one write a cold boot makes.
 //
 // WHO WRITES. qits-dns owns the zone (qits-3256). It runs only after the seed deploys, and no edge
-// writes records any more, so before then nothing would write the two names the boot needs:
-// node.<domain> and registry.qits.<domain>. This run creates those two when they are missing
-// (Create), in qits-dns's own shape — same label, same TTL, CNAME values absolute — so qits-dns
-// adopts them with no change. It never changes or deletes a record.
+// writes records any more, so before then nothing would write the names the boot needs. This run
+// writes them: registry.qits.<domain> with this host's address when it is missing (Create), and the
+// private names at the seed deploys, in qits-dns's own shape — same label, same TTL, CNAME values absolute — so qits-dns
+// adopts them with no change. It never changes a record without
+// the label.
 //
 // WHY THE ZONE IS ASKED RATHER THAN A RESOLVER. A lookup of a name before its record exists caches
 // NXDOMAIN for the zone's negative TTL — an hour on wohlben.eu — in the host's resolver and

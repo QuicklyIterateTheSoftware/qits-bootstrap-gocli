@@ -131,7 +131,7 @@ func (s *seedPhases) preflight() engine.Phase {
 //
 // The bootstrap used to advise "registry-mirrors": ["https://mirror.qits.<domain>"], and the line
 // was wrong twice. The name resolves to the private edge, which the host reaches only through its
-// qits0 tunnel (host-join); and the mirror's vhost wants a credential for every method, while
+// way into qits-private (network-use); and the mirror's vhost wants a credential for every method, while
 // dockerd sends none to a registry-mirrors entry — so the entry gets 401 and dockerd pulls Docker
 // Hub directly anyway, tunnel or not. A host that took the old advice is told so once and goes on;
 // nothing else is said about the daemon's mirrors. The DAEMON is asked rather than the file,

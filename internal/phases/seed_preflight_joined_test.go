@@ -11,7 +11,7 @@ import (
 
 // aFirstBootOnAHostWithNoUsableNameIsRefusedBeforeAnyBuild: a first boot on a host whose name no
 // target can have is refused at once too (qits-4999). It reads the name through
-// PipelinePhases.wantedTargetName and requireNewTargetName and HostJoin.shortName, so it is built
+// PipelinePhases.wantedTargetName and requireNewTargetName and hostShortName, so it is built
 // only when those ports are in the build too.
 func TestSeedPhasesAFirstBootOnAHostWithNoUsableNameIsRefusedBeforeAnyBuild(t *testing.T) {
 	host := "my_host.example.org"

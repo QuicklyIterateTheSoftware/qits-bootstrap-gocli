@@ -42,47 +42,11 @@ func HostRefusals(root string, cpus int) []string {
 			"%d. Use a machine with %d or more; 8 are advised.", cpus, CPUs, CPUs))
 	}
 	if _, err := os.Stat(filepath.Join(root, "dev/net/tun")); err != nil {
-		refusals = append(refusals, "this machine has no /dev/net/tun, and host-join needs it for the "+
+		refusals = append(refusals, "this machine has no /dev/net/tun, and nodes-control's agent needs it for the "+
 			"platform's private network. Try `sudo modprobe tun`. A container such as LXC "+
 			"needs the device passed through by its host.")
 	}
-	if !splitDNS(root) {
-		refusals = append(refusals, "this machine does not look names up through systemd-resolved. Docker then cannot "+
-			"find the platform's private registry, and the first image pull through the "+
-			"tunnel fails. There is no way without it. On Debian or Ubuntu:\n"+
-			"  sudo apt-get install -y systemd-resolved\n"+
-			"  sudo systemctl enable --now systemd-resolved\n"+
-			"  sudo ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf\n"+
-			"  sudo systemctl restart docker\n"+
-			"  resolvectl query github.com\n"+
-			"If the last one finds nothing, write `DNS=<your provider's nameserver>` under "+
-			"[Resolve] in /etc/systemd/resolved.conf and run "+
-			"`sudo systemctl restart systemd-resolved`.")
-	}
 	return refusals
-}
-
-var stubResolver = regexp.MustCompile(`^nameserver\s+127\.0\.0\.5[34]$`)
-
-// splitDNS: do the lookups of the host's docker daemon go through systemd-resolved? It sends the
-// platform's names, and only those, into the tunnel (qits-node-tunnel's splitDNS, which asks for
-// the same directory). Until the train has deployed qits-egress, qits-dns cannot write the
-// registry's private address into the public zone, so no other resolver knows it. A resolved that
-// runs beside an /etc/resolv.conf naming other servers is not asked.
-func splitDNS(root string) bool {
-	if info, err := os.Stat(filepath.Join(root, "run/systemd/resolve")); err != nil || !info.IsDir() {
-		return false
-	}
-	data, err := os.ReadFile(filepath.Join(root, "etc/resolv.conf"))
-	if err != nil {
-		return false
-	}
-	for _, line := range regexp.MustCompile(`\r\n|\r|\n`).Split(string(data), -1) {
-		if stubResolver.MatchString(strings.TrimSpace(line)) {
-			return true
-		}
-	}
-	return false
 }
 
 // KeystoreCheck opens an imported Android signing key as qits-release opens it hours later — its

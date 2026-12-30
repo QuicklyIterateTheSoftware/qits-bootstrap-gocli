@@ -265,7 +265,7 @@ func (s *seedPhases) tokens(ctx context.Context) (*platform.TokenValues, error) 
 	if err != nil {
 		return nil, err
 	}
-	// The address the edge writes node.<domain> with (qits-2292). Checked the same way
+	// The address dns-records writes registry.qits.<domain> with. Checked the same way
 	// the host half checked it: four octets, never a name resolved here.
 	publicIP, err := config.PublicIP(b.Config)
 	if err != nil {

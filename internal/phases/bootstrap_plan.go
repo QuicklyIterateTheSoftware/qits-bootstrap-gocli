@@ -123,15 +123,6 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 		// qits-configuration was built beside it until its retirement (qits-1396): nothing on
 		// the platform reads it any more, so nothing here builds or deploys it.
 		phases = append(phases, seed.seedImage(model.Workspaces))
-		// THE NODE TUNNEL'S DOOR (qits-2830, qits-4248), seed-deployed directly before the edge
-		// so the host can join its own private network before anything pulls from a private name.
-		// A pure Go build (qits-network-access-goservice): its platform libraries come from their
-		// seeded Go module sources and the rest from proxy.golang.org.
-		phases = append(phases, seed.seedImage(model.NetworkAccess))
-		// THE TUNNEL'S NEXT HOLDER (qits-3284), seed-deployed between qits-network-access and
-		// the edge. A Go build with no platform module: its production code imports none, so
-		// every module comes from proxy.golang.org. Passed by while it has no release.
-		phases = append(phases, seed.seedImage("gateway"))
 		// THE PLATFORM'S DNS (qits-3256, D6), seed-deployed after qits-events and before the
 		// edges, which forward to it. A Go build: its platform libraries come from their
 		// release trees, its golden-masters modules from the providers' golden-masters/.
@@ -221,8 +212,8 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	// is no loopback vhost to push through instead. Nothing before this needs a pushed image:
 	// the first pull is the first seed deploy's, through this same name, further down.
 	// AND BEFORE THAT, THE NAME HAS TO EXIST (qits-2293). No edge writes records any more and
-	// qits-dns is not up yet, so dns-records writes node.<domain> and registry.qits.<domain>
-	// itself (qits-3273) and waits for them in the zone's own API, so the lookup
+	// qits-dns is not up yet, so dns-records writes registry.qits.<domain>
+	// itself (qits-3273) and waits for it in the zone's own API, so the lookup
 	// registry-ready makes is the first one and finds the record — a lookup any earlier would
 	// cache NXDOMAIN for the zone's negative TTL.
 	phases = append(phases, pipeline.dnsRecords())
@@ -298,9 +289,9 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	// retires the ingress. The deployer itself is not among them: its self-update stays last
 	// of the train.
 	// ALL BUT THE REGISTRY (qits-3273): the seed registry holds this host's 443 until the host
-	// has joined its tunnel, below.
+	// has its way into qits-private, below.
 	for _, name := range model.SeedDeployed {
-		if name != model.SeedDeployedAfterHostJoin && !slices.Contains(model.SeedDeployedForTheTrain, name) {
+		if name != model.SeedDeployedAfterNetworkUse && !slices.Contains(model.SeedDeployedForTheTrain, name) {
 			phases = append(phases, pipeline.seedDeploy(name))
 		}
 	}
@@ -318,25 +309,22 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	// PipelinePhases.targetDecision. It replaced this host's CI runner here and its
 	// workspaces runner after the train.
 	//
-	// THE HOST JOINS ITS OWN PRIVATE NETWORK BETWEEN THE DECLARATION AND THE RUNNER
-	// (qits-2830). From seed-deploy-artifacts-goservice on, registry.qits.<domain> answers only
-	// at the deployed registry inside WireGuard, so every host pull from here on — a warm
-	// rerun's runner image, every deploy of the train, every rollback and runner rollover — needs this host's
-	// qits0 tunnel. The join needs the target's id, which target-localhost settles; the runner
-	// pull is target-runner's, after it. qits-network-access, whose API the join calls, was
-	// seed-deployed before it.
-	//
-	// AFTER THE GATEWAY CUTOVER THE SAME JOIN GOES THROUGH qits-gateway (qits-3284). It holds
-	// UDP 47812 and reports itself to qits-network-access, which then hands out its key and
-	// endpoint; it was seed-deployed before the edge for that. Before the cutover it is in
-	// standby and the join goes to the private edge, as it always did. Nothing here chooses.
-	phases = append(phases, pipeline.hostJoin())
-	// THE REGISTRY'S SEED DEPLOY, NOW THAT THE HOST HAS ITS TUNNEL (qits-3273). It removes the
-	// seed registry and its 443; from here on the host pulls through qits0, and
-	// registry-tunnel proves that before the runner's pull needs it.
-	phases = append(phases, pipeline.seedDeploy(model.SeedDeployedAfterHostJoin))
-	phases = append(phases, pipeline.registryTunnel())
-	// The host resolves the platform's names through its tunnel now, nodes-control's among them.
+	// THE HOST GETS ITS WAY INTO qits-private BETWEEN THE DECLARATION AND THE RUNNER (qits-2830,
+	// qits-5772). From seed-deploy-artifacts-goservice on, registry.qits.<domain> answers only at the
+	// deployed registry on that network, so every host pull from here on — a warm rerun's runner
+	// image, every deploy of the train, every rollback and runner rollover — needs a route to it.
+	// nodes-control's agent makes it: it shares the network, and this host uses the share. After
+	// seed-deploy-dns, which the share answers DNS through.
+	phases = append(phases, pipeline.networkShare())
+	phases = append(phases, pipeline.networkUse())
+	// People's devices come in the same way, and the first account needs one.
+	phases = append(phases, pipeline.deviceEntrance())
+	// THE REGISTRY'S SEED DEPLOY, NOW THAT THE HOST HAS ITS WAY (qits-3273). It removes the seed
+	// registry and its 443, and registry-reached proves that the host pulls from the deployed one
+	// before the runner's pull needs it.
+	phases = append(phases, pipeline.seedDeploy(model.SeedDeployedAfterNetworkUse))
+	phases = append(phases, pipeline.registryReached())
+	// This host reaches nodes-control at its own name now.
 	phases = append(phases, pipeline.nodeAgentHome())
 	// THE NAMES THE TARGET DIALS, proved before it dials (qits-3273: no edge). The runner
 	// reaches qits-system, the idp and the registry by their names, resolved by qits-dns to

@@ -85,25 +85,14 @@ func TestAHostWithoutTheTunDeviceIsRefused(t *testing.T) {
 	saidAll(t, h.said, "/dev/net/tun", "modprobe tun")
 }
 
-func TestAHostWithoutSystemdResolvedIsRefusedWithTheCommandsThatInstallIt(t *testing.T) {
+// The platform's names are in the public zone, so any resolver will do (qits-5772).
+func TestAHostWithAnyResolverIsFit(t *testing.T) {
 	h := aFitHost(t)
-	_ = os.Remove(filepath.Join(h.root, "run/systemd/resolve"))
+	_ = os.RemoveAll(filepath.Join(h.root, "run/systemd/resolve"))
 	h.resolvConf("nameserver 192.0.2.1\n")
-	if h.fit(anotherEstate(t), 8, plenty) {
-		t.Error("fit")
+	if !h.fit(anotherEstate(t), 8, plenty) {
+		t.Error(h.said)
 	}
-	saidAll(t, h.said, "apt-get install -y systemd-resolved", "systemctl enable --now systemd-resolved",
-		"stub-resolv.conf /etc/resolv.conf")
-}
-
-// It runs and nobody asks it: docker reads the servers in /etc/resolv.conf.
-func TestAResolvedThatResolvConfPassesByIsRefusedToo(t *testing.T) {
-	h := aFitHost(t)
-	h.resolvConf("nameserver 192.0.2.1\n# nameserver 127.0.0.53\n")
-	if h.fit(anotherEstate(t), 8, plenty) {
-		t.Error("fit")
-	}
-	saidAll(t, h.said, "systemd-resolved")
 }
 
 func TestFewerCpusThanTheBuildContainerIsPinnedToAreRefused(t *testing.T) {
@@ -117,7 +106,6 @@ func TestFewerCpusThanTheBuildContainerIsPinnedToAreRefused(t *testing.T) {
 func TestEveryReasonIsNamedInOneRun(t *testing.T) {
 	h := aFitHost(t)
 	_ = os.Remove(filepath.Join(h.root, "dev/net/tun"))
-	h.resolvConf("nameserver 192.0.2.1\n")
 	if h.fit(cfgOf(t, nil), 2, plenty) {
 		t.Error("fit")
 	}
@@ -127,7 +115,7 @@ func TestEveryReasonIsNamedInOneRun(t *testing.T) {
 			refused++
 		}
 	}
-	if refused != 4 {
+	if refused != 3 {
 		t.Errorf("%d refusals in %q", refused, h.said)
 	}
 }

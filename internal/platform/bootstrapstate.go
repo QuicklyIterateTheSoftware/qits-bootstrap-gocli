@@ -98,6 +98,10 @@ const (
 	// one thing a boot carries across its own restarts.
 	BootstrapRepoIDPrefix = "REPO_ID_"
 
+	// BootstrapDeviceEntranceKey says that a bootstrap let people's devices in through this host
+	// (qits-5772), so that no rerun opens again what an admin closed since.
+	BootstrapDeviceEntranceKey = "DEVICE_ENTRANCE_OPENED"
+
 	// BootstrapReleaseSealingKey is THE KEY qits-release SEALS ITS SIGNING KEY WITH (qits-2397): 32
 	// random bytes, base64, written as qits-release's secret setting QITS_RELEASE_SEALING_KEY. Made
 	// once, on the first run, whether or not the estate holds an Android app, so a key made later

@@ -26,6 +26,7 @@ import (
 //	node-agent         the agent on this host, through a temporary way
 //	nodes-takeover     nodes-control, postgres and the deployer: taken over as they run
 //	(the seed deploys, nodes-control's own first)
+//	(this host's way into qits-private: pipeline_network.go)
 //	node-agent-home    the agent at nodes-control's real address, and the temporary way gone
 //	nodes-homes        at the end: every service is nodes-control's
 //
@@ -539,8 +540,8 @@ func (p *pipelinePhases) awaitNothingEnding(ctx context.Context, pc engine.Phase
 		"holds it up. Then rerun")
 }
 
-// nodeAgentHome is THE TEMPORARY WAY, GONE. Once this host has its tunnel, nodes.<domain> is answered by
-// qits-dns, and the agent joins there. The line in /etc/hosts goes first, or the join would not prove
+// nodeAgentHome is THE TEMPORARY WAY, GONE. This host has its way into qits-private now (network-use), the zone has
+// nodes.<domain> since nodes-control's seed deploy, and the agent joins there. The line in /etc/hosts goes first, or the join would not prove
 // the real way. When it fails the line comes back, so that the agent goes on as it was.
 func (p *pipelinePhases) nodeAgentHome() engine.Phase {
 	return engine.Phase{ID: "node-agent-home",
@@ -566,8 +567,8 @@ func (p *pipelinePhases) nodeAgentHome() engine.Phase {
 					if back := p.nodeAgentHostsLine(context.WithoutCancel(ctx), pc, domain); back != nil {
 						return errors.Join(err, back)
 					}
-					return fmt.Errorf("%w\nThe agent goes on through the temporary way until then. qits-dns answers "+
-						"%s through this host's qits0 tunnel", err, nodeAgentHost(domain))
+					return fmt.Errorf("%w\nThe agent goes on through the temporary way until then. The zone names "+
+						"%s, and this host reaches it over its way into %s", err, nodeAgentHost(domain), PrivateNetwork)
 				}
 				if err := p.awaitNodeAgent(ctx, pc, p.nodesWait(PipelineNodesWait)); err != nil {
 					return pipelineAdvice(err, "The agent has joined at "+home+". On this host, `sudo nodes-agent "+

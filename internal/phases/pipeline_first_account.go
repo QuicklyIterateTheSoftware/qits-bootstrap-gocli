@@ -24,7 +24,7 @@ import (
 // own would make an admin and lie in a file for days.
 //
 // WHY -D. This boot brings up no public ingress, so the link leads to the idp's private page. This host
-// has joined the network (host-join), and its resolver sends the platform's names into the tunnel. So
+// has a way into the network (network-use), and the zone holds the names. So
 // SSH's SOCKS proxy reaches that page by its own name, over its own certificate, which is what a
 // passkey is bound to. The command stays open for as long as the link is good.
 //
@@ -142,18 +142,17 @@ var pipelineResolver = func(ctx context.Context, name string) ([]string, error) 
 
 // pipelineDnsLines is THE dns: LINES: WHAT THE ZONE HOLDS AND WHAT A RESOLVER ANSWERS (qits-2293).
 // The RRSets the edge labelled qits-exposure=public and =private, counted and named, then
-// node.<domain> and idp.qits.<domain> as this host resolves them, each held against the given
-// address. A failed read or lookup, or an address that is not the given one, is a line — never a
-// failed boot: the platform is up, and this is evidence.
+// a few names as this host resolves them. A failed read or lookup is a line — never a failed boot: the
+// platform is up, and this is evidence.
 //
 // No wildcard is listed because none is wanted: the edge writes exact records only, and a wildcard
 // beside them is the mixed zone behind the qits-2273 and qits-2280 outages.
 //
 // publics and privates are nil when the zone was not read for want of a token (Java: null).
-func pipelineDnsLines(domain, address string, publics, privates *api.Listing,
+func pipelineDnsLines(publics, privates *api.Listing,
 	lookups []pipelineLookupRecord) []string {
-	lines := []string{"dns:       qits-dns writes node." + domain + " (A " + address + "), the apex and " +
-		"a CNAME per host; no wildcard."}
+	lines := []string{"dns:       qits-dns writes a record per host, most of them with their address on " +
+		PrivateNetwork + "; no wildcard."}
 	lines = append(lines, pipelineRrsetLines(api.Public, publics)...)
 	lines = append(lines, pipelineRrsetLines(api.Private, privates)...)
 	width := 0
@@ -165,12 +164,8 @@ func pipelineDnsLines(domain, address string, publics, privates *api.Listing,
 		switch {
 		case lookup.Failure != "":
 			lines = append(lines, "             "+name+"  does NOT resolve here: "+lookup.Failure)
-		case slices.Contains(lookup.Addresses, address):
-			lines = append(lines, "             "+name+"  resolves to "+strings.Join(lookup.Addresses, ", ")+
-				" — the given address")
 		default:
-			lines = append(lines, "             "+name+"  resolves to "+strings.Join(lookup.Addresses, ", ")+
-				" — NOT the given address "+address)
+			lines = append(lines, "             "+name+"  resolves to "+strings.Join(lookup.Addresses, ", "))
 		}
 	}
 	return lines
@@ -216,44 +211,47 @@ func pipelineRrsetLines(exposure string, listing *api.Listing) []string {
 }
 
 // pipelineRecordsMissing is PHASE C'S TEST: WHAT dns-records WAITS TO SEE LISTED, as the list of
-// what is missing — empty when node A holds the address and the registry host is a CNAME to
-// node.<domain>.. Names are relative to the zone, the way Hetzner lists them.
+// what is missing — empty when the registry host leads to the address. Names are relative to the zone,
+// the way Hetzner lists them.
+//
+// An unfinished bootstrap of before qits-5772 left the registry as a CNAME to node.<domain>., and that
+// with the address: it leads here too.
 func pipelineRecordsMissing(listing api.Listing, domain, address string) []string {
 	if !listing.OK() {
 		return []string{"the zone was not read: " + listing.Failure}
 	}
-	missing := []string{}
 	registry := pipelineRelativeName(api.EdgeHost(RegistryLabel, domain), domain)
-	target := "node." + domain + "."
-	if node, ok := pipelineRrset(listing, "node", "A"); !ok {
-		missing = append(missing, "no node A record")
-	} else if !slices.Contains(node.Values, address) {
-		missing = append(missing, "node A holds "+pipelineJavaList(node.Values)+", not "+address)
+	if a, ok := pipelineRrset(listing, registry, "A"); ok {
+		if !slices.Contains(a.Values, address) {
+			return []string{registry + " A holds " + pipelineJavaList(a.Values) + ", not " + address}
+		}
+		return []string{}
 	}
-	if cname, ok := pipelineRrset(listing, registry, "CNAME"); !ok {
-		missing = append(missing, "no "+registry+" CNAME record")
-	} else if !slices.ContainsFunc(cname.Values, func(value string) bool {
-		return strings.EqualFold(pipelineAbsolute(value), target)
-	}) {
-		missing = append(missing, registry+" CNAME holds "+pipelineJavaList(cname.Values)+", not "+target)
+	cname, ok := pipelineRrset(listing, registry, "CNAME")
+	if !ok {
+		return []string{"no " + registry + " A record"}
 	}
-	return missing
+	node, _ := pipelineRrset(listing, "node", "A")
+	if !slices.ContainsFunc(cname.Values, func(value string) bool {
+		return strings.EqualFold(pipelineAbsolute(value), "node."+domain+".")
+	}) || !slices.Contains(node.Values, address) {
+		return []string{registry + " CNAME holds " + pipelineJavaList(cname.Values) + ", which does not lead to " +
+			address}
+	}
+	return []string{}
 }
 
-// pipelineRecordsToCreate is WHAT dns-records CREATES: node A with the address and the registry
-// host as a CNAME to node.<domain>., each only when no RRSet of that name and type is listed. Node
-// first, so the CNAME never points at nothing. A listed record with another value is not here: it
-// is not this run's to change.
+// pipelineRecordsToCreate is WHAT dns-records CREATES: the registry host with the address, only when no
+// RRSet of that name is listed. A listed record with another value is not here: it is not this run's to
+// change.
 func pipelineRecordsToCreate(listing api.Listing, domain, address string) []api.RrSet {
-	create := []api.RrSet{}
-	if _, ok := pipelineRrset(listing, "node", "A"); !ok {
-		create = append(create, api.RrSet{Name: "node", Type: "A", Values: []string{address}})
-	}
 	registry := pipelineRelativeName(api.EdgeHost(RegistryLabel, domain), domain)
-	if _, ok := pipelineRrset(listing, registry, "CNAME"); !ok {
-		create = append(create, api.RrSet{Name: registry, Type: "CNAME", Values: []string{"node." + domain + "."}})
+	for _, typ := range []string{"A", "CNAME"} {
+		if _, ok := pipelineRrset(listing, registry, typ); ok {
+			return []api.RrSet{}
+		}
 	}
-	return create
+	return []api.RrSet{{Name: registry, Type: "A", Values: []string{address}}}
 }
 
 func pipelineRrset(listing api.Listing, name, typ string) (api.RrSet, bool) {

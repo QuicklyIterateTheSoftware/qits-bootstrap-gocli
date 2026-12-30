@@ -239,7 +239,7 @@ func (r *PrivateEdgeResolvers) resolve(ctx context.Context, resolvConf string) P
 	for _, application := range PrivateEdgeApplications {
 		found := r.vipOf(ctx, application, networkID)
 		if found.vip != "" {
-			upstreams := privateEdgeUpstreams(resolvConf, found.vip, r.subnets(ctx))
+			upstreams := privateEdgeUpstreams(resolvConf, found.vip, r.Subnets(ctx))
 			if len(upstreams) == 0 {
 				return privateEdgeMiss("the resolv.conf names no upstream resolver besides the" +
 					" resolver's VIP " + found.vip + ", loopback and " + r.network +
@@ -339,7 +339,7 @@ func (r *PrivateEdgeResolvers) vipOfService(ctx context.Context, service, applic
 }
 
 // subnets is qits-private's subnets, or none when the inspect fails — which then drops nothing.
-func (r *PrivateEdgeResolvers) subnets(ctx context.Context) []string {
+func (r *PrivateEdgeResolvers) Subnets(ctx context.Context) []string {
 	inspected := r.read(ctx, dockerArgv.SwarmNetworkInspect(r.network, privateEdgeSubnetsFormat))
 	var subnets []string
 	for _, line := range privateEdgeLines(inspected) {

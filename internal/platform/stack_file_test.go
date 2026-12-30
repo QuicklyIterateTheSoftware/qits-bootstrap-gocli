@@ -74,8 +74,8 @@ func TestStackFileEveryServiceRestartsThroughItsDeployBlock(t *testing.T) {
 	stack := c1Compose(t)
 	c1NotContains(t, "keys", c1KeysOnly(stack), "restart: unless-stopped")
 	for _, app := range model.SeedStack {
-		// model.SeedDeployOnly has no block in this file at all (qits-certificates,
-		// qits-network-access): nothing hand-starts them, so there is no deploy block of their own
+		// model.SeedDeployOnly has no block in this file at all (qits-certificates):
+		// nothing hand-starts it, so there is no deploy block of its own
 		// to check.
 		if model.SeedDeployOnly[app] {
 			continue
