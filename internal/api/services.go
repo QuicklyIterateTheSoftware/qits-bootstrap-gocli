@@ -409,3 +409,30 @@ func (r *ReleaseAPI) ExportSigningKey(ctx context.Context, confirm string) (Resp
 	}
 	return r.http.PostJSON(ctx, r.androidKey()+"/export", Object("confirm", confirm), h), nil
 }
+
+// PlacementNodes is GET /release/api/placement-nodes: the nodes that take release containers.
+func (r *ReleaseAPI) PlacementNodes(ctx context.Context) (Response, error) {
+	h, err := r.headers()
+	if err != nil {
+		return Response{}, err
+	}
+	return r.http.Get(ctx, r.Base()+"/release/api/placement-nodes", h), nil
+}
+
+// PutPlacementNodes is PUT /release/api/placement-nodes: replace the ordered list of nodes that
+// take release containers (qits-6002).
+func (r *ReleaseAPI) PutPlacementNodes(ctx context.Context, nodes []string) (Response, error) {
+	h, err := r.headers()
+	if err != nil {
+		return Response{}, err
+	}
+	return r.http.PutJSON(ctx, r.Base()+"/release/api/placement-nodes", placementNodesBody(nodes), h), nil
+}
+
+func placementNodesBody(nodes []string) string {
+	quoted := make([]string, len(nodes))
+	for i, n := range nodes {
+		quoted[i] = Quote(n)
+	}
+	return Object("nodes", Verbatim("["+strings.Join(quoted, ",")+"]"))
+}

@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api/apitest"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/proc/proctest"
 )
@@ -27,7 +28,7 @@ const (
 	pipelineTestTrainOpen        = "POST " + pipelineTestTrainRequests
 	pipelineTestTrainRead        = "GET " + pipelineTestTrainRequests + "/qcs-rr-1"
 	pipelineTestTrainRerun       = "POST " + pipelineTestTrainRequests + "/qcs-rr-1/pipeline/"
-	pipelineTestTrainMaintenance = "GET http://prod-qits-maintenance-goservice:8080/maintenance/api/repositories/qits-system-goservice"
+	pipelineTestTrainMaintenance = "GET http://prod-qits-maintenance-goservice:8080/maintenance/api/repositories/qits-projects-goservice"
 	pipelineTestTrainBranch      = "bootstrap/" + pipelineTestTrainMainSha
 	pipelineTestTrainCommit      = "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff"
 	pipelineTestTrainDeployments = "GET http://prod-qits-deployments-goservice:8080/deployments/api/deployments?environmentId=prod"
@@ -67,7 +68,7 @@ func pipelineTestTrainBoot(t *testing.T, runner proc.Runner, http *apitest.Canne
 	if b.State.RepositoryIDs == nil {
 		b.State.RepositoryIDs = map[string]string{}
 	}
-	b.State.RepositoryIDs["qits-system-goservice"] = pipelineTestTrainStorageID
+	b.State.RepositoryIDs["qits-projects-goservice"] = pipelineTestTrainStorageID
 	b.deriveEstateFrom(pipelineFixture())
 	return b
 }
@@ -167,9 +168,9 @@ func pipelineTestTrainRun(b *Boot, phase func(p *pipelinePhases) engine.Phase) (
 }
 
 func pipelineTestTrainDeploy(p *pipelinePhases) engine.Phase {
-	return p.deploy("system", "qits-system-go")
+	return p.deploy(model.Projects, "qits-projects-goservice")
 }
-func pipelineTestTrainRelease(p *pipelinePhases) engine.Phase { return p.release("system") }
+func pipelineTestTrainRelease(p *pipelinePhases) engine.Phase { return p.release(model.Projects) }
 
 func pipelineTestTrainWant(t *testing.T, err error, wanted ...string) {
 	t.Helper()
@@ -196,7 +197,7 @@ func TestPipelineTheTrainReleasesARepositoryThroughOneRequest(t *testing.T) {
 	runner := pipelineTestTrainGit()
 	b := pipelineTestTrainBoot(t, runner, http, nil)
 	state := filepath.Join(b.State.WrapperDir, ".qits-bootstrap.env")
-	if err := os.WriteFile(state, []byte("SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestTrainReleaseTag+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(state, []byte("SEED_DEPLOYED_QITS_PROJECTS_GOSERVICE="+pipelineTestTrainReleaseTag+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -251,7 +252,7 @@ func TestPipelineTheTrainReleasesARepositoryThroughOneRequest(t *testing.T) {
 		t.Errorf("logs = %q", pc.logs)
 	}
 	recorded, _ := os.ReadFile(state)
-	if strings.Contains(string(recorded), "SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestTrainReleaseTag) {
+	if strings.Contains(string(recorded), "SEED_DEPLOYED_QITS_PROJECTS_GOSERVICE="+pipelineTestTrainReleaseTag) {
 		t.Errorf("the seed record stayed: %s", recorded)
 	}
 }
@@ -282,7 +283,7 @@ func pipelineTestTrainPushed(runner *proctest.Scripted) bool {
 // A rerun finds the FINALIZED request of its branch and pushes nothing, while the release serves.
 func TestPipelineARerunPassesARequestAlreadyFinalized(t *testing.T) {
 	http := pipelineTestTrainFinalized()
-	runner := pipelineTestTrainGitWith("prod-qits-system-go.1.abc|qits/qits-system-go:" +
+	runner := pipelineTestTrainGitWith("prod-qits-projects-goservice.1.abc|qits/qits-projects-goservice:" +
 		pipelineTestTrainVersion + "@sha256:abc|Up 3 hours (healthy)")
 	_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, runner, http, nil), pipelineTestTrainDeploy)
 	reason, skipped := engine.IsSkip(err)
@@ -304,8 +305,8 @@ func TestPipelineARerunPassesARequestAlreadyFinalized(t *testing.T) {
 func TestPipelineARerunPassesAFinalizedRequestWhileANewerReleaseServes(t *testing.T) {
 	http := pipelineTestTrainFinalized()
 	http.Answer(pipelineTestTrainDeployments, 200, pipelineTestEnvDeploymentsOf(
-		pipelineTestEnvRow("d-9", "qits-system-go", "2099.101.1", "ACTIVE", "prod-qits-system-go")).Body)
-	runner := pipelineTestTrainGitWith("prod-qits-system-go.1.abc|qits/qits-system-go:2099.101.1|Up 3 hours (healthy)")
+		pipelineTestEnvRow("d-9", "qits-projects-goservice", "2099.101.1", "ACTIVE", "prod-qits-projects-goservice")).Body)
+	runner := pipelineTestTrainGitWith("prod-qits-projects-goservice.1.abc|qits/qits-projects-goservice:2099.101.1|Up 3 hours (healthy)")
 	_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, runner, http, nil), pipelineTestTrainDeploy)
 	reason, skipped := engine.IsSkip(err)
 	if !skipped || !strings.Contains(reason, "serves the newer 2099.101.1") {
@@ -323,17 +324,17 @@ func TestPipelineAfterUnwrapAFinalizedDeployWhoseServiceIsGoneIsHandedToTheDeplo
 	http := pipelineTestTrainFinalized()
 	http.Answer(pipelineTestTrainDoor, 202, "")
 	http.AnswerWith(pipelineTestTrainDeployments, func() api.Response {
-		gone := pipelineTestEnvRow("d-0", "qits-system-go", pipelineTestTrainVersion, "ACTIVE", "prod-qits-system-go")
+		gone := pipelineTestEnvRow("d-0", "qits-projects-goservice", pipelineTestTrainVersion, "ACTIVE", "prod-qits-projects-goservice")
 		if pipelineTestTrainHas(http.Calls, pipelineTestTrainDoor) {
-			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
-				pipelineTestTrainVersion, "ACTIVE", "prod-qits-system-go"), gone)
+			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-projects-goservice",
+				pipelineTestTrainVersion, "ACTIVE", "prod-qits-projects-goservice"), gone)
 		}
 		return pipelineTestEnvDeploymentsOf(gone)
 	})
 	runner := pipelineTestTrainGitWith()
 	b := pipelineTestTrainBoot(t, runner, http, nil)
 	state := filepath.Join(b.State.WrapperDir, ".qits-bootstrap.env")
-	if err := os.WriteFile(state, []byte("SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestTrainReleaseTag+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(state, []byte("SEED_DEPLOYED_QITS_PROJECTS_GOSERVICE="+pipelineTestTrainReleaseTag+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -345,8 +346,8 @@ func TestPipelineAfterUnwrapAFinalizedDeployWhoseServiceIsGoneIsHandedToTheDeplo
 	if n := pipelineTestTrainCalls(http, pipelineTestTrainDoor); n != 1 {
 		t.Errorf("door posted %d times", n)
 	}
-	want := `{"repoId":"` + pipelineTestTrainStorageID + `","projectId":"qits","repoName":"qits-system-goservice",` +
-		`"application":"qits-system-go","version":"` + pipelineTestTrainVersion + `"}`
+	want := `{"repoId":"` + pipelineTestTrainStorageID + `","projectId":"qits","repoName":"qits-projects-goservice",` +
+		`"application":"qits-projects-goservice","version":"` + pipelineTestTrainVersion + `"}`
 	if got := http.Bodies[pipelineTestTrainDoor]; got != want {
 		t.Errorf("door body = %s", got)
 	}
@@ -364,7 +365,7 @@ func TestPipelineAfterUnwrapAFinalizedDeployWhoseServiceIsGoneIsHandedToTheDeplo
 		t.Errorf("notes = %q", pc.notes)
 	}
 	recorded, _ := os.ReadFile(state)
-	if strings.Contains(string(recorded), "SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestTrainReleaseTag) {
+	if strings.Contains(string(recorded), "SEED_DEPLOYED_QITS_PROJECTS_GOSERVICE="+pipelineTestTrainReleaseTag) {
 		t.Errorf("the seed record stayed: %s", recorded)
 	}
 }
@@ -376,15 +377,15 @@ func TestPipelineAFinalizedDeployHandedOverAgainThatDoesNotLandFails(t *testing.
 	refused.Answer(pipelineTestTrainDeployments, 200, pipelineTestEnvDeploymentsOf().Body)
 	_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, pipelineTestTrainGitWith(), refused, nil),
 		pipelineTestTrainDeploy)
-	pipelineTestTrainWant(t, err, "the deployer refused qits-system-go "+pipelineTestTrainVersion, "403")
+	pipelineTestTrainWant(t, err, "the deployer refused qits-projects-goservice "+pipelineTestTrainVersion, "403")
 
 	for _, status := range []string{"FAILED", "STARTING"} {
 		http := pipelineTestTrainFinalized()
 		http.Answer(pipelineTestTrainDoor, 202, "")
 		http.AnswerWith(pipelineTestTrainDeployments, func() api.Response {
 			if pipelineTestTrainHas(http.Calls, pipelineTestTrainDoor) {
-				return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
-					pipelineTestTrainVersion, status, "prod-qits-system-go"))
+				return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-projects-goservice",
+					pipelineTestTrainVersion, status, "prod-qits-projects-goservice"))
 			}
 			return pipelineTestEnvDeploymentsOf()
 		})
@@ -394,7 +395,7 @@ func TestPipelineAFinalizedDeployHandedOverAgainThatDoesNotLandFails(t *testing.
 		if status == "FAILED" {
 			want = "DEPLOY FAILED"
 		}
-		pipelineTestTrainWant(t, err, "the deployment of qits-system-go "+pipelineTestTrainVersion, want,
+		pipelineTestTrainWant(t, err, "the deployment of qits-projects-goservice "+pipelineTestTrainVersion, want,
 			"Rerun the bootstrap")
 		if _, skipped := engine.IsSkip(err); skipped {
 			t.Errorf("%s: skipped", status)
@@ -448,7 +449,7 @@ func TestPipelineARejectedRequestStopsTheBootWithItsWords(t *testing.T) {
 	http.Answer(pipelineTestTrainOpen, 200, `{"request":`+rejected+`,"placement":{"outcome":"CREATED"}}`)
 	_, err := pipelineTestTrainRun(pipelineTestTrainBoot(t, pipelineTestTrainGit(), http, nil), pipelineTestTrainDeploy)
 	pipelineTestTrainWant(t, err, pipelineTestTrainRequests+"/qcs-rr-1/steps")
-	if err != nil && !strings.HasPrefix(err.Error(), "qits-system-goservice: qcs-rr-1 is REJECTED: Rejected: its build failed..\n") {
+	if err != nil && !strings.HasPrefix(err.Error(), "qits-projects-goservice: qcs-rr-1 is REJECTED: Rejected: its build failed..\n") {
 		t.Errorf("err = %q", err)
 	}
 	// It failed during this run: the next one reruns it.
@@ -691,7 +692,7 @@ func TestPipelineAConsumerRequestOpensOnlyOnceMaintenanceKnowsTheRelease(t *test
 		t.Fatal(err)
 	}
 
-	if err := phases.deploy("system", "qits-system-go").Action(context.Background(), &recorder{}); err != nil {
+	if err := phases.deploy(model.Projects, "qits-projects-goservice").Action(context.Background(), &recorder{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -719,7 +720,7 @@ func TestPipelineAMaintenanceThatNeverLearnsTheReleaseStopsTheBoot(t *testing.T)
 	if err := phases.recordRelease(context.Background(), "integrations-golib", "2026.1217.50000"); err != nil {
 		t.Fatal(err)
 	}
-	err := phases.deploy("system", "qits-system-go").Action(context.Background(), &recorder{})
+	err := phases.deploy(model.Projects, "qits-projects-goservice").Action(context.Background(), &recorder{})
 	pipelineTestTrainWant(t, err, "QITS_MAINTENANCE_TIMEOUT", "qits-integrations-golib 2026.1217.50000")
 	if pipelineTestTrainHas(http.Calls, pipelineTestTrainOpen) {
 		t.Error("opened a request")
@@ -745,7 +746,7 @@ func TestPipelineAFinalizedRequestWithoutAVersionEndsTheWait(t *testing.T) {
 	if n := reads.count(); n != 1 {
 		t.Errorf("read %d times", n)
 	}
-	if !pipelineTestTrainLogged(pc, "  qits-system-goservice  FINALIZED") {
+	if !pipelineTestTrainLogged(pc, "  qits-projects-goservice  FINALIZED") {
 		t.Errorf("logs = %q", pc.logs)
 	}
 	if len(pc.notes) == 0 || pc.notes[len(pc.notes)-1] != "" {

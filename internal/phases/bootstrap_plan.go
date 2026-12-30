@@ -112,10 +112,6 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 		// modules from the providers' golden-masters/, the rest from proxy.golang.org. It
 		// compiles against no daemon contract jar and serves no client.
 		phases = append(phases, seed.seedImage(model.Projects))
-		// THE TARGETS' OWNER, a seed service since qits-1547 because every CI run is a lease on
-		// one of its targets. The Go service since qits-4784: a Go build like the projects',
-		// so it compiles against no runner protocol jar and serves no client.
-		phases = append(phases, seed.seedImage("system"))
 		// THE SERVICE PHASE 1 GAINED IN qits-889, built like every other seed service. Since
 		// qits-3354 it is the Go service, qits-workspaces-goservice: a Go build, like the git
 		// host's. Its platform libraries come from their release trees, its golden-masters
@@ -142,12 +138,8 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 		// The image every qits-release step runs in: ci-slot plus the qits-release binary,
 		// both from the two builds above (qits-4061).
 		phases = append(phases, seed.releaseToolsImage())
-		// The target's runner is what executes every step of this boot from the first release
-		// request on, so its image has to exist before the seed stack is up — and only a build
-		// arm can make it: a warm rerun starts the runner from the image the last one left.
-		phases = append(phases, seed.systemRunnerImage())
-		// The mirror that runner starts on this host once its target offers release memory:
-		// every step of the first release waits for it (qits-4827).
+		// The mirror nodes-control's agent starts on this host: every step of the first release
+		// waits for it (qits-4827, qits-5922).
 		phases = append(phases, seed.mirrorNodeImages())
 		// THE IMAGES THE PLATFORM STARTS WORKSPACES AND AGENTS FROM (qits-889), at the
 		// versions qits-workspaces, qits-projects and qits-system pin, each producer before its
@@ -274,12 +266,12 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	// AND THE PRIVATE NAMES THE DEPLOYED SERVICES ASK FOR, before the first of them asks: a "no
 	// such name" stays in a resolver for up to an hour (qits-4838).
 	phases = append(phases, pipeline.seedNames())
-	// nodes-control AND ITS AGENT, BEFORE THE FIRST DEPLOYMENT (qits-5767): the deployer has every service
-	// made by nodes-control, whose agent on this host talks to Docker. The agent joins as this host's
-	// target, so the target is declared here already; its runner starts further down. Then
-	// nodes-control takes over the three services no deployment works without. See pipeline_nodes.go.
-	phases = append(phases, pipeline.localhostTarget())
+	// nodes-control AND ITS AGENT, BEFORE THE FIRST DEPLOYMENT (qits-5767, qits-5922): the deployer
+	// has every service made by nodes-control, whose agent on this host talks to Docker. Start
+	// nodes-control first, then create or adopt this host's node directly in nodes-control, join
+	// the agent, and take over the three services no deployment works without. See pipeline_nodes.go.
 	phases = append(phases, pipeline.nodesControl())
+	phases = append(phases, pipeline.localhostNode())
 	phases = append(phases, pipeline.nodeAgent())
 	phases = append(phases, pipeline.nodesTakeover())
 	// STEP TWO OF FOUR: THE PLATFORM, UP AS IT RUNS IN STEADY STATE, BEFORE ANYTHING IS BUILT.
@@ -326,20 +318,23 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 	phases = append(phases, pipeline.registryReached())
 	// This host reaches nodes-control at its own name now.
 	phases = append(phases, pipeline.nodeAgentHome())
-	// THE NAMES THE TARGET DIALS, proved before it dials (qits-3273: no edge). The runner
-	// reaches qits-system, the idp and the registry by their names, resolved by qits-dns to
-	// the services themselves, over a certificate it trusts — public, or the platform CA's.
+	// THE NAMES THE PLATFORM DIALS, proved before the mirror and train (qits-3273: no edge).
 	// After the registry's seed deploy, because that name is one of them.
 	phases = append(phases, pipeline.namesReady())
-	phases = append(phases, pipeline.localhostRunner())
-	phases = append(phases, pipeline.localhostTargetConnected())
-	// No release step starts on a node whose mirror does not serve (qits-4827).
-	phases = append(phases, pipeline.localhostTargetMirrors())
+	// Switch this host's node mirror to nodes-control's agent and wait until it serves git,
+	// packages and images before the train (nodes-18, qits-5922).
+	phases = append(phases, pipeline.nodeMirror())
+	// Configure memory allotments on this host for release, deployments and workspaces when
+	// missing (nodes-65, qits-5922).
+	phases = append(phases, pipeline.nodeAllotments())
 	// qits-maintenance and qits-release, which the train needs (qits-4061): after the registry
-	// and the target, see PlatformModel.SEED_DEPLOYED_FOR_THE_TRAIN.
+	// and the node mirror, see PlatformModel.SEED_DEPLOYED_FOR_THE_TRAIN.
 	for _, name := range model.SeedDeployedForTheTrain {
 		phases = append(phases, pipeline.seedDeploy(name))
 	}
+	// List this host in qits-release and qits-workspaces placement nodes when empty (qits-6002,
+	// qits-5922): post-qits-6002 qits-release waits until at least one node is listed.
+	phases = append(phases, pipeline.placementNodes())
 	// THE ANDROID SIGNING KEY, once qits-release answers with its sealing key (qits-2397):
 	// imported, kept, or made — and a made key stops the run until a person has its files.
 	// Before the train, whose release of an app would need it.

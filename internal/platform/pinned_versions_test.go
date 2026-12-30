@@ -645,8 +645,8 @@ func TestPinnedVersionsTheRetiredJavaRunnerIsNoPartOfTheBoot(t *testing.T) {
 			}
 		}
 	}
-	if model.IsExcludedFromBuild("qits-system-runner-godaemon") {
-		t.Error("qits-system-runner-godaemon is excluded from the build")
+	if !model.IsExcludedFromBuild("qits-system-runner-godaemon") {
+		t.Error("qits-system-runner-godaemon is not excluded from the build")
 	}
 }
 

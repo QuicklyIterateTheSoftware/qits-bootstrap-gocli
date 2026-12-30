@@ -104,7 +104,6 @@ var SeedSeedDatabases = []string{
 	"qits_githost_goservice", "qits_githost_goservice_eventstream",
 	SeedProjectsDatabase, SeedProjectsEventstreamDatabase,
 	SeedCertificatesDatabase, SeedCertificatesEventstreamDatabase,
-	"qits_system", "qits_system_eventstream",
 	// The Go workspaces service's two (qits-3354), as its deployments.yml names them: nothing of
 	// the Java service's databases is reused.
 	SeedWorkspacesDatabase, SeedWorkspacesEventstreamDatabase,
@@ -152,9 +151,6 @@ func (s *seedPhases) seedPgCredentials() []seedPgCredential {
 			db(SeedCertificatesDatabase)},
 		{"PG_CERTIFICATES_EVENTSTREAM_PASSWORD", "qits.pg.certificates-eventstream-password",
 			&st.PgCertificatesEventstreamPassword, db(SeedCertificatesEventstreamDatabase)},
-		{"PG_SYSTEM_PASSWORD", "qits.pg.system-password", &st.PgSystemPassword, db("qits_system")},
-		{"PG_SYSTEM_EVENTSTREAM_PASSWORD", "qits.pg.system-eventstream-password", &st.PgSystemEventstreamPassword,
-			db("qits_system_eventstream")},
 		{"PG_WORKSPACES_PASSWORD", "qits.pg.workspaces-password", &st.PgWorkspacesPassword,
 			db(SeedWorkspacesDatabase)},
 		{"PG_WORKSPACES_EVENTSTREAM_PASSWORD", "qits.pg.workspaces-eventstream-password",
@@ -458,14 +454,6 @@ func (s *seedPhases) seedPostgres() engine.Phase {
 				{SeedProjectsEventstreamDatabase, "PG_PROJECTS_EVENTSTREAM_PASSWORD", false},
 				{SeedCertificatesDatabase, "PG_CERTIFICATES_PASSWORD", false},
 				{SeedCertificatesEventstreamDatabase, "PG_CERTIFICATES_EVENTSTREAM_PASSWORD", false},
-				// THE TARGETS' STORE AND ITS OUTBOX, in the seed since qits-1547: every CI run is a
-				// lease on a qits-system target now, so qits-system boots from the seed stack
-				// before the first release replay and refuses to boot without either. The names are
-				// the ones its deployments.yml spells, `resources: postgresql:db:qits_system,
-				// postgresql:eventstream:qits_system_eventstream`, so the rows it registers on the
-				// first pipeline deployment are the rows this creates.
-				{"qits_system", "PG_SYSTEM_PASSWORD", false},
-				{"qits_system_eventstream", "PG_SYSTEM_EVENTSTREAM_PASSWORD", false},
 				// THE SERVICE PHASE 1 GAINED IN qits-889, on the same terms: it boots from the seed
 				// stack before any deployer exists, and declares a domain store and the eventstream
 				// outbox (`postgresql:db, postgresql:eventstream:<app>_eventstream`) — so the rows

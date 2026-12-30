@@ -62,10 +62,9 @@ func TestStackFileNoServiceCarriesGroupAdd(t *testing.T) {
 func TestStackFileTheSocketHoldersGetTheirGroupThroughUser(t *testing.T) {
 	stack := c1Compose(t)
 	c1Contains(t, "deployments", c1ServiceBlock(t, stack, c1Alias(model.Deployments)), "user: \"1001:988\"")
-	c1Contains(t, "system", c1ServiceBlock(t, stack, c1Alias("system")), "user: \"1001:988\"")
 	// And nobody else: a group this platform grants is a deliberate act, one service at a time.
-	if n := c1CountLines(stack, func(line string) bool { return strings.Contains(line, "user: \"1001:") }); n != 2 {
-		t.Errorf("%d user grants, want 2", n)
+	if n := c1CountLines(stack, func(line string) bool { return strings.Contains(line, "user: \"1001:") }); n != 1 {
+		t.Errorf("%d user grants, want 1", n)
 	}
 }
 
@@ -144,9 +143,9 @@ func TestStackFileNothingClaimsToBindLoopback(t *testing.T) {
 // leaving services OUT of the file — and what is left out is what the deployer already manages.
 func TestStackFileOnlyKeepsTheNamedServicesAndTheFileTheyNeed(t *testing.T) {
 	subset := ComposeTemplateOnly(c1Compose(t),
-		[]string{c1Env + "-qits-idp-goservice", c1Alias("system"), c1Alias(model.PrivatePostgres)})
+		[]string{c1Env + "-qits-idp-goservice", c1Alias(model.Projects), c1Alias(model.PrivatePostgres)})
 
-	c1Contains(t, "subset", subset, "  "+c1Env+"-qits-idp-goservice:\n", "  "+c1Alias("system")+":\n",
+	c1Contains(t, "subset", subset, "  "+c1Env+"-qits-idp-goservice:\n", "  "+c1Alias(model.Projects)+":\n",
 		"  "+c1Alias(model.PrivatePostgres)+":\n")
 	c1NotContains(t, "subset", subset, "  "+c1Alias("deployments")+":\n",
 		"  "+c1Alias(model.Workspaces)+":\n", "qits/deployments:latest")
@@ -157,8 +156,8 @@ func TestStackFileOnlyKeepsTheNamedServicesAndTheFileTheyNeed(t *testing.T) {
 
 // A service's comment paragraph is read with the service, so it travels with it.
 func TestStackFileAKeptServiceKeepsTheCommentAboveIt(t *testing.T) {
-	subset := ComposeTemplateOnly(c1Compose(t), []string{c1Alias("system")})
-	c1Contains(t, "subset", subset, "THE TARGETS' OWNER")
+	subset := ComposeTemplateOnly(c1Compose(t), []string{c1Alias(model.Projects)})
+	c1Contains(t, "subset", subset, "THE PROJECTS")
 	c1NotContains(t, "subset", subset, "THE BUS, and last in this file")
 }
 

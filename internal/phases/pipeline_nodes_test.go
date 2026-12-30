@@ -909,7 +909,7 @@ func TestNodeAgentWithoutATargetOfThisHost(t *testing.T) {
 			t.Errorf("%s: %v", c.swarms, err)
 		}
 		if !c.skip {
-			nodesWorldFails(t, err, "no other machine carries out its services", "target-localhost")
+			nodesWorldFails(t, err, "no other machine carries out its services", "node-localhost")
 		}
 	}
 }
@@ -1003,7 +1003,6 @@ func TestNodesControlTheHandStartedServiceSpellsWhatItNeeds(t *testing.T) {
 		"--env QITS_RESOURCE_DB_URL=jdbc:postgresql://prod-qits-oci-postgresql-private:5432/qits_nodes_control ",
 		"--env QITS_RESOURCE_EVENTSTREAM_USERNAME=qits_nodes_control_eventstream ",
 		"--env QITS_RESOURCE_IDP_CLIENT_ID=prod-nodes-control ", "--env QITS_SERVED_HOSTS=nodes.qits-dev.eu ",
-		"--env QITS_NODES_SYSTEM_URL=http://prod-qits-system-go:8080/system ",
 		"--env QITS_RESOURCE_DB_PASSWORD "} {
 		if !strings.Contains(line, want) {
 			t.Errorf("no %q in %s", want, line)

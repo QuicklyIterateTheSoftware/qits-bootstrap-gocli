@@ -22,7 +22,7 @@ var seedPreJavaRunner = []string{"qits-system-runner-daemon", "qits-runner-javal
 
 // seedPreWrapper is a wrapper checkout with every submodule checked out, and a boot on the real
 // runner that has cloned nothing.
-func seedPreWrapper(t *testing.T, javaRunner bool, pinnedRunner string) *Boot {
+func seedPreWrapper(t *testing.T, javaRunner bool) *Boot {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git on PATH")
@@ -40,11 +40,8 @@ func seedPreWrapper(t *testing.T, javaRunner bool, pinnedRunner string) *Boot {
 	}
 	seedPreSubmodule(t, b, "qits-bootstrap-cli", map[string]string{"a": "a"})
 	seedPreSubmodule(t, b, "qits-landing-app", map[string]string{"a": "a"})
-	seedPreSubmodule(t, b, "qits-system-goservice", map[string]string{
-		"go.mod": "module qits.example.com/qits-system-goservice\n",
-		SeedSystemPinsFile: "ARG SYSTEM_RUNNER=registry.qits.${QITS_DOMAIN}/" + pinnedRunner + ":" +
-			seedPreRelease + "\n"})
-	seedPreSubmodule(t, b, "qits-system-runner-godaemon", map[string]string{"a": "a"})
+	seedPreSubmodule(t, b, "qits-projects-goservice", map[string]string{
+		"go.mod": "module qits.example.com/qits-projects-goservice\n"})
 	// Those of other projects, which no .gitmodules declares (qits-5767).
 	for _, repository := range []string{"nodes-control-goservice", "public-ingress-golib", "nodes-nodes"} {
 		seedPreRepository(t, filepath.Join(b.State.WrapperDir, "services", repository), map[string]string{"a": "a"})
@@ -54,6 +51,8 @@ func seedPreWrapper(t *testing.T, javaRunner bool, pinnedRunner string) *Boot {
 			"<qits.runner.version>" + seedPreRelease + "</qits.runner.version></properties></project>\n"})
 		seedPreSubmodule(t, b, seedPreJavaRunner[1], map[string]string{".config/qits/release.yml": "archetype: javalib\n" +
 			"artifacts:\n  - { type: maven, name: \"eu.wohlben.qits:qits-runner-protocol\" }\n"})
+		seedPreSubmodule(t, b, "qits-system-goservice", map[string]string{"a": "a"})
+		seedPreSubmodule(t, b, "qits-system-runner-godaemon", map[string]string{"a": "a"})
 	}
 	return b
 }
@@ -100,13 +99,8 @@ func seedPreGit(t *testing.T, repo string, arguments ...string) {
 // which is what made a repository a replay of the train.
 func TestSourcesTheRetiredJavaRunnerIsNotClonedWhetherTheWrapperDeclaresItOrNot(t *testing.T) {
 	for _, declared := range []bool{true, false} {
-		b := seedPreWrapper(t, declared, "qits/qits-system-runner-go")
+		b := seedPreWrapper(t, declared)
 		if err := newSeedPhases(b).sources().Action(context.Background(), &recorder{}); err != nil {
-			// Until SeedPhases.readSourceNames lands beside this file (its stub in
-			// seed_source_names.go answers this), the phase cannot finish; nothing else is skipped.
-			if strings.Contains(err.Error(), "SeedPhases.readSourceNames is not ported yet") {
-				t.Skip(err.Error())
-			}
 			t.Fatalf("declared=%v: %v", declared, err)
 		}
 		entries, err := os.ReadDir(b.State.SrcDir)
@@ -118,7 +112,7 @@ func TestSourcesTheRetiredJavaRunnerIsNotClonedWhetherTheWrapperDeclaresItOrNot(
 			cloned = append(cloned, entry.Name())
 		}
 		sort.Strings(cloned)
-		if want := "nodes-control-goservice nodes-nodes public-ingress-golib qits-bootstrap-gocli qits-landing-app qits-system-goservice qits-system-runner-godaemon"; strings.Join(cloned, " ") != want {
+		if want := "nodes-control-goservice nodes-nodes public-ingress-golib qits-bootstrap-gocli qits-landing-app qits-projects-goservice"; strings.Join(cloned, " ") != want {
 			t.Errorf("declared=%v: cloned %v", declared, cloned)
 		}
 		e, err := b.Estate(context.Background())
@@ -127,26 +121,8 @@ func TestSourcesTheRetiredJavaRunnerIsNotClonedWhetherTheWrapperDeclaresItOrNot(
 		}
 		repos := e.Repos()
 		sort.Strings(repos)
-		if strings.Join(repos, " ") != "nodes-control system system-runner-godaemon" {
+		if strings.Join(repos, " ") != "nodes-control projects-goservice" {
 			t.Errorf("declared=%v: repos %v", declared, repos)
-		}
-	}
-}
-
-// aPinOfTheJavaRunnerStopsTheBootBeforeAnythingIsBuilt: a qits-system that pins the Java runner's
-// image stops the boot here, before anything is built, even while the repository that built it is
-// still there.
-func TestSourcesAPinOfTheJavaRunnerStopsTheBootBeforeAnythingIsBuilt(t *testing.T) {
-	b := seedPreWrapper(t, true, "qits/qits-system-runner")
-	err := newSeedPhases(b).sources().Action(context.Background(), &recorder{})
-	if err == nil {
-		t.Fatal("the boot went on")
-	}
-	for _, has := range []string{"qits/qits-system-runner:" + seedPreRelease,
-		"the Java runner qits/qits-system-runner is retired",
-		"Release a qits-system that pins qits/qits-system-runner-go"} {
-		if !strings.Contains(err.Error(), has) {
-			t.Errorf("%q lacks %q", err, has)
 		}
 	}
 }
@@ -164,7 +140,7 @@ func TestSourcesAWorkspaceBaseWithTheJavaQitsStopsTheBootBeforeAnythingIsBuilt(t
 			":" + seedPreRelease + "\n", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			b := seedPreWrapper(t, false, "qits/qits-system-runner-go")
+			b := seedPreWrapper(t, false)
 			seedPreSubmodule(t, b, "qits-workspaces-goservice", map[string]string{SeedGoWorkspaceImageFile: "ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:" + seedPreRelease + "\n"})
 			seedPreSubmodule(t, b, "qits-workspace-godaemon", map[string]string{SeedWorkspaceDockerfile: "ARG WORKSPACE_BASE=registry.qits.${QITS_DOMAIN}/qits/workspace-base:" + seedPreRelease + "\n"})
 			seedPreSubmodule(t, b, "qits-workspace-oci", map[string]string{"Dockerfile": test.base})

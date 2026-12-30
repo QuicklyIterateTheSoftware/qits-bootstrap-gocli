@@ -9,6 +9,7 @@ import (
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api/apitest"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 )
 
 // --- a version the deployer refuses after it took it (qits-5531) ----------------------------
@@ -56,7 +57,7 @@ func pipelineTestRefusal(id, application string) string {
 }
 
 func pipelineTestHanded(before string) handedOver {
-	return handedOver{repoID: pipelineTestEnvStorageID, application: "qits-system-go",
+	return handedOver{repoID: pipelineTestEnvStorageID, application: "qits-projects-goservice",
 		version: pipelineTestEnvRelease, before: before}
 }
 
@@ -79,12 +80,12 @@ func pipelineTestSeedDeploy(t *testing.T, answers func(http *apitest.Canned)) (*
 	b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
 	answers(http)
 	pc := &recorder{}
-	return pc, newPipelinePhases(b).seedDeploy("system").Action(context.Background(), pc)
+	return pc, newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), pc)
 }
 
 func pipelineTestIsRefusal(t *testing.T, err error) {
 	t.Helper()
-	pipelineTestTrainWant(t, err, "the deployer refused qits-system-go ", pipelineTestTagGone, "correct the cause first")
+	pipelineTestTrainWant(t, err, "the deployer refused qits-projects-goservice ", pipelineTestTagGone, "correct the cause first")
 	if strings.Contains(err.Error(), "QITS_DEPLOY_TIMEOUT") || strings.Contains(err.Error(), "to resume") ||
 		strings.Contains(err.Error(), "Rerun") {
 		t.Errorf("advises a rerun, or timed out: %v", err)
@@ -97,14 +98,14 @@ func TestPipelineARefusedSeedStopsTheBootAtOnceWithTheReason(t *testing.T) {
 	for name, rows := range map[string]string{
 		"no row": `{"deployments":[]}`,
 		// It waited for its file first, and the refusal ended that row.
-		"a row that waited": pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
+		"a row that waited": pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-projects-goservice",
 			pipelineTestEnvRelease, "FAILED", "")).Body,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := pipelineTestSeedDeploy(t, func(http *apitest.Canned) {
 				pipelineTestAfterDoor(http, pipelineTestEnvDeployments, `{"deployments":[]}`, rows)
 				pipelineTestAfterDoor(http, pipelineTestSystemRequests, pipelineTestRequests(),
-					pipelineTestRequests(pipelineTestRefusal("r-other", "qits-other"), pipelineTestRefusal("r-1", "qits-system-go")))
+					pipelineTestRequests(pipelineTestRefusal("r-other", "qits-other"), pipelineTestRefusal("r-1", "qits-projects-goservice")))
 			})
 			pipelineTestIsRefusal(t, err)
 		})
@@ -114,19 +115,19 @@ func TestPipelineARefusedSeedStopsTheBootAtOnceWithTheReason(t *testing.T) {
 // A refusal of an earlier run says nothing of this hand-over: neither while the new one has no
 // request yet, nor once it is accepted.
 func TestPipelineARefusalOfAnEarlierRunDoesNotEndTheWait(t *testing.T) {
-	old := pipelineTestRefusal("r-0", "qits-system-go")
+	old := pipelineTestRefusal("r-0", "qits-projects-goservice")
 	_, err := pipelineTestSeedDeploy(t, func(http *apitest.Canned) {
 		reads := &pipelineTestTrainCounter{}
 		http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
 			if pipelineTestEnvCalled(http, pipelineTestEnvDoor) && reads.next() > 3 {
-				return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
+				return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-projects-goservice",
 					pipelineTestEnvRelease, "ACTIVE", "c.1"))
 			}
 			return pipelineTestEnvDeploymentsOf()
 		})
 		http.AnswerWith(pipelineTestSystemRequests, func() api.Response {
 			if reads.count() > 1 {
-				return api.Response{Status: 200, Body: pipelineTestRequests(pipelineTestRequest("r-1", "qits-system-go",
+				return api.Response{Status: 200, Body: pipelineTestRequests(pipelineTestRequest("r-1", "qits-projects-goservice",
 					"MET", "2026-12-27T16:00:00Z", "", ""), old)}
 			}
 			return api.Response{Status: 200, Body: pipelineTestRequests(old)}
@@ -139,7 +140,7 @@ func TestPipelineARefusalOfAnEarlierRunDoesNotEndTheWait(t *testing.T) {
 	// Refused again: the new refusal does.
 	_, err = pipelineTestSeedDeploy(t, func(http *apitest.Canned) {
 		pipelineTestAfterDoor(http, pipelineTestSystemRequests, pipelineTestRequests(old),
-			pipelineTestRequests(pipelineTestRefusal("r-1", "qits-system-go"), old))
+			pipelineTestRequests(pipelineTestRefusal("r-1", "qits-projects-goservice"), old))
 	})
 	pipelineTestIsRefusal(t, err)
 }
@@ -148,13 +149,13 @@ func TestPipelineARefusalOfAnEarlierRunDoesNotEndTheWait(t *testing.T) {
 func TestPipelineAHeldRequestIsWaitedForAndADeclinedOneIsNot(t *testing.T) {
 	_, err := pipelineTestSeedDeploy(t, func(http *apitest.Canned) {
 		pipelineTestAfterDoor(http, pipelineTestSystemRequests, pipelineTestRequests(), pipelineTestRequests(
-			pipelineTestRequest("r-1", "qits-system-go", "UNMET", "", "held for manual deployment", "")))
+			pipelineTestRequest("r-1", "qits-projects-goservice", "UNMET", "", "held for manual deployment", "")))
 	})
 	pipelineTestTrainWant(t, err, "QITS_DEPLOY_TIMEOUT", "its deployment request r-1 is held: held for manual deployment")
 
 	_, err = pipelineTestSeedDeploy(t, func(http *apitest.Canned) {
 		pipelineTestAfterDoor(http, pipelineTestSystemRequests, pipelineTestRequests(), pipelineTestRequests(
-			pipelineTestRequest("r-1", "qits-system-go", "UNMET", "2026-12-27T15:00:00Z", "declined by ops: not now", "ops")))
+			pipelineTestRequest("r-1", "qits-projects-goservice", "UNMET", "2026-12-27T15:00:00Z", "declined by ops: not now", "ops")))
 	})
 	pipelineTestTrainWant(t, err, "was declined by ops: not now", "Start the bootstrap again")
 }
@@ -171,7 +172,7 @@ func TestPipelineAnUnreadListOfRequestsIsWaitedPast(t *testing.T) {
 				if reads.next() <= 3 {
 					return unread
 				}
-				return api.Response{Status: 200, Body: pipelineTestRequests(pipelineTestRefusal("r-1", "qits-system-go"))}
+				return api.Response{Status: 200, Body: pipelineTestRequests(pipelineTestRefusal("r-1", "qits-projects-goservice"))}
 			})
 		})
 		pipelineTestIsRefusal(t, err)
@@ -194,11 +195,11 @@ func TestPipelineNothingIsHandedOverWithoutTheEarlierRequests(t *testing.T) {
 // An answer that lacks a field is never read as a refusal, but for a refusal without its reason.
 func TestPipelineAnOlderDeployersAnswerIsNoRefusal(t *testing.T) {
 	for name, tc := range map[string]struct{ request, want string }{
-		"no id": {`{"applicationName":"qits-system-go","qualityGate":"UNMET","gateSettledAt":"x"}`, "QITS_DEPLOY_TIMEOUT"},
-		"no gate": {`{"id":"r-1","applicationName":"qits-system-go","gateSettledAt":"x"}`,
+		"no id": {`{"applicationName":"qits-projects-goservice","qualityGate":"UNMET","gateSettledAt":"x"}`, "QITS_DEPLOY_TIMEOUT"},
+		"no gate": {`{"id":"r-1","applicationName":"qits-projects-goservice","gateSettledAt":"x"}`,
 			"QITS_DEPLOY_TIMEOUT"},
-		"no settled time": {`{"id":"r-1","applicationName":"qits-system-go","qualityGate":"UNMET"}`, "QITS_DEPLOY_TIMEOUT"},
-		"no reason": {`{"id":"r-1","applicationName":"qits-system-go","qualityGate":"UNMET","gateSettledAt":"x"}`,
+		"no settled time": {`{"id":"r-1","applicationName":"qits-projects-goservice","qualityGate":"UNMET"}`, "QITS_DEPLOY_TIMEOUT"},
+		"no reason": {`{"id":"r-1","applicationName":"qits-projects-goservice","qualityGate":"UNMET","gateSettledAt":"x"}`,
 			"it names no reason"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -216,7 +217,7 @@ func TestPipelineARefusedReleaseHandedOverAgainStopsTheBootAtOnce(t *testing.T) 
 		Answer(pipelineTestTrainDeployments, 200, `{"deployments":[]}`)
 	b := pipelineTestTrainBoot(t, pipelineTestTrainGitWith(), http, nil)
 	pipelineTestAfterDoor(http, pipelineTestRequestsOf(pipelineTestTrainStorageID, pipelineTestTrainVersion),
-		pipelineTestRequests(), pipelineTestRequests(pipelineTestRefusal("r-1", "qits-system-go")))
+		pipelineTestRequests(), pipelineTestRequests(pipelineTestRefusal("r-1", "qits-projects-goservice")))
 	_, err := pipelineTestTrainRun(b, pipelineTestTrainDeploy)
 	pipelineTestIsRefusal(t, err)
 }
@@ -229,9 +230,9 @@ func TestPipelineARefusedRerunOfAFailedDeployStopsTheBootAtOnce(t *testing.T) {
 	http.Answer(pipelineTestTrainList, 200, `{"requests":[`+failed+"]}")
 	http.Answer(pipelineTestTrainDoor, 202, "").Answer(pipelineTestTrainRerun+"DEPLOY/rerun", 200, "{}")
 	b := pipelineTestTrainBoot(t, pipelineTestTrainGit(), http, pipelineTestTrainSoon)
-	old := pipelineTestRefusal("r-0", "qits-system-go")
+	old := pipelineTestRefusal("r-0", "qits-projects-goservice")
 	pipelineTestAfterDoor(http, pipelineTestRequestsOf(pipelineTestTrainStorageID, pipelineTestTrainVersion),
-		pipelineTestRequests(old), pipelineTestRequests(pipelineTestRefusal("r-1", "qits-system-go"), old))
+		pipelineTestRequests(old), pipelineTestRequests(pipelineTestRefusal("r-1", "qits-projects-goservice"), old))
 	_, err := pipelineTestTrainRun(b, pipelineTestTrainDeploy)
 	pipelineTestIsRefusal(t, err)
 }
@@ -261,7 +262,7 @@ func TestPipelineARefusedRedeploymentAfterTheTrainOnlyWarns(t *testing.T) {
 func TestPipelineARefusalIsItsOwnError(t *testing.T) {
 	http := apitest.New().Answer(pipelineTestEnvDeployments, 200, `{"deployments":[]}`)
 	b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
-	http.Answer(pipelineTestSystemRequests, 200, pipelineTestRequests(pipelineTestRefusal("r-1", "qits-system-go")))
+	http.Answer(pipelineTestSystemRequests, 200, pipelineTestRequests(pipelineTestRefusal("r-1", "qits-projects-goservice")))
 	_, err := newPipelinePhases(b).missedDeployment(context.Background(), &recorder{}, pipelineTestHanded("r-0"),
 		deploymentBaseline{})
 	var refused *deploymentRefused

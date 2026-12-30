@@ -11,6 +11,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/phases"
 )
 
 func nodesAPI(base string, b api.Credential) *api.NodesAPI {
@@ -63,13 +64,14 @@ func nodesControlRows() []row {
 	}
 	refusal := func(r *contracts.GoldenRow) { r.Consumes, r.Exact = []string{"$.code"}, []string{"$.code"} }
 
-	r := add(phase("nodes-control"), "nodes"+admin, "listNodes", []string{"$[*].id"},
+	r := add(phase("node-localhost"), "nodes"+admin, "listNodes", []string{"$[*].id", "$[*].target"},
 		func(ctx context.Context, n *api.NodesAPI, _ contracts.Operation, recorded api.Node) error {
 			a, err := n.Nodes(ctx)
 			if err := status(a, err, 200); err != nil {
 				return err
 			}
-			return want(api.Text(api.Parse(a.Body).At(0), "id") == api.Text(recorded.At(0), "id"), "the nodes read %s", a.Body)
+			return want(api.Text(api.Parse(a.Body).At(0), "id") == api.Text(recorded.At(0), "id") &&
+				phases.NodeClaim(a) != "", "the nodes read %s", a.Body)
 		})
 	r.AnyLength = []string{"$"}
 
@@ -206,5 +208,48 @@ func nodesControlRows() []row {
 			a, err := open(ctx, n, op)
 			return refused(a, err, "no-public-address")
 		}))
+
+	// Direct node creation, agent mirror, and memory allotments (qits-5922).
+	add(phase("node-localhost"), "nodes without the one that is to be created"+admin, "createNode",
+		[]string{"$.id", "$.target"},
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := n.CreateNode(ctx, op.Params["node"])
+			if err := status(a, err, 201); err != nil {
+				return err
+			}
+			node := api.Parse(a.Body)
+			return want(api.Text(node, "id") != "" && api.Text(node, "target") != "", "created %s", a.Body)
+		})
+	add(phase("node-mirror"), "a node whose mirror its agent has"+admin, "getNodeMirror",
+		[]string{"$.manager", "$.reported.manager", "$.reported.state",
+			"$.reported.serves.git", "$.reported.serves.packages", "$.reported.serves.images"},
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := n.NodeMirror(ctx, op.Params["node"])
+			if err := status(a, err, 200); err != nil {
+				return err
+			}
+			_, ready := phases.NodeMirrorReady(a)
+			return want(ready, "mirror not ready: %s", a.Body)
+		})
+	add(phase("node-mirror"), "a node whose mirror the runner of qits-system has"+admin, "putNodeMirror", nil,
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := n.SwitchMirror(ctx, op.Params["node"], "agent")
+			return status(a, err, 200)
+		})
+	r = add(phase("node-allotments"), "a node with allotments"+admin, "listAllotments",
+		[]string{"$[*].service", "$[*].percent"},
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := n.Allotments(ctx, op.Params["node"])
+			if err := status(a, err, 200); err != nil {
+				return err
+			}
+			return want(api.Text(api.Parse(a.Body).At(0), "service") != "", "allotments %s", a.Body)
+		})
+	r.AnyLength = []string{"$"}
+	add(phase("node-allotments"), "a node with allotments"+admin, "putAllotment", nil,
+		func(ctx context.Context, n *api.NodesAPI, op contracts.Operation, _ api.Node) error {
+			a, err := n.PutAllotment(ctx, op.Params["node"], "dev-qits-release", 45)
+			return status(a, err, 200)
+		})
 	return slices.Clip(out)
 }

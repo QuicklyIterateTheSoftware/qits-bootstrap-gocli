@@ -368,6 +368,180 @@
         "references": {
           "qits-call": {
             "app": "qits-release-service",
+            "operationId": "listPlacementNodes"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: placement-nodes",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: placement-nodes: listPlacementNodes",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a node listed for release containers at nodes-control"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/release/api/placement-nodes"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "nodes": [
+              {
+                "name": "workstation"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.nodes": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.nodes[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "putPlacementNodes"
+          },
+          "qits-trigger": {
+            "app": "qits-bootstrap-gocli",
+            "command": "qits-bootstrap bootstrap: placement-nodes",
+            "kind": "command"
+          }
+        }
+      },
+      "description": "qits-bootstrap bootstrap: placement-nodes: putPlacementNodes",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no node listed for release containers at nodes-control"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "nodes": [
+              "workstation"
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "method": "PUT",
+        "path": "/release/api/placement-nodes"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "nodes": [
+              {
+                "name": "workstation"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.nodes": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.nodes[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-release-service",
             "operationId": "rerunReleasePipelinePhase"
           },
           "qits-trigger": {

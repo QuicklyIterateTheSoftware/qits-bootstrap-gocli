@@ -376,8 +376,8 @@ func seedStoreAny(lines []string, parts ...string) bool {
 func TestStoreSeedFilesThatDisagreeOnThePrefixStopTheBootByName(t *testing.T) {
 	r := seedStoreBoot(t)
 	r.repository("idp", "2026.1220.103", map[string]string{"go.mod": "module qits.example.org/qits-idp\n"})
-	r.repository("system", "2026.1220.104", map[string]string{
-		"go.mod": "module qits.qits-dev.eu/qits-system-goservice\n",
+	r.repository("projects-goservice", "2026.1220.104", map[string]string{
+		"go.mod": "module qits.qits-dev.eu/qits-projects-goservice\n",
 		"go.sum": "qits.example.net/qits-x v0.20261220.1/go.mod h1:x=\n"})
 
 	_, err := r.boot.SourceNames(context.Background())
@@ -385,13 +385,13 @@ func TestStoreSeedFilesThatDisagreeOnThePrefixStopTheBootByName(t *testing.T) {
 		t.Fatal("no refusal")
 	}
 	for _, part := range []string{"qits.example.org in qits-idp-goservice/go.mod;",
-		"qits.example.net in qits-system-goservice/go.mod;"} {
+		"qits.example.net in qits-projects-goservice/go.mod;"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Errorf("%q lacks %q", err, part)
 		}
 	}
 	if end := "qits.qits-dev.eu in qits-integrations-golib/contracts/go.mod, " +
-		"qits-integrations-golib/go.mod, qits-system-goservice/go.mod"; !strings.HasSuffix(err.Error(), end) {
+		"qits-integrations-golib/go.mod, qits-projects-goservice/go.mod"; !strings.HasSuffix(err.Error(), end) {
 		t.Errorf("%q does not end with %q", err, end)
 	}
 }

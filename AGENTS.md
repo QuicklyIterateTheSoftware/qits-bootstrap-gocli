@@ -190,8 +190,8 @@ it.
   label whose application is PUBLIC moves (`model.PublicLabel`, qits-2811): today all four
   are `exposure: private`, so they stay on their aliases over `qits-private` for the whole run, and
   `(*api.EdgeAddresses).Proven` is what still gates the registry pushes. qits-deployments
-  stays on its alias (its name is projected only after its own self-update), and so do qits-system's
-  forwarded-identity doors and git pushes. A new routed client is built with `b.Addresses.Route(...)`
+  stays on its alias (its name is projected only after its own self-update), and so do
+  git pushes. A new routed client is built with `b.Addresses.Route(...)`
   (`newBootWith`, `internal/phases/boot.go`);
   no phase picks an address for itself. The seed pullers' `config.json` names
   `registry.qits.<domain>` and `mirror.qits.<domain>`. The bullet below describes the half
@@ -276,7 +276,7 @@ it.
   driver-opts carried, and the named volume `qits-buildkitd-state` — and the teardown phase leaves
   it standing, so a rerun's seed builds find the warm cache. The container orchestrator used to
   re-ensure the same name, image and cache volume for the CI builds; it is retired (epic
-  qits-3745), every release build now runs on a target's own buildkitd, and nothing re-ensures
+  qits-3745), every release build now runs on a node's own buildkitd, and nothing re-ensures
   this one any more. Host network is how the client dials the daemon on
   the loopback and how a build's `RUN` reaches the internet (upstream bases, Maven Central) — and it
   binds `0.0.0.0:1234`, which kept the same container usable when the orchestrator moved it onto
@@ -298,7 +298,7 @@ it.
   into it with `mvn deploy … file:///repo`, `seed-golden-masters`/`seed-pacts` (`internal/phases/seed_contracts.go`) pack the contract
   jars into it; after the idp, `store-seed` uploads its `eu/wohlben/qits` subtree into the store.
   No mirror runs: the rest comes from Maven Central direct. The buildctl client mounts
-  it read-only as the named context `qits-m2` for every seed service image, the runner's and the
+  it read-only as the named context `qits-m2` for every seed service image and the
   node mirror's. The committed Dockerfiles cannot know that: each service's build `RUN` derives
   `https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven` and
   `https://mirror.qits.$QITS_DOMAIN/mirror/maven/central` from `ARG QITS_DOMAIN=wohlben.eu`, which
@@ -315,13 +315,13 @@ it.
   Teach the rewrite the new shape; never let a seed build fall back to a server. A seed build
   passes no `qits-client-*` secret: the Dockerfiles' secret mounts then mount nothing, their
   `|| true` reads an empty credential, and a file repository asks for none.
-- **The node mirror is the release qits-system's `MIRROR_NODE` line names** (qits-5049;
+- **The node mirror is the release nodes-control's `MIRROR_NODE` line names** (qits-5049, qits-5922;
   `internal/phases/seed_mirror_node.go`): `qits/qits-mirror-node-go`, from qits-mirror-node-godaemon, built
-  as the target's runner is (`buildGoDaemon`). Any other name, or a wrapper that does not declare that
+  by `buildGoDaemon`. Any other name, or a wrapper that does not declare that
   repository, stops the boot in `sources`. That includes `qits/qits-mirror-node`, the retired Java mirror:
-  an older estate whose qits-system still pins it cannot be booted with this version. A wrapper that
+  an older estate that still pins it cannot be booted with this version. A wrapper that
   still declares qits-mirror-node-daemon can: the repository is skipped (`model.RetiredRepos`). While main
-  of qits-system pins another release than the one the seed runs, both are built.
+  of nodes-control pins another release than the one the seed runs, both are built.
 - **The `qits` of a workspace base comes from the image its `QITS_CLI_IMAGE` names** (qits-4393), which
   `seed-qits-cli` builds. A base from before that argument carries the retired Java `qits`, and `sources`
   refuses it (`seedCliPinOf`, `internal/phases/seed_workspace_images.go`).
@@ -379,7 +379,7 @@ it.
   of either carries its reason, and the summary prints both under their own headings.
   `TestBootstrapPlanEveryRepositoryIsBuiltInPhaseOneOrDeferredOrNotBuilt`
   (`internal/phases/bootstrap_plan_test.go`) fails a repository the model clones that is in none of the three:
-  `seedPhaseOneBuilds` (`internal/phases/seed_system_runner.go`), `DeferredToPhase4` or `NotBuilt`. Add to one of the three, with
+  `seedPhaseOneBuilds` (`internal/phases/seed_mirror_node.go`), `DeferredToPhase4` or `NotBuilt`. Add to one of the three, with
   the reason — never let a repository drop out of all of them.
 - **A PLATFORM-BUILT BASE comes from this run's own build, through `qits-oci-seed`, never a
   registry.** qits-buildkitd is its own daemon and cannot read the host's image store, so a `FROM`
@@ -452,8 +452,8 @@ it.
   `deployment-settings` and `certificate-ready` — the spec is read name-addressed, the manual door
   deploys nothing without a platform environment, every deployment takes its environment from the
   settings store, and every `tls: wildcard` one takes the certificate qits-certificates holds
-  (qits-4836: nothing after that phase accepts the temporary one). Then the target's declaration,
-  nodes-control and its agent (next bullet).
+  (qits-4836: nothing after that phase accepts the temporary one). Then nodes-control, `node-localhost`,
+  and its agent (next bullet).
 - **nodes-control AND ITS AGENT ARE THERE BEFORE THE FIRST DEPLOYMENT** (qits-5767;
   `internal/phases/pipeline_nodes.go`, `internal/phases/node_agent.go`; the README has the steps). The
   deployer makes services at nodes-control (`QITS_DEPLOYMENTS_NEW_SERVICE_HOME=nodes`, in the seed stack
@@ -469,10 +469,9 @@ it.
   service has is named as the deployer derives it** (qits-5902), and `seed_first_deployment_test.go` compares
   it with the real `deployments.yml` in the release check. **The calls of the homes are
   in `pipeline_nodes.go` only.**
-- **The door the target dials is proved before it dials it, and a domain boot needs a real
-  certificate.** `edge-ready` (`internal/phases/pipeline_edge.go`) polls `https://{system,idp,registry,projects}.qits.<domain>` — the
-  names the target's runner dials (qits-system's target install script, the token endpoint,
-  `/v2/`) — until each answers over a certificate
+- **The doors the platform dials are proved before the train starts, and a domain boot needs a real
+  certificate.** `edge-ready` (`internal/phases/pipeline_edge.go`) polls `https://{idp,registry,projects}.qits.<domain>` — the
+  names the platform's services dial (the token endpoint, `/v2/`, projects) — until each answers over a certificate
   this process trusts (`internal/api/trust.go`), bounded by
   `QITS_EDGE_READY_TIMEOUT`. A private host is probed the way its dialler reaches it: through the
   resolver edge's VIP (`platform.PrivateEdgeResolvers`, a port of the system-runner's `PrivateEdge`), from a
@@ -656,50 +655,39 @@ it.
   the cutover rules (`estate.Rules`, `internal/estate/cutover.go`; Java `CutoverRules`) — the one place a cutover reason no declaration carries is written down. A new
   repository joins by being a submodule with honest declarations; a new deploy-order reason is a
   rule entry quoting it, never a position. `qits-bootstrap order --wrapper <checkout>` (`estate.RunOrder`) prints the derivation.
-- **The seed stack grants the host's docker socket to TWO services, and every grant is a socket
-  bind somebody wrote on purpose.** qits-deployments is a deployer, and qits-system owns the admin
-  console's terminals. (The container orchestrator was a third until it retired, qits-4264.)
+- **The seed stack grants the host's docker socket to ONE service, and every grant is a socket
+  bind somebody wrote on purpose.** qits-deployments is a deployer (qits-system and the container
+  orchestrator are retired, qits-4264, qits-5922).
   Another is a decision, not a mount: it needs `binds: /var/run/docker.sock:/var/run/docker.sock`
   in that repository's own `deployments.yml` — the deployer adds the socket's group itself, which
   is what makes the socket usable by a container running as uid 1001 — plus a comment saying why
-  the power belongs there rather than behind an endpoint on one of the two. The seed stack grants
-  the two by hand (`user: "1001:<gid>"`); the deployer's goes with qits-5768. A socket holder that also PULLS needs a `config.json` of its
+  the power belongs there rather than behind an endpoint. The seed stack grants
+  it by hand (`user: "1001:<gid>"`); the deployer's goes with qits-5768. A socket holder that also PULLS needs a `config.json` of its
   own, and each writes it itself now (qits-2266): at boot, under `/tmp/qits-docker`,
   from the `QITS_RESOURCE_IDP_CLIENT_ID`/`_SECRET` pair the seed stack already hands it, naming
   the hosts that holder pulls from. The bootstrap no longer
   writes any of them — Java's `SeedPhases.dockerConfig` and the `docker-configs` phase are gone, and
   neither was ported.
-- **This host's TARGET holds the socket as a CONTAINER, and never as a deployment.** Every CI run
-  is a lease on a qits-system target since qits-1547 (and every workspace one since qits-1535), so
-  `target-localhost` (`internal/phases/pipeline_target.go`) declares a target at `POST /system/api/targets` (named after the host, or
-  `QITS_TARGET_NAME`; an unusable name is refused, never altered, qits-4999; reservations:
-  workspace 1, desk 1; total slots from `platform.TargetSlotsFor`, `internal/platform/target_slots.go`), offers release memory on it with a `PATCH`
-  (qits-4827: the create takes none; a target that registered or offers some is never changed), and
-  `target-runner` starts the
-  runner image qits-system pins — `qits/qits-system-runner-go`; a pin of any other image, the
-  retired Java runner's included, stops the boot in `sources` (`seedSystemRunnerPin`, `internal/phases/seed_system_runner.go`,
-  qits-4858) — the way
-  qits-2775 starts its successor: `docker create` with the resolver edge's VIP and upstreams as
-  `--dns`, `docker network connect qits-private`, `docker start` (qits-2811; no resolver edge fails
-  the phase) — the install line's container contract, plus the three shared volumes of this
-  host (`QITS_SYSTEM_RUNNER_CREDENTIAL_VOLUME=qits_shared_dot_claude`, `_M2_VOLUME`,
-  `_PNPM_VOLUME`) — and the runner rolls itself over from then on. It runs before the first release
-  request, so qits-system is a seed service. `target-mirrors` then waits until the runner has routed
-  the node to its mirror, whose image `seed-image-mirror-node` built; the Java and the Go mirror look the same here, because
-  the runner's own `nodeMirror` check answers for either. It stays as the platform's own target; nothing
-  decommissions it. Do not give it a settings row, a deployments.yml or a stack service: a
-  deployer replacing the container would race the runner's own rollover. It replaced the CI runner
-  (`runner-localhost`, `qits/qits-ci-runner`) and the workspaces runner.
-  **Whose target it is decides whether anything is started**: the phase acts only when qits-system
-  lists no target, or one of its targets carries the `LOCALHOST_TARGET_ID` this installation
-  recorded in `.qits-bootstrap.env`, whatever its name (plus the crash window: a lone target that
-  never registered and was never seen, named as this run would name it or `localhost`, the name
-  before qits-4999). Find our target by its id, never by its name: a person may rename it.
-  Every other listing is somebody's and a skip —
-  `pipelineTargetDecision` (`internal/phases/pipeline_target.go`) is the one place that decides it, and its tests
-  (`internal/phases/pipeline_target_test.go`) are the live
-  platform's protection.
-- **The platform host gets its way into the private network before the target's runner starts** (qits-2830,
+- **This host is a NODE in nodes-control, and qits-system and its runner are gone** (qits-5922).
+  `node-localhost` (`internal/phases/pipeline_node_setup.go`) declares this host at `POST /nodes/api/nodes`
+  (named after the host, or `QITS_TARGET_NAME`; an unusable name is refused, never altered, qits-4999;
+  hosts below `platform.MinReleaseMemoryMB` are refused before creating a node).
+  **Whose node it is decides whether anything is created**: the phase acts only when nodes-control
+  lists no node, or one of its nodes carries the `LOCALHOST_NODE_ID` this installation recorded in
+  `.qits-bootstrap.env`, whatever its name (plus the crash window: a lone node that never connected,
+  named as this run would name it or `localhost`). Find our node by its id, never by its name: a
+  person may rename it. Every other listing is somebody's and a skip —
+  `pipelineNodeDecision` (`internal/phases/pipeline_node_setup.go`) is the one place that decides it,
+  and its tests (`internal/phases/pipeline_node_setup_test.go`) are the live platform's protection.
+  After `names-ready`, `node-mirror` switches this node's mirror to `agent` (`PUT /nodes/api/nodes/{node}/mirror`)
+  and waits until `reported.manager == "agent"`, `reported.state == "serves"`, and `git`, `packages`
+  and `images` are all `true`. `node-allotments` sets default memory allotments for `<env>-qits-release`,
+  `<env>-qits-deployments-goservice` and `<env>-qits-workspaces-goservice` when missing (preserving
+  any existing allotments on warm reruns). After `seed-deploy-release`, `placement-nodes` sets
+  `qits-release` placement nodes to this node when empty (preserving any non-empty user list).
+  `qits-system-goservice`, `qits-system-runner-godaemon` and `qits-system-golib` are retired
+  (`model.RetiredRepos`).
+- **The platform host gets its way into the private network before the registry leaves 443** (qits-2830,
   qits-5772). From `seed-deploy-artifacts-goservice` on, `registry.qits.<domain>` answers only in
   `qits-private`, so every host-dockerd pull after it needs a route there. nodes-control's agent makes it
   (`internal/phases/pipeline_network.go`): `network-share`, `network-use` (a trial, then for good),

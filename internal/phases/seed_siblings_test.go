@@ -100,20 +100,10 @@ func TestSeedSiblings(t *testing.T) {
 	})
 	r.check(t, "seed-image-release-pinned", model.Release, "the older releases the train pins", r.pinnedReleases)
 	r.check(t, "images-publish", "", "the platform images the train's Dockerfiles pin", r.trainImages)
-	r.check(t, "system-runner-image", "system", SeedSystemPinsFile, func() error {
-		version, err := seedSystemRunnerVersion(r.b)
-		if err != nil {
-			return err
-		}
-		return r.goDaemon(SeedSystemRunnerRepo, version)
-	})
-	r.check(t, "system-runner-image", SeedSystemRunnerRepo, "its newest release", func() error {
-		return r.newestGoDaemon(SeedSystemRunnerRepo)
-	})
-	r.check(t, "seed-image-mirror-node", "system", SeedSystemPinsFile, func() error {
+	r.check(t, "seed-image-mirror-node", model.NodesControl, SeedSystemPinsFile, func() error {
 		return r.s.checkMirrorNodePins(r.ctx, &recorder{}, r.b.State.SourceRepos())
 	})
-	r.check(t, "seed-image-mirror-node", "", "the node mirror qits-system pins", r.mirrorNode)
+	r.check(t, "seed-image-mirror-node", "", "the node mirror nodes-control pins", r.mirrorNode)
 	r.check(t, "seed-image-mirror-node", SeedMirrorNodeRepo, "its newest release", func() error {
 		return r.newestGoDaemon(SeedMirrorNodeRepo)
 	})
@@ -957,15 +947,11 @@ func (r *seedSibRun) trainImages() error {
 		return errors.New("no phase puts these into the new store: " + strings.Join(missing, "; "))
 	}
 	// And the two publishing phases really push what the check above counts on.
-	runner, err := seedSystemRunnerVersion(r.b)
-	if err != nil {
-		return err
-	}
 	workspace, err := r.s.workspaceStoreImages(r.ctx)
 	if err != nil {
 		return err
 	}
-	pushed := pipelineStoreImagesWith(runner, workspace)
+	pushed := pipelineStoreImagesWith(workspace)
 	for _, name := range model.SeedDeployed {
 		pushed = append(pushed, pipelineSeedStoreImage(name, model.NewestRelease(
 			r.b.Git.TagsNewestFirst(r.ctx, r.b.State.RepoDir(name), "main"))))

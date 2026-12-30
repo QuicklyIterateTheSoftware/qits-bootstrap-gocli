@@ -264,7 +264,7 @@ func TestSeedPhasesBootIdentity(t *testing.T) {
 		// refuses to start against a schema ahead of it. qits-ci, seeded and deployed until
 		// qits-4058, is the one this cost. Same answer as the version the deploy phase asks for,
 		// by construction — both go through model.NewestRelease over the version-sorted merged tags.
-		{"aDeployableStandsAtItsNewestRelease", "system", tags, "2026.812.153438"},
+		{"aDeployableStandsAtItsNewestRelease", model.Projects, tags, "2026.812.153438"},
 		// A release publisher's output is a coordinate consumers pin, so it follows its tag too.
 		{"aReleasePublisherStandsAtItsNewestRelease", "integrations-angular", tags, "2026.812.153438"},
 		// SEEDED AND NOTHING ELSE: main, however many tags it has. Pushed and neither deployed nor
@@ -279,7 +279,7 @@ func TestSeedPhasesBootIdentity(t *testing.T) {
 		{"aRepositoryWithNoReleaseStaysOnMain/stray", "system", []string{"latest"}, ""},
 		// --ship-mains CANNOT REACH THIS ANY MORE, AND THAT IS THE ASSERTION. The identity takes
 		// the name and the tags, and nothing else may be added to it.
-		{"nothingButTheNameAndTheTagsDecidesWhatACheckoutStandsAt/system", "system", tags, "2026.812.153438"},
+		{"nothingButTheNameAndTheTagsDecidesWhatACheckoutStandsAt/projects", model.Projects, tags, "2026.812.153438"},
 		{"nothingButTheNameAndTheTagsDecidesWhatACheckoutStandsAt/angular", "integrations-angular", tags, "2026.812.153438"},
 		{"nothingButTheNameAndTheTagsDecidesWhatACheckoutStandsAt/spa", "spa-projects", tags, ""},
 		// QITS-OCI CARRIES VERSION IDENTITY SINCE qits-3: it is a replay, and the rule is deploys

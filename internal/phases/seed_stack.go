@@ -204,8 +204,6 @@ func (s *seedPhases) tokens(ctx context.Context) (*platform.TokenValues, error) 
 	values.Put("PG_PROJECTS_EVENTSTREAM_PASSWORD", st.PgProjectsEventstreamPassword)
 	values.Put("PG_CERTIFICATES_PASSWORD", st.PgCertificatesPassword)
 	values.Put("PG_CERTIFICATES_EVENTSTREAM_PASSWORD", st.PgCertificatesEventstreamPassword)
-	values.Put("PG_SYSTEM_PASSWORD", st.PgSystemPassword)
-	values.Put("PG_SYSTEM_EVENTSTREAM_PASSWORD", st.PgSystemEventstreamPassword)
 	// The Go workspaces service's volume (qits-3354); its databases are spelled in the template.
 	values.Put("WORKSPACES_VOLUME", SeedWorkspacesVolume)
 	values.Put("PG_WORKSPACES_PASSWORD", st.PgWorkspacesPassword)
@@ -278,7 +276,7 @@ func (s *seedPhases) tokens(ctx context.Context) (*platform.TokenValues, error) 
 	if err != nil {
 		return nil, err
 	}
-	for _, app := range []string{model.Artifacts, "system", model.Workspaces, model.Projects} {
+	for _, app := range []string{model.Artifacts, model.Workspaces, model.Projects} {
 		values.Put("SOURCE_NAMES_"+model.ClientKey(app), names.StackLines(app, domain))
 	}
 	// THE SEED REGISTRY ALWAYS HOLDS 443 (qits-3273). Every image push of the boot goes to

@@ -72,26 +72,24 @@ func ProjectCreate(domain string) [4]string {
 // ProjectSlugs is environment and summary: every project slug in a listing.
 func ProjectSlugs(listing api.Response) []string { return pipelineProjectSlugs(listing) }
 
-// TargetConnected is target-connected: the target the listing answers once it is connected, or
-// false while it is not.
-func TargetConnected(listing api.Response, id string) (api.Node, bool) {
-	poll := pipelineTargetConnection(listing, id)
-	return poll.Value, poll.Ready
-}
-
 // CertificateLacks is certificate-ready: what the certificate held lacks, or ""; a recording's
 // never ends, so it is read at the epoch.
 func CertificateLacks(status api.Node, names []string) (string, error) {
 	return pipelineCertificateLacks(status, names, time.Unix(0, 0).UTC())
 }
 
-// NodeMirror is target-mirrors: what a target's last health check says of its node mirror.
-func NodeMirror(health api.Response) string {
-	return pipelineNodeMirror(health, map[string]bool{}).Observed
+// NodeMirrorReady is node-mirror: whether nodes-control reports the agent mirror serving git,
+// packages and images.
+func NodeMirrorReady(answer api.Response) (string, bool) {
+	poll := pipelineNodeMirrorReady(answer)
+	return poll.Observed, poll.Ready
 }
 
-// TargetClaim is target-localhost: the decision a listing makes, with nothing recorded.
-func TargetClaim(listing api.Response) string {
-	return string(pipelineTargetDecision(api.TargetsIn(listing), "",
-		func() string { return "platform-host" }).Claim)
+// NodeClaim is node-localhost: the decision a nodes listing makes, with nothing recorded.
+func NodeClaim(listing api.Response) string {
+	nodes, _, err := nodesListed(listing, nil)
+	if err != nil {
+		return ""
+	}
+	return string(pipelineNodeDecision(nodes, "", func() string { return "platform-host" }).Claim)
 }

@@ -482,14 +482,7 @@ func (s *seedPhases) unprovidedImages(ctx context.Context) ([]string, error) {
 
 func (s *seedPhases) provided(ctx context.Context, image pipelineStoreImage) (bool, error) {
 	b := s.boot
-	runner, err := seedSystemRunnerVersion(b)
-	if err != nil {
-		return false, err
-	}
 	repository, pinned := SeedPinnedImages[image.Repository]
-	if image == (pipelineStoreImage{Repository: SeedSystemRunnerImage, Tag: runner}) {
-		repository, pinned = SeedSystemRunnerRepo, true
-	}
 	mirrors, err := s.mirrorNodePins(ctx)
 	if err != nil {
 		return false, err

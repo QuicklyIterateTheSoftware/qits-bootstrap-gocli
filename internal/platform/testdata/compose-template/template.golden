@@ -687,7 +687,6 @@ services:
       # seed: its derived address answers once the train has deployed it.
       QITS_PROJECTS_GITHOST_URL: http://${DIAL_GITHOST_GOSERVICE}:8080
       QITS_PROJECTS_WORKSPACES_URL: http://${DIAL_WORKSPACES_GOSERVICE}:8080
-      QITS_PROJECTS_SYSTEM_URL: http://${DIAL_SYSTEM}:8080
       QITS_PROJECTS_NODES_URL: http://${ENV_NAME}-nodes-control:8080
       QITS_EVENTS_URL: http://${DIAL_EVENTS_GOSERVICE}:8080
       QITS_OBSERVABILITY_URL: http://${ENV_NAME}-qits-observability:8080${SEED_DOMAIN}${TIER_ENV_PROJECTS_GOSERVICE}${SOURCE_NAMES_PROJECTS_GOSERVICE}
@@ -698,67 +697,6 @@ services:
     deploy:
       labels:
         qits.platform.deployments.application: "${ENV_NAME}:qits-projects-goservice"
-      replicas: 1
-      restart_policy:
-        condition: any
-        delay: 5s
-
-  # THE TARGETS' OWNER, in the seed since 2026-10-23 (qits-1547) BECAUSE EVERY RUN IS A LEASE.
-  # A CI run is one lease on a qits-system target since the CI step of epic qits-1481, so
-  # the first release replay of a bootstrap runs on this host's target or nowhere — and
-  # the target registers with this service. It is deployed again at its own place in the
-  # train, from its release run's image, like every seed service.
-  #
-  # The SECOND holder of the host's docker socket in this file, after the deployer, on
-  # the same terms: the base system panels read the daemon (`docker info`, the swarm
-  # lists, this node's containers) and the admin console's terminals exec into it.
-  #
-  # The Go service qits-system-goservice since qits-4784, application qits-system-go.
-  ${ALIAS_SYSTEM}:
-    image: qits/system:latest
-    # The socket group as the PRIMARY group, the deployer's spelling for the same
-    # reason: `group_add` is not a stack-file key. The successor gets --group-add.
-    user: "1001:${DOCKER_GID}"
-    environment:
-      # TWO STORES, TWO TRIPLES — the targets module's rows (target, lease, work_volume)
-      # and the eventstream outbox it publishes TargetLeaseChanged through. SPELLED HERE,
-      # AND ONLY HERE: the seed stack starts this container before any deployer exists.
-      # Every deployment after this one is handed the same six by qits-deployments, from
-      # `resources: postgresql:db:qits_system,
-      # postgresql:eventstream:qits_system_eventstream, idp:client`.
-      QITS_RESOURCE_DB_URL: jdbc:postgresql://${PG_HOST_SYSTEM}:5432/qits_system
-      QITS_RESOURCE_DB_USERNAME: qits_system
-      QITS_RESOURCE_DB_PASSWORD: "${PG_SYSTEM_PASSWORD}"
-      QITS_RESOURCE_EVENTSTREAM_URL: jdbc:postgresql://${PG_HOST_SYSTEM}:5432/qits_system_eventstream
-      QITS_RESOURCE_EVENTSTREAM_USERNAME: qits_system_eventstream
-      QITS_RESOURCE_EVENTSTREAM_PASSWORD: "${PG_SYSTEM_EVENTSTREAM_PASSWORD}"
-      QITS_EVENTS_URL: http://${DIAL_EVENTS_GOSERVICE}:8080
-      QITS_AUTH_MACHINE_REQUIRED: "${MACHINE_REQUIRED}"
-      # ITS OWN IDP CLIENT, as the resource triple. The targets module commissions every
-      # target's credentials with it (kinds target-runner and target-runner-registration),
-      # so without it the localhost target's create answers 503 and nothing runs.
-      QITS_RESOURCE_IDP_URL: ${IDP_DIAL}
-      QITS_RESOURCE_IDP_CLIENT_ID: ${ALIAS_SYSTEM}
-      QITS_RESOURCE_IDP_CLIENT_SECRET: "${IDP_CLIENT_SECRET_SYSTEM}"
-      # This service writes its own docker config.json under /tmp/qits-docker from its
-      # QITS_RESOURCE_IDP_CLIENT_ID/_SECRET pair above at boot (qits-2266), so a
-      # refused pull names the service that was refused.
-      #
-      # QITS_DOMAIN (the SEED_DOMAIN fragment) is what the targets module composes every
-      # public address a target is told from — system.qits.<domain>, registry.qits.<domain>
-      # — and QITS_ENVIRONMENT is the tier it belongs to. The addresses of qits-projects
-      # and qits-egress stay derived from the domain: only the deployed
-      # service has targets, and it resolves those names.${SEED_DOMAIN}${TIER_ENV_SYSTEM}${SOURCE_NAMES_SYSTEM}
-    # Both `binds:` of its deployments.yml. The cgroup tree is what it samples every
-    # service container's memory from.
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /sys/fs/cgroup:/qits/host-cgroup:ro
-    # Private, so on qits-private as well — see qits-idp's block above.
-    ${SEED_NETWORKS_SYSTEM}
-    deploy:
-      labels:
-        qits.platform.deployments.application: "${ENV_NAME}:qits-system-go"
       replicas: 1
       restart_policy:
         condition: any
@@ -795,7 +733,6 @@ services:
       # appends /system, /projects, /git and /events itself. QITS_CI_URL stays
       # unset: qits-ci is retired (qits-3382), so the derived default is as good as
       # any alias.
-      QITS_SYSTEM_URL: http://${DIAL_SYSTEM}:8080
       QITS_WORKSPACES_NODES_URL: http://${ENV_NAME}-nodes-control:8080
       QITS_PROJECTS_URL: http://${DIAL_PROJECTS_GOSERVICE}:8080
       QITS_GITHOST_URL: http://${DIAL_GITHOST_GOSERVICE}:8080

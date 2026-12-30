@@ -147,7 +147,7 @@ func TestNpmSeedEachPackageIsBuiltFromTheRepositoryThatPublishesIt(t *testing.T)
 		{"@qits/ui-components", ""},
 		{"@qits/angular", "integrations-angular"},
 		{"@qits/idp-golden-masters", "idp"},
-		{"@qits/system-golden-masters", "system"},
+		{"@qits/system-golden-masters", ""},
 		// Nothing this boot clones publishes these.
 		{"@qits/nowhere-golden-masters", ""},
 		// qits-ci is retired and the wrapper no longer declares it (qits-3382).

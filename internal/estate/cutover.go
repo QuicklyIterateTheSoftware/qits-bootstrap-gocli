@@ -86,8 +86,6 @@ var Rules = []Rule{
 	maintenanceRule(model.Projects),
 	maintenanceRule(model.Artifacts),
 	maintenanceRule(model.Githost),
-	systemRule(model.Orchestrator),
-	systemRule(model.Maintenance),
 }
 
 func orchestratorRule(before string) Rule {
@@ -104,13 +102,6 @@ func maintenanceRule(before string) Rule {
 		"It reads the catalog from qits-projects, the manifests from qits-githost, the" +
 			" versions from qits-artifacts and qits-platform-mirror — four callees," +
 			" every one of them above it here."}
-}
-
-func systemRule(before string) Rule {
-	return Rule{before, "system",
-		"It is last of the platform-tier applications because its own cutover DROPS every" +
-			" open terminal: put earlier, the successor would take the sessions of an" +
-			" operator watching the rest of the train go by."}
 }
 
 // ExpandRules is rules with every wildcard expanded into concrete pairs over deploys, which is

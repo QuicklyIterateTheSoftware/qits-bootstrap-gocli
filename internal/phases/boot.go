@@ -115,9 +115,7 @@ type Boot struct {
 	Release *api.ReleaseAPI
 	// Maintenance is qits-maintenance: what a consumer's request waits on before it opens.
 	Maintenance *api.MaintenanceAPI
-	// System is qits-system's targets doors, for this host's target.
-	System *api.SystemAPI
-	Pd     *api.PdAPI
+	Pd          *api.PdAPI
 	// Nodes is nodes-control, on its alias: private, like the deployer that dials it there
 	// (qits-5767).
 	Nodes *api.NodesAPI
@@ -236,7 +234,6 @@ func newBootWith(cfg config.BootstrapConfig, log *proc.RunLog, runner proc.Runne
 	b.Githost = api.NewGitHostAPI(http, cfg.GitHostURL(), cfg.GitHostAPIURL(), bearer)
 	b.Release = api.NewReleaseAPI(http, b.Addresses.Route(ReleaseLabel, cfg.ReleaseURL()), bearer)
 	b.Maintenance = api.NewMaintenanceAPI(http, b.Addresses.Route(MaintenanceLabel, cfg.MaintenanceURL()), bearer)
-	b.System = api.NewSystemAPI(http, cfg.SystemURL(), bearer)
 	b.Pd = api.NewPdAPI(http, b.Addresses.Route(DeploymentsLabel, cfg.PlatformDeploymentsURL()), bearer)
 	b.Nodes = api.NewNodesAPI(http, "http://"+model.WireAlias(model.NodesControl, cfg.EnvName)+":8080/nodes", bearer)
 	b.Certificates = api.NewCertificatesAPI(http, cfg.CertificatesURL(), bearer)

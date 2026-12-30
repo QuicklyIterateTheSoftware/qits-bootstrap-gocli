@@ -228,7 +228,6 @@ func nodesControlCreate(envName, domain string) []string {
 		{"QITS_RESOURCE_EVENTSTREAM_USERNAME", SeedNodesControlEventstreamDatabase},
 		{"QITS_RESOURCE_IDP_URL", at("idp", "/idp")},
 		{"QITS_RESOURCE_IDP_CLIENT_ID", alias},
-		{"QITS_NODES_SYSTEM_URL", at("system", "/system")},
 		{"QITS_NODES_ARTIFACTS_URL", at(model.Artifacts, "/artifacts")},
 		{"QITS_EVENTS_URL", at(model.Events, "")},
 		{"QITS_TLS_CERT_FILE", platform.SeedTLSDir + "/current/tls.crt"},

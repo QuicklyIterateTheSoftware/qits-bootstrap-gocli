@@ -199,14 +199,12 @@ func TestBootstrapPlanABootstrapFromNothingHasEveryPhaseAndEachOneOnlyOnce(t *te
 	planExactly(t, ids[:len(start)], start...)
 	// The repositories are created before the train is planned, and every push it plans comes
 	// before every replay and every deploy.
-	planSubsequence(t, ids, "git-repos", "target-connected", "plan-train", "push-oci", "push-spa-idp",
+	planSubsequence(t, ids, "git-repos", "node-mirror", "plan-train", "push-oci", "push-spa-idp",
 		"release-integrations-angular", "deploy-idp")
 	planLacks(t, ids, "push-integrations-quarkus", "release-integrations-quarkus")
-	// The host gets its way into qits-private once, between the target's declaration and its runner
-	// (qits-2830, qits-5772). The registry's seed deploy and the two proofs follow it (qits-3273).
-	planSubsequence(t, ids, "target-localhost", "node-agent", "seed-deploy-dns", "network-share", "network-use",
-		"device-entrance", "seed-deploy-artifacts-goservice", "registry-reached", "names-ready", "target-runner",
-		"target-connected")
+	planSubsequence(t, ids, "nodes-control", "node-localhost", "node-agent", "seed-deploy-dns", "network-share", "network-use",
+		"device-entrance", "seed-deploy-artifacts-goservice", "registry-reached", "node-agent-home", "names-ready", "node-mirror",
+		"node-allotments", "seed-deploy-release", "placement-nodes")
 	// The old VPN and the public host are part of no boot (qits-5772).
 	for _, id := range ids {
 		if strings.Contains(id, "network-access") || strings.Contains(id, "gateway") || strings.HasSuffix(id, "-public") ||
@@ -230,8 +228,8 @@ func TestBootstrapPlanABootstrapFromNothingHasEveryPhaseAndEachOneOnlyOnce(t *te
 // toolchain is seeded for it (qits-5049).
 func TestBootstrapPlanTheNodeMirrorIsBuiltAndPushedBeforeTheTargetNeedsIt(t *testing.T) {
 	ids := planIDs(t, nil)
-	planSubsequence(t, ids, "seed-image-mirror-node", "images-publish", "target-localhost",
-		"target-mirrors", "plan-train")
+	planSubsequence(t, ids, "seed-image-mirror-node", "images-publish", "nodes-control", "node-localhost",
+		"node-mirror", "plan-train")
 	planLacks(t, ids, "seed-toolchain")
 }
 
@@ -269,7 +267,7 @@ func TestBootstrapPlanTheDaemonContractsTheSeedImagesCompileAgainstLandBeforeThe
 	ids := planIDs(t, nil)
 	planLacks(t, ids, "seed-qits-platform-access-cli-binary", "seed-qits-ci-daemon-protocol", "seed-image-ci",
 		"seed-qits-workspace-daemon-protocol", "seed-qits-projects-daemon-protocol", "seed-image-projects")
-	planSubsequence(t, ids, "seed-image-projects-goservice", "seed-image-system")
+	planSubsequence(t, ids, "seed-image-projects-goservice", "seed-image-workspaces-goservice")
 	planLacks(t, planIDs(t, planWarm), "seed-qits-workspace-daemon-protocol",
 		"seed-qits-platform-access-cli-binary", "seed-image-projects-goservice")
 }
@@ -390,8 +388,8 @@ func TestBootstrapPlanTheRegistryRecordIsListedBeforeTheRegistryNameIsDialled(t 
 // qits-ci-daemon is built (qits-4058), and nothing the Java runner needed (qits-4858).
 func TestBootstrapPlanTheRunnerImageIsBuiltBeforeTheStack(t *testing.T) {
 	ids := planIDs(t, nil)
-	planSubsequence(t, ids, "step-image-ci-slot", "system-runner-image", "seed-stack")
-	planLacks(t, ids, "runner-image", "ci-daemon", "seed-qits-runner", "musl-builder")
+	planSubsequence(t, ids, "step-image-ci-slot", "seed-image-mirror-node", "seed-stack")
+	planLacks(t, ids, "system-runner-image", "runner-image", "ci-daemon", "seed-qits-runner", "musl-builder")
 	planLacks(t, planIDs(t, planWarm), "system-runner-image", "step-image-ci-slot")
 }
 
@@ -402,11 +400,11 @@ func TestBootstrapPlanTheReleaseServiceAndItsToolsImageAreSeeded(t *testing.T) {
 	ids := planIDs(t, nil)
 	planSubsequence(t, ids, "seed-image-maintenance-goservice", "seed-image-release",
 		"seed-image-release-pinned", "step-image-ci-slot", "step-image-release-tools", "seed-stack", "images-publish")
-	planSubsequence(t, ids, "target-connected", "target-mirrors", "seed-deploy-maintenance-goservice",
-		"seed-deploy-release", "plan-train")
+	planSubsequence(t, ids, "node-mirror", "node-allotments", "seed-deploy-maintenance-goservice",
+		"seed-deploy-release", "placement-nodes", "plan-train")
 	warm := planIDs(t, planWarm)
 	planLacks(t, warm, "step-image-release-tools", "seed-image-release")
-	planContains(t, warm, "seed-deploy-release")
+	planContains(t, warm, "seed-deploy-release", "placement-nodes")
 }
 
 // THE IMAGES GO INTO THE STORE AFTER THE SEED STACK IS HEALTHY AND BEFORE THE PUBLISHING CREDENTIAL
@@ -437,27 +435,21 @@ func TestBootstrapPlanTheTargetIsStartedAndConnectedBeforeTheFirstRun(t *testing
 			ids := planIDs(t, arm.env)
 			planSubsequence(t, ids, "seed-health", "images-publish",
 				"publish-credential-release", "qits-project", "git-repos",
-				"target-localhost", "seed-deploy-system", "network-use", "seed-deploy-artifacts-goservice",
-				"registry-reached", "names-ready", "target-runner", "target-connected", "plan-train")
-			// The host gets its way into the private network between the declaration and the runner's start
-			// (qits-2830); the registry's seed deploy frees 443 and the platform's names are proved
-			// right before the runner dials them (qits-3273).
+				"nodes-control", "node-localhost", "node-agent", "network-use", "seed-deploy-artifacts-goservice",
+				"registry-reached", "node-agent-home", "names-ready", "node-mirror", "node-allotments",
+				"seed-deploy-release", "placement-nodes", "plan-train")
 			use := slices.Index(ids, "network-use")
 			planExactly(t, ids[use-2:use+13],
-				"seed-deploy-system", "network-share", "network-use", "device-entrance", "seed-deploy-artifacts-goservice",
-				// The agent at its real address, as soon as the host reaches it (qits-5767).
-				"registry-reached", "node-agent-home", "names-ready", "target-runner", "target-connected",
-				// No release step starts before the node's mirror serves (qits-4827).
-				"target-mirrors",
-				// What the train needs, after the registry and the target (qits-4061).
-				"seed-deploy-maintenance-goservice", "seed-deploy-release",
-				// The Android signing key, once qits-release answers (qits-2397).
+				"seed-deploy-githost-goservice", "network-share", "network-use", "device-entrance", "seed-deploy-artifacts-goservice",
+				"registry-reached", "node-agent-home", "names-ready", "node-mirror", "node-allotments",
+				"seed-deploy-maintenance-goservice", "seed-deploy-release", "placement-nodes",
 				"android-signing-key", "plan-train")
-			if n := planCount(ids, planPrefix("target-")); n != 4 {
-				t.Errorf("%d target- phases, want 4", n)
+			if n := planCount(ids, planPrefix("target-")); n != 0 {
+				t.Errorf("%d target- phases, want 0", n)
 			}
 			planLacks(t, ids, "runner-localhost", "runner-connected",
-				"workspaces-runner-localhost", "workspaces-runner-connected")
+				"workspaces-runner-localhost", "workspaces-runner-connected",
+				"target-localhost", "target-runner", "target-connected", "target-mirrors")
 			if n := planCount(ids, func(id string) bool { return strings.Contains(id, "decommission") }); n != 0 {
 				t.Errorf("%d decommissions", n)
 			}
@@ -477,9 +469,9 @@ func TestBootstrapPlanTheHostHasItsWayBeforeAnyPrivatePull(t *testing.T) {
 	for _, arm := range planArms {
 		t.Run(arm.name, func(t *testing.T) {
 			ids := planIDs(t, arm.env)
-			planSubsequence(t, ids, "target-localhost", "nodes-control", "node-agent", "seed-deploy-dns", "network-share",
+			planSubsequence(t, ids, "nodes-control", "node-localhost", "node-agent", "seed-deploy-dns", "network-share",
 				"network-use", "seed-deploy-artifacts-goservice", "registry-reached", "node-agent-home", "names-ready",
-				"target-runner", "plan-train")
+				"node-mirror", "plan-train")
 			if n := planCount(ids, planIs("network-use")); n != 1 {
 				t.Errorf("network-use %d times", n)
 			}
@@ -520,33 +512,25 @@ func TestBootstrapPlanTheSeedImagesAreDeployedAfterTheRepositoriesAndBeforeTheTa
 			planExactly(t, seedDeploys, "seed-deploy-nodes-control", "seed-deploy-idp", "seed-deploy-certificates-goservice",
 				"seed-deploy-projects-goservice", "seed-deploy-workspaces-goservice", "seed-deploy-events-goservice",
 				"seed-deploy-dns", "seed-deploy-githost-goservice",
-				"seed-deploy-system",
 				"seed-deploy-artifacts-goservice",
 				"seed-deploy-maintenance-goservice", "seed-deploy-release")
 			// Contiguous but the last three: nothing builds, publishes or pushes in the middle of
 			// step two. The registry's waits for the host's way there (qits-3273); qits-maintenance's
-			// and qits-release's for the target (qits-4061).
+			// and qits-release's for the node mirror (qits-4061).
 			first := slices.Index(ids, "seed-deploy-nodes-control")
 			planExactly(t, ids[first:first+len(seedDeploys)-3], seedDeploys[:len(seedDeploys)-3]...)
-			planSubsequence(t, ids, "seed-deploy-system", "network-use",
+			planSubsequence(t, ids, "seed-deploy-githost-goservice", "network-use",
 				"seed-deploy-artifacts-goservice")
 			planSubsequence(t, ids, "seed-images-publish", "publish-credential-release", "qits-project",
 				"git-repos", "project-files", "environment", "deployment-settings", "certificate-ready", "seed-names",
-				"nodes-control", "seed-deploy-nodes-control", "seed-deploy-idp")
-			// THE CERTIFICATE IS THE LAST THING BEFORE THE FIRST DEPLOYMENT (qits-4836): the
-			// deployer hands it to every service, from the first on. THE SETTINGS ARE RIGHT BEFORE
-			// IT: every seed deploy — the certificates writer's ACME rows above all — reads its
-			// environment from them, and the environment reconcile before them is what proves the
-			// deployer answers writes. Between the two, the names the deployed services ask for
-			// (qits-4838).
-			// And nodes-control with its agent, which every deployment goes through (qits-5767).
+				"nodes-control", "node-localhost", "seed-deploy-nodes-control", "seed-deploy-idp")
 			planExactly(t, ids[first-8:first], "environment", "deployment-settings", "certificate-ready", "seed-names",
-				"target-localhost", "nodes-control", "node-agent", "nodes-takeover")
+				"nodes-control", "node-localhost", "node-agent", "nodes-takeover")
 			if n := planCount(ids, planIs("deployment-settings")); n != 1 {
 				t.Errorf("deployment-settings %d times", n)
 			}
-			planSubsequence(t, ids, "target-localhost", "seed-deploy-artifacts-goservice",
-				"names-ready", "target-connected", "plan-train", "push-integrations-angular",
+			planSubsequence(t, ids, "node-localhost", "seed-deploy-artifacts-goservice",
+				"names-ready", "node-mirror", "plan-train", "push-integrations-angular",
 				"release-integrations-angular", "deploy-idp", "deploy-certificates-goservice",
 				"deploy-deployments-goservice", "summary")
 			planLacks(t, ids, "deploy-edge", "seed-deploy-deployments-goservice", "seed-deploy-oci-postgresql")
@@ -568,26 +552,17 @@ func TestBootstrapPlanTheSeedOrderIsTheOneTheDependenciesForce(t *testing.T) {
 		"seed-image-events-goservice", "seed-postgres",
 		"seed-image-deployments-goservice", "seed-image-idp",
 		"seed-image-projects-goservice",
-		"seed-image-system", "step-image-ci-base",
-		"step-image-ci-slot", "system-runner-image")
-	// The system image consumes the jars maven-seed builds, and the store holds them by then,
-	// from store-seed. No qits-ci image (qits-4058).
-	planSubsequence(t, ids, "maven-seed", "seed-image-system", "store-seed", "deploy-projects-goservice")
-	planLacks(t, ids, "seed-image-ci", "ci-daemon", "seed-deploy-ci")
+		"step-image-ci-base",
+		"step-image-ci-slot", "seed-image-mirror-node")
+	planSubsequence(t, ids, "maven-seed", "seed-image-projects-goservice", "store-seed", "deploy-projects-goservice")
+	planLacks(t, ids, "seed-image-ci", "ci-daemon", "seed-deploy-ci", "seed-image-system", "seed-deploy-system")
 	planSubsequence(t, ids, "store-seed", "deploy-githost-goservice")
-	// No edge image: the edge is retired (qits-3273).
 	planLacks(t, ids, "seed-image-edge")
-	// AND THE IDENTITY ORDER INSIDE IT. The seed services' clients are created against a
-	// running idp, so the idp comes up alone between the bootstrap's own pair and the five it
-	// makes — and compose-file is BELOW all three, because the secrets it renders do not exist
-	// until the idp has issued them.
-	planSubsequence(t, ids, "system-runner-image", "idp-bootstrap-client", "seed-idp",
+	planSubsequence(t, ids, "seed-image-mirror-node", "idp-bootstrap-client", "seed-idp",
 		"idp-clients", "compose-file", "seed-stack", "seed-health")
-	// The deployer's extras file and the two phases that moved it into qits-configuration are
-	// gone with that service (qits-765): the settings go to the deployer's own store.
 	planLacks(t, ids, "pd-extras", "configuration-import", "configuration-flip",
 		"seed-image-configuration", "seed-deploy-configuration", "deploy-configuration")
-	planSubsequence(t, ids, "system-runner-image", "seed-health", "deployment-settings")
+	planSubsequence(t, ids, "seed-image-mirror-node", "seed-health", "deployment-settings")
 	// The phase that wrote a secret per client into the generated files is gone outright.
 	planLacks(t, ids, "idp-secrets")
 	// postgres before every file that addresses it: the deployer refuses to boot without the
@@ -860,7 +835,7 @@ func TestBootstrapPlanTheBuilderIsTornDownLastAndInEveryPlan(t *testing.T) {
 // built beside it until its retirement (qits-1396), is built by nothing.
 func TestBootstrapPlanWorkspacesIsASeedImageAndConfigurationIsNone(t *testing.T) {
 	ids := planIDs(t, nil)
-	planSubsequence(t, ids, "seed-npm-packages", "seed-image-projects-goservice", "seed-image-system",
+	planSubsequence(t, ids, "seed-npm-packages", "seed-image-projects-goservice",
 		"seed-image-workspaces-goservice", "idp-bootstrap-client")
 	planLacks(t, ids, "seed-image-configuration", "seed-image-workspaces", "seed-image-workspaces-service")
 	planLacks(t, planIDs(t, planWarm), "seed-image-workspaces-goservice")

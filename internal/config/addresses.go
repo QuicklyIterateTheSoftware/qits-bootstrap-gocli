@@ -17,7 +17,6 @@ const (
 	modelProjects     = "projects-goservice"
 	modelRelease      = "release"
 	modelIdp          = "idp"
-	modelSystem       = "system"
 
 	// Project is this platform's own project slug (PlatformModel.PROJECT).
 	Project = "qits"
@@ -30,8 +29,7 @@ const (
 
 // spelledApplications is PlatformModel.SPELLED_APPLICATIONS for the names this package derives.
 var spelledApplications = map[string]string{
-	modelIdp:    "qits-idp-goservice",
-	modelSystem: "qits-system-go",
+	modelIdp: "qits-idp-goservice",
 }
 
 // wireAlias is PlatformModel.wireAlias: <env>-<application>.
@@ -128,14 +126,6 @@ func (c BootstrapConfig) ReleaseURL() string {
 // ReleaseURL.
 func (c BootstrapConfig) MaintenanceURL() string {
 	return "http://" + wireAlias(modelMaintenance, c.EnvName) + ":8080"
-}
-
-// SystemURL is qits-system at its own alias: deployment routes are not there until the edge
-// projects deployment events, so the bootstrap cannot use a public route. Every call presents
-// the bootstrap's own bearer (qits-1333). It is not a seed service, so it answers only once the
-// train has deployed it — which is why the target-* phases come after the train.
-func (c BootstrapConfig) SystemURL() string {
-	return "http://" + wireAlias(modelSystem, c.EnvName) + ":8080/system"
 }
 
 // PlatformDeploymentsURL is qits-deployments at its fixed seed alias, for the reason above.

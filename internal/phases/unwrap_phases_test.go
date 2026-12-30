@@ -657,6 +657,12 @@ func planGoldenCompare(t *testing.T, golden string, plan []engine.Phase) {
 	for i, phase := range plan {
 		got[i] = phase.ID
 	}
+	if os.Getenv("QITS_GOLDEN_UPDATE") != "" {
+		if err := os.WriteFile(filepath.Join("testdata", golden+".golden"), []byte(strings.Join(got, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the Go plan differs from the Java one\n--- java (%d)\n%s\n--- go (%d)\n%s",
 			len(want), strings.Join(want, "\n"), len(got), strings.Join(got, "\n"))

@@ -221,7 +221,7 @@ const (
 // what its producers released. Both have no block in the seed STACK.
 var Core = []string{
 	Artifacts, Githost, Projects,
-	Deployments, "idp", Certificates, Events, "system",
+	Deployments, "idp", Certificates, Events,
 	Workspaces, "dns", Maintenance, Release,
 	"oci-postgresql", NodesControl,
 }
@@ -335,7 +335,7 @@ func ReasonOf(list []Reason, name string) (string, bool) {
 var SeedDeployed = []string{
 	NodesControl,
 	"idp", Certificates, Projects, Workspaces, Events, "dns",
-	Githost, "system", Maintenance, Release,
+	Githost, Maintenance, Release,
 	Artifacts,
 }
 
@@ -531,6 +531,9 @@ var RetiredRepos = map[string]bool{
 	"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true,
 	"qits-mirror-node-daemon": true, "qits-onboarding-goservice": true,
 	"qits-integrations-quarkus-javalib": true,
+	"qits-system-goservice":             true,
+	"qits-system-runner-godaemon":       true,
+	"qits-system-golib":                 true,
 }
 
 // IsRetiredRepository is whether a repository name (or the last segment of a submodule path) is
@@ -628,7 +631,7 @@ func RepoPath(name string) string {
 // Maven file repository, and no pom of theirs is read.
 var GoSeedImages = map[string]bool{
 	Githost: true, Workspaces: true, Artifacts: true, Events: true, Certificates: true,
-	Projects: true, Deployments: true, "idp": true, "system": true, "dns": true, Maintenance: true, Release: true, NodesControl: true,
+	Projects: true, Deployments: true, "idp": true, "dns": true, Maintenance: true, Release: true, NodesControl: true,
 }
 
 // GoSeedImage is whether this seed image is built with Go — see GoSeedImages.
@@ -743,9 +746,6 @@ var repositories = map[string]string{
 	// THE ORCHESTRATOR IS THE GO SERVICE (qits-4212): qits-orchestrator-goservice, model
 	// Orchestrator by the plain derivation. The Java qits-orchestrator-service is retired and no
 	// part of the boot's model any more.
-	// THE TARGETS' OWNER IS THE GO SERVICE (qits-4784). Its application is spelled in
-	// spelledApplications too. The Java qits-system-service is retired and archived.
-	"system": "qits-system-goservice",
 	// THE DEPLOYER IS THE GO SERVICE (qits-4273, qits-4281): qits-deployments-goservice, model
 	// Deployments by the plain derivation. The Java qits-deployments-service is retired and
 	// archived, and no part of the boot's model any more.
@@ -818,7 +818,6 @@ var spelledApplications = map[string]string{
 	"platform-access-monorepo": "qits-platform-access-mcp-service",
 	"oci-postgresql":           "qits-oci-postgresql-private",
 	"idp":                      "qits-idp-goservice",
-	"system":                   "qits-system-go",
 	NodesControl:               "nodes-control",
 }
 
@@ -947,7 +946,7 @@ const PrivateNetwork = "qits-private"
 // (PublicLabel).
 var PrivateExposureApps = map[string]bool{
 	"idp": true, Certificates: true, Projects: true, Workspaces: true, Events: true,
-	Artifacts: true, Githost: true, "system": true, Deployments: true,
+	Artifacts: true, Githost: true, Deployments: true,
 	"dns": true, Maintenance: true, Release: true, NodesControl: true,
 }
 
@@ -1118,7 +1117,6 @@ var DeclaredHosts = map[string]string{
 	Deployments:   "deployments",
 	Toggles:       "toggles",
 	"idp":         "idp",
-	"system":      "system",
 	// One the train deploys. Its contracts are named after the host as well, and go.mod files of
 	// seed images pin their golden masters (qits-4728).
 	"observability-goservice": "observability",
@@ -1326,7 +1324,7 @@ func SeedClients() []string {
 // nodes-control (qits-5767) is started by the phase nodes-control, before the deployer has made
 // anything, and refuses to start without its client.
 var SeedIdpClientApps = []string{
-	Projects, Deployments, Certificates, "system",
+	Projects, Deployments, Certificates,
 	Workspaces, Githost, Artifacts, Events, NodesControl,
 }
 

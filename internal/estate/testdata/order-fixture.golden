@@ -1,9 +1,9 @@
-repositories: 31
+repositories: 28
 cycles: none
 unresolved: none
 ambiguous: none
 unnamed (no model name): none
 
-pushes:  [oci, oci-postgresql, eventstream-golib, integrations-angular, spa-idp, integrations-golib, mirror-node-godaemon, system-golib, system-runner-godaemon, oci-workspace, workspace-godaemon, oci-workspace-editor]
-replays: [oci, eventstream-golib, integrations-angular, integrations-golib, system-golib, oci-workspace, workspace-godaemon]
-deploys: [idp, nodes-control, artifacts-goservice, certificates-goservice, dns, egress-goservice, events-goservice, githost-goservice, observability-goservice, orchestrator-goservice, platform-access-monorepo, projects-goservice, maintenance-goservice, release, stt-goservice, system, toggles-goservice, workspaces-goservice, deployments-goservice]
+pushes:  [oci, oci-postgresql, eventstream-golib, integrations-angular, spa-idp, integrations-golib, mirror-node-godaemon, oci-workspace, workspace-godaemon, oci-workspace-editor]
+replays: [oci, eventstream-golib, integrations-angular, integrations-golib, oci-workspace, workspace-godaemon]
+deploys: [idp, nodes-control, artifacts-goservice, certificates-goservice, dns, egress-goservice, events-goservice, githost-goservice, observability-goservice, orchestrator-goservice, platform-access-monorepo, projects-goservice, maintenance-goservice, release, stt-goservice, toggles-goservice, workspaces-goservice, deployments-goservice]

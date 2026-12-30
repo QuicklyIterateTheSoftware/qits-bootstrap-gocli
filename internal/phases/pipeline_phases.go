@@ -36,8 +36,6 @@ type pipelinePhases struct {
 	boot *Boot
 	// released is each coordinate a request of this train released, at the version it released.
 	released map[graph.Coordinate]string
-	// pendingTarget is set by localhostTarget, read by localhostRunner; nil when it stood aside.
-	pendingTarget *pipelinePendingTarget
 }
 
 func newPipelinePhases(b *Boot) *pipelinePhases {

@@ -109,9 +109,9 @@ func TestPipelineSeedPlan(t *testing.T) {
 			// The rule the stack file has no depends_on for: never a seed service beside a
 			// deployment.
 			name:        "anApplicationWithADeployedContainerIsLeftAlone",
-			running:     []string{"qits-pd-prod-qits-system-go-a1b2c3d4"},
-			managed:     []string{pipelineTestSeedAlias("system")},
-			deployLacks: []string{pipelineTestSeedAlias("system")},
+			running:     []string{"qits-pd-prod-qits-projects-goservice-a1b2c3d4"},
+			managed:     []string{pipelineTestSeedAlias(model.Projects)},
+			deployLacks: []string{pipelineTestSeedAlias(model.Projects)},
 			deployHas:   pipelineTestSeedAlias(model.Events),
 		},
 		{
@@ -119,9 +119,9 @@ func TestPipelineSeedPlan(t *testing.T) {
 			// compose sibling stayed down once the deployer removed its container, while a
 			// service's task is restarted within seconds.
 			name:     "thePredecessorServiceOfADeployedApplicationIsRemoved",
-			running:  []string{"qits-pd-prod-qits-system-go-a1b2c3d4"},
-			services: []string{"qits_prod-qits-system-go", "qits_qits-events"},
-			stale:    []string{"qits_prod-qits-system-go"},
+			running:  []string{"qits-pd-prod-qits-projects-goservice-a1b2c3d4"},
+			services: []string{"qits_prod-qits-projects-goservice", "qits_qits-events"},
+			stale:    []string{"qits_prod-qits-projects-goservice"},
 		},
 		{
 			// THE DEPLOYER IS A PLATFORM SERVICE SINCE 2026-08-17, AND EVERY NAME THIS RULE
@@ -158,12 +158,12 @@ func TestPipelineSeedPlan(t *testing.T) {
 			// a seed twin over it, which then holds the alias and the host ports against the next
 			// deployment.
 			name:            "aSwarmDeployedApplicationIsManagedByItsServiceName",
-			running:         []string{"prod-qits-system-go.1.x8x1yz"},
-			services:        []string{"prod-qits-system-go", "qits_prod-qits-system-go"},
-			managedContains: pipelineTestSeedAlias("system"),
-			deployLacks:     []string{pipelineTestSeedAlias("system")},
+			running:         []string{"prod-qits-projects-goservice.1.x8x1yz"},
+			services:        []string{"prod-qits-projects-goservice", "qits_prod-qits-projects-goservice"},
+			managedContains: pipelineTestSeedAlias(model.Projects),
+			deployLacks:     []string{pipelineTestSeedAlias(model.Projects)},
 			// And the seed twin left beside it from an interrupted boot is still reaped.
-			stale: []string{"qits_prod-qits-system-go"},
+			stale: []string{"qits_prod-qits-projects-goservice"},
 		},
 	}
 	for _, c := range cases {
@@ -533,16 +533,16 @@ func pipelineTestSeedCoordinates(t *testing.T) *Boot {
 // push of the run is on the far side of this flip.
 func TestPipelineAPushIsIdAddressedUntilTheAliasesAreRegisteredAndNameAddressedAfter(t *testing.T) {
 	b := pipelineTestSeedCoordinates(t)
-	b.State.RepositoryIDs["qits-system-goservice"] = pipelineTestSeedStorageID
+	b.State.RepositoryIDs["qits-projects-goservice"] = pipelineTestSeedStorageID
 
 	// Before the pair is registered there is nothing to resolve a name through, so the storage
 	// scheme is the only address the git host can answer.
-	if got := b.GitURL("system"); got != "http://dev-qits-githost-goservice:8080/git/"+pipelineTestSeedStorageID {
+	if got := b.GitURL(model.Projects); got != "http://dev-qits-githost-goservice:8080/git/"+pipelineTestSeedStorageID {
 		t.Errorf("before: %q", got)
 	}
 	b.State.ProjectSlug = "qits"
 	b.State.RepositoriesRegistered = true
-	if got := b.GitURL("system"); got != "http://dev-qits-githost-goservice:8080/git/qits/qits-system-goservice" {
+	if got := b.GitURL(model.Projects); got != "http://dev-qits-githost-goservice:8080/git/qits/qits-projects-goservice" {
 		t.Errorf("after: %q", got)
 	}
 }
@@ -550,10 +550,10 @@ func TestPipelineAPushIsIdAddressedUntilTheAliasesAreRegisteredAndNameAddressedA
 // A project with no registration behind it changes nothing.
 func TestPipelineAProjectAloneDoesNotMoveThePushes(t *testing.T) {
 	b := pipelineTestSeedCoordinates(t)
-	b.State.RepositoryIDs["qits-system-goservice"] = pipelineTestSeedStorageID
+	b.State.RepositoryIDs["qits-projects-goservice"] = pipelineTestSeedStorageID
 	b.State.ProjectSlug = "qits"
 
-	if got := b.GitURL("system"); got != "http://dev-qits-githost-goservice:8080/git/"+pipelineTestSeedStorageID {
+	if got := b.GitURL(model.Projects); got != "http://dev-qits-githost-goservice:8080/git/"+pipelineTestSeedStorageID {
 		t.Errorf("got %q", got)
 	}
 }
@@ -562,12 +562,12 @@ func TestPipelineAProjectAloneDoesNotMoveThePushes(t *testing.T) {
 // earlier run minted for it.
 func TestPipelineARecordedStorageIdWinsOverTheDefault(t *testing.T) {
 	b := pipelineTestSeedCoordinates(t)
-	b.State.RepositoryIDs["qits-system-goservice"] = pipelineTestSeedStorageID
+	b.State.RepositoryIDs["qits-projects-goservice"] = pipelineTestSeedStorageID
 
-	if got := b.StorageID("system"); got != pipelineTestSeedStorageID {
+	if got := b.StorageID(model.Projects); got != pipelineTestSeedStorageID {
 		t.Errorf("storage id %q", got)
 	}
-	if got := b.GitURL("system"); got != "http://dev-qits-githost-goservice:8080/git/"+pipelineTestSeedStorageID {
+	if got := b.GitURL(model.Projects); got != "http://dev-qits-githost-goservice:8080/git/"+pipelineTestSeedStorageID {
 		t.Errorf("git url %q", got)
 	}
 }
@@ -626,7 +626,6 @@ var pipelineTestSeedStoreImages = []string{
 	"qits/build-images/node-docker-base/manifests/latest",
 	"qits/build-images/ci-slot/manifests/latest",
 	"qits/build-images/release-tools/manifests/latest",
-	"qits/qits-system-runner-go/manifests/" + pipelineTestSeedPin,
 }
 
 // pipelineTestSeedPushBoot is PipelinePhasesTest.pushBoot over runnerBoot: a boot whose system
@@ -677,8 +676,8 @@ func pipelineTestSeedWriteRunnerPin(t *testing.T, b *Boot, version string) {
 	if err := os.MkdirAll(filepath.Dir(pins), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(pins, []byte("ARG SYSTEM_RUNNER=registry.qits.${QITS_DOMAIN}/"+
-		SeedSystemRunnerImage+":"+version+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(pins, []byte("ARG MIRROR_NODE=registry.qits.${QITS_DOMAIN}/"+
+		SeedMirrorNodeImage+":"+version+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -760,7 +759,7 @@ func TestPipelineAColdStoreIsPushedEveryStepImageAndTheTargetsRunnerImage(t *tes
 	}
 
 	pushes := pipelineTestSeedPushes(runner)
-	if len(pushes) != 8 {
+	if len(pushes) != 7 {
 		t.Fatalf("%d pushes: %q", len(pushes), pushes)
 	}
 	for _, command := range pushes {
@@ -775,11 +774,10 @@ func TestPipelineAColdStoreIsPushedEveryStepImageAndTheTargetsRunnerImage(t *tes
 		"registry.qits.qits-dev.eu/qits/build-images/node-base:latest",
 		"registry.qits.qits-dev.eu/qits/build-images/node-docker-base:latest",
 		"registry.qits.qits-dev.eu/qits/build-images/ci-slot:latest",
-		"registry.qits.qits-dev.eu/qits/build-images/release-tools:latest",
-		"registry.qits.qits-dev.eu/qits/qits-system-runner-go:" + pipelineTestSeedPin})
+		"registry.qits.qits-dev.eu/qits/build-images/release-tools:latest"})
 	// The config names the registry host and carries the pair as docker login would.
 	auth := base64.StdEncoding.EncodeToString([]byte("dyn-bootstrap-publish-1:s3cr3t-pair"))
-	if len(configs) != 8 {
+	if len(configs) != 7 {
 		t.Fatalf("%d configs", len(configs))
 	}
 	for _, config := range configs {
@@ -813,7 +811,7 @@ func TestPipelineAStoreThatHoldsEveryImageIsPushedNothing(t *testing.T) {
 
 	err := newPipelinePhases(b).imagesPublish().Action(context.Background(), &recorder{})
 
-	pipelineTestSeedSkipped(t, err, "the registry holds all 8 images")
+	pipelineTestSeedSkipped(t, err, "the registry holds all 7 images")
 	for _, argv := range runner.Argv {
 		if argv[0] != "git" {
 			t.Errorf("ran %q", argv)
@@ -824,7 +822,7 @@ func TestPipelineAStoreThatHoldsEveryImageIsPushedNothing(t *testing.T) {
 // Only the missing ones are pushed: a released :latest is never written over.
 func TestPipelineOnlyTheImagesTheStoreLacksArePushed(t *testing.T) {
 	runner := proctest.NewScripted(func([]string) proc.ProcessResult { return proctest.OK() })
-	b := pipelineTestSeedPushBoot(t, runner, pipelineTestSeedStore(pipelineTestSeedStoreImages[:7]),
+	b := pipelineTestSeedPushBoot(t, runner, pipelineTestSeedStore(pipelineTestSeedStoreImages[:6]),
 		map[string]string{"QITS_MACHINE_AUTH": "0"})
 
 	if err := newPipelinePhases(b).imagesPublish().Action(context.Background(), &recorder{}); err != nil {
@@ -832,7 +830,7 @@ func TestPipelineOnlyTheImagesTheStoreLacksArePushed(t *testing.T) {
 	}
 
 	pipelineTestSeedEqual(t, "pushed", pipelineTestSeedPushed(runner),
-		[]string{"registry.qits.qits-dev.eu/qits/qits-system-runner-go:" + pipelineTestSeedPin})
+		[]string{"registry.qits.qits-dev.eu/qits/build-images/release-tools:latest"})
 }
 
 // An image that is nowhere stops the boot and says which flag hid its build.
@@ -920,7 +918,6 @@ func TestPipelineAColdStoreIsPushedEverySeedDeployedImageAtItsReleaseTag(t *test
 	want := []string{}
 	for _, app := range []string{"nodes-control", "qits-idp-goservice", "qits-certificates-goservice", "qits-projects-goservice",
 		"qits-workspaces-goservice", "qits-events-goservice", "qits-dns", "qits-githost-goservice",
-		"qits-system-go",
 		"qits-maintenance-goservice", "qits-release", "qits-artifacts-goservice"} {
 		want = append(want, "registry.qits.qits-dev.eu/qits/"+app+":"+pipelineTestSeedRelease)
 	}
@@ -933,7 +930,7 @@ func TestPipelineASeedImageTheStoreHoldsIsLeftAlone(t *testing.T) {
 	runner := pipelineTestSeedImagesDocker(true)
 	held := map[string]int{}
 	for _, name := range model.SeedDeployed {
-		if name != "system" {
+		if name != model.Projects {
 			held[name] = 200
 		}
 	}
@@ -943,7 +940,7 @@ func TestPipelineASeedImageTheStoreHoldsIsLeftAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	pipelineTestSeedEqual(t, "pushed", pipelineTestSeedPushed(runner),
-		[]string{"registry.qits.qits-dev.eu/qits/qits-system-go:" + pipelineTestSeedRelease})
+		[]string{"registry.qits.qits-dev.eu/qits/qits-projects-goservice:" + pipelineTestSeedRelease})
 
 	again := pipelineTestSeedImagesDocker(true)
 	for _, name := range model.SeedDeployed {
@@ -951,7 +948,7 @@ func TestPipelineASeedImageTheStoreHoldsIsLeftAlone(t *testing.T) {
 	}
 	rerun := pipelineTestSeedPushBoot(t, again, pipelineTestSeedSeedStore(held), map[string]string{"QITS_MACHINE_AUTH": "0"})
 	err := newPipelinePhases(rerun).seedImagesPublish().Action(context.Background(), &recorder{})
-	pipelineTestSeedSkipped(t, err, "the registry holds all 12 seed-deployed images")
+	pipelineTestSeedSkipped(t, err, "the registry holds all 11 seed-deployed images")
 	for _, line := range again.Lines() {
 		if strings.HasPrefix(line, "docker tag") || strings.Contains(line, " push ") {
 			t.Errorf("ran %q", line)
@@ -993,18 +990,17 @@ func TestPipelineASeedImageThatIsNeitherStoredNorBuiltStopsTheBoot(t *testing.T)
 
 // The workspace-side images are pushed after the step and runner images, in the order given.
 func TestPipelineTheWorkspaceImagesArePushedAfterTheStepAndRunnerImages(t *testing.T) {
-	const pin = "2026.812.120000"
-	images := pipelineStoreImagesWith(pin, []pipelineStoreImage{
+	images := pipelineStoreImagesWith([]pipelineStoreImage{
 		{"qits/workspace-base", "1"}, {"qits/workspace", "10"}})
 
 	got := []string{}
 	for _, image := range images {
 		got = append(got, image.Repository+":"+image.Tag)
 	}
-	pipelineTestSeedEqual(t, "tail", got[len(got)-3:],
-		[]string{"qits/qits-system-runner-go:" + pin, "qits/workspace-base:1", "qits/workspace:10"})
-	// The step images, then release-tools (qits-4061), then the runner.
-	if n := len(pipelineStoreImages(pin)); n != len(SeedStepImages)+2 {
+	pipelineTestSeedEqual(t, "tail", got[len(got)-2:],
+		[]string{"qits/workspace-base:1", "qits/workspace:10"})
+	// The step images, then release-tools (qits-4061).
+	if n := len(pipelineStoreImages()); n != len(SeedStepImages)+1 {
 		t.Errorf("%d images", n)
 	}
 }

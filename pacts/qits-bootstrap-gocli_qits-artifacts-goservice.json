@@ -431,57 +431,6 @@
       },
       "transport": "http",
       "type": "Synchronous/HTTP"
-    },
-    {
-      "comments": {
-        "references": {
-          "qits-call": {
-            "app": "qits-artifacts-goservice",
-            "operationId": "getImageManifest"
-          },
-          "qits-trigger": {
-            "app": "qits-bootstrap-gocli",
-            "command": "qits-bootstrap bootstrap: target-localhost",
-            "kind": "command"
-          }
-        }
-      },
-      "description": "qits-bootstrap bootstrap: target-localhost: getImageManifest",
-      "pending": false,
-      "providerStates": [
-        {
-          "name": "an image pushed under a tag",
-          "params": {
-            "name": "qits/contract-image",
-            "tag": "2100.1.0"
-          }
-        }
-      ],
-      "request": {
-        "generators": {
-          "path": {
-            "expression": "/v2/${name}/manifests/${tag}",
-            "type": "ProviderState"
-          }
-        },
-        "matchingRules": {
-          "path": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "type"
-              }
-            ]
-          }
-        },
-        "method": "GET",
-        "path": "/v2/qits/contract-image/manifests/2100.1.0"
-      },
-      "response": {
-        "status": 200
-      },
-      "transport": "http",
-      "type": "Synchronous/HTTP"
     }
   ],
   "metadata": {

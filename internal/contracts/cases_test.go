@@ -25,7 +25,6 @@ import (
 	maintenancegm "qits.wohlben.eu/qits-maintenance-golden-masters"
 	projectsgm "qits.wohlben.eu/qits-projects-goservice-golden-masters"
 	releasegm "qits.wohlben.eu/qits-release-golden-masters"
-	systemgm "qits.wohlben.eu/qits-system-golden-masters"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	nodescontrolgm "qits.wohlben.eu/qits-bootstrap-gocli/internal/contracts/foreign/nodescontrol"
@@ -85,13 +84,12 @@ var (
 	idp          = provider{"qits-idp-service", idpgm.FS}
 	githost      = provider{"qits-githost-goservice", githostgm.FS}
 	artifacts    = provider{"qits-artifacts-goservice", artifactsgm.FS}
-	system       = provider{"qits-system-goservice", systemgm.FS}
 	certificates = provider{"qits-certificates-service", certificatesgm.FS}
 	nodesControl = provider{"nodes-control-goservice", nodescontrolgm.FS}
 )
 
 // providers are every provider the bootstrap calls, in the Java table's order, and nodes-control.
-var providers = []provider{projects, events, release, maintenance, deployments, idp, githost, artifacts, system, certificates, nodesControl}
+var providers = []provider{projects, events, release, maintenance, deployments, idp, githost, artifacts, certificates, nodesControl}
 
 // phase is the qits-trigger of a phase of the bootstrap command.
 func phase(name string) contracts.Trigger { return command("qits-bootstrap bootstrap: " + name) }
@@ -165,9 +163,6 @@ func githostAPI(base string) *api.GitHostAPI {
 }
 func artifactsAPI(base string) *api.ArtifactsAPI {
 	return api.NewArtifactsAPI(api.NewHTTP(), api.Fixed(base+"/artifacts"), api.FixedCredential("Bearer pact"))
-}
-func systemAPI(base string) *api.SystemAPI {
-	return api.NewSystemAPI(api.NewHTTP(), base+"/system", bearer)
 }
 func eventsAPI(base string) *api.EventsAPI {
 	return api.NewEventsAPI(api.NewHTTP(), base+"/events", nil)
@@ -428,6 +423,25 @@ func rows() []row {
 			sent := api.Parse(string(op.Body))
 			a, err := releaseAPI(base).ImportSigningKey(ctx, api.Text(sent, "keystore"), api.Text(sent, "password"))
 			return fingerprinted(a, err, 201)
+		})
+	// Placement nodes (qits-6002, qits-5922).
+	add(release, phase("placement-nodes"), "a node listed for release containers at nodes-control", "listPlacementNodes",
+		[]string{"$.nodes[*].name"}, nil, viaHTTP,
+		func(ctx context.Context, base string, _ contracts.Operation, _ api.Node) error {
+			a, err := releaseAPI(base).PlacementNodes(ctx)
+			if err := status(a, err, 200); err != nil {
+				return err
+			}
+			return want(api.Parse(a.Body).Path("nodes").Len() > 0, "no placement nodes in %s", a.Body)
+		})
+	add(release, phase("placement-nodes"), "no node listed for release containers at nodes-control", "putPlacementNodes",
+		[]string{"$.nodes[*].name"}, nil, viaHTTP,
+		func(ctx context.Context, base string, _ contracts.Operation, _ api.Node) error {
+			a, err := releaseAPI(base).PutPlacementNodes(ctx, []string{"workstation"})
+			if err := status(a, err, 200); err != nil {
+				return err
+			}
+			return want(api.Parse(a.Body).Path("nodes").Len() > 0, "no placement nodes in %s", a.Body)
 		})
 
 	// qits-maintenance (qits-4061) ----------------------------------------------------------------
@@ -759,7 +773,6 @@ func rows() []row {
 			answer, err := artifactsAPI(base).Image(ctx, op.Params["name"], op.Params["tag"])
 			return status(answer, err, 404)
 		})
-	add(artifacts, phase("target-localhost"), "an image pushed under a tag", "getImageManifest", nil, nil, viaHTTP, imageHeld)
 	add(artifacts, phase("release-<repository> (the packages held)"), "an image pushed under a tag", "getImageManifest", nil, nil, viaHTTP, imageHeld)
 	add(artifacts, phase("release-<repository> (the packages held)"), "an npm package published at a version", "headNpmTarball", nil, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
@@ -777,95 +790,6 @@ func rows() []row {
 			return errorOr(err, want(!held, "held"))
 		})
 
-	// qits-system ---------------------------------------------------------------------------------
-	// The targets doors (qits-1535), which replaced qits-workspaces' runner doors. The create sends
-	// the provider's recorded example values: the request's shape is the contract, and the phase
-	// picks its own name, description and reservations.
-	add(system, phase("target-localhost"), "no target", "createTarget",
-		[]string{"$.target.id", "$.registrationToken", "$.installLine"}, nil, viaHTTP,
-		func(ctx context.Context, base string, _ contracts.Operation, _ api.Node) error {
-			a, err := systemAPI(base).CreateTarget(ctx, "lab", "the lab box", 2, 1)
-			if err != nil {
-				return err
-			}
-			answer := api.Parse(a.Body)
-			_, token := api.RegistrationToken(answer)
-			_, url := api.RunnerURL(api.Text(answer, "installLine"))
-			return want(api.TargetOf(answer).Path("id").AsText() != "" && token && url, "created %d", a.Status)
-		})
-	add(system, phase("target-localhost"), "a declared target", "listTargets",
-		[]string{"$[*].id", "$[*].name", "$[*].registered", "$[*].connected", "$[*].lastSeenAt"}, nil, viaHTTP,
-		func(ctx context.Context, base string, _ contracts.Operation, recorded api.Node) error {
-			listing, err := systemAPI(base).Targets(ctx)
-			if err != nil {
-				return err
-			}
-			var ids, expected []string
-			for _, t := range api.TargetsIn(listing) {
-				ids = append(ids, api.Text(t, "id"))
-			}
-			for _, t := range recorded.Elements() {
-				expected = append(expected, api.Text(t, "id"))
-			}
-			if !slices.Equal(ids, expected) {
-				return fmt.Errorf("ids %v, recorded %v", ids, expected)
-			}
-			return want(strings.TrimSpace(phases.TargetClaim(listing)) != "", "no claim")
-		})
-	add(system, phase("target-localhost"), "an unregistered runner", "rotateTargetRegistrationToken",
-		[]string{"$.registrationToken", "$.installLine"}, nil, viaHTTP,
-		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			a, err := systemAPI(base).RotateRegistrationToken(ctx, op.Params["runnerId"])
-			if err != nil {
-				return err
-			}
-			_, ok := api.RegistrationToken(api.Parse(a.Body))
-			return want(ok, "no token")
-		})
-	// The provider records this patch on a target that offers some already; the phase sends its
-	// own figure to one that offers none.
-	add(system, phase("target-localhost"), "a target with a release lease", "patchTarget",
-		[]string{"$.releaseMemory.total"}, nil, viaHTTP,
-		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			a, err := systemAPI(base).OfferReleaseMemory(ctx, op.Params["targetId"], 9000)
-			return status(a, err, 200)
-		})
-	add(system, phase("target-mirrors"), "a connected target", "requestTargetHealthCheck",
-		[]string{"$.requestId"}, nil, viaHTTP,
-		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			a, err := systemAPI(base).RequestHealthCheck(ctx, op.Params["targetId"])
-			if err != nil {
-				return err
-			}
-			return want(strings.Contains(a.Body, "requestId"), "answered %s", a.Describe())
-		})
-	add(system, phase("target-mirrors"), "a declared target", "getTargetHealth",
-		[]string{"$.checks[*].name"}, nil, viaHTTP,
-		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			a, err := systemAPI(base).TargetHealth(ctx, op.Params["targetId"])
-			if err != nil {
-				return err
-			}
-			return want(strings.TrimSpace(phases.NodeMirror(a)) != "", "nothing observed of %s", a.Body)
-		})
-	// The recorded listing of a connected target; its leases do not matter to this read.
-	add(system, phase("target-connected"), "a connected target with leases", "listTargets",
-		[]string{"$[*].id", "$[*].name", "$[*].registered", "$[*].connected", "$[*].quarantined", "$[*].quarantineReason"}, nil, viaHTTP,
-		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			// The provider's example target is named "lab", not the phase's localhost, so the row
-			// reads the fields the phase reads, by id.
-			listing, err := systemAPI(base).Targets(ctx)
-			if err != nil {
-				return err
-			}
-			t, ok := phases.TargetConnected(listing, op.Params["targetId"])
-			return want(ok && t.Path("registered").AsBool(false) && t.Has("quarantined"), "target %s", t)
-		})
-	add(system, phase("target-connected"), "a declared target", "greenlightTarget", nil, nil, viaHTTP,
-		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
-			a, err := systemAPI(base).Greenlight(ctx, op.Params["targetId"])
-			return status(a, err, 200)
-		})
 	return append(out, nodesControlRows()...)
 }
 

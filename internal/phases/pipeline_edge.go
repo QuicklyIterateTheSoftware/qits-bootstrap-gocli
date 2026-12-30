@@ -33,7 +33,6 @@ type pipelineEdgeProbe struct {
 // pipelineEdgeProbes is the paths each label is asked at, in the order the probes are listed.
 // Java: PipelinePhases.EDGE_PROBES.
 var pipelineEdgeProbes = [][2]string{
-	{"system", "/system/api/targets/install.sh"},
 	{"idp", "/idp/token"}, {"registry", "/v2/"},
 	{ProjectsLabel, "/projects/q/health/ready"},
 }
@@ -150,7 +149,7 @@ func (p *pipelinePhases) namesReady() engine.Phase {
 			// resolved over qits-private, for the whole run — see EdgeAddresses.
 			moved := []string{}
 			for _, label := range labels {
-				if label != "system" && b.Addresses.ThroughEdge(label) {
+				if b.Addresses.ThroughEdge(label) {
 					moved = append(moved, api.EdgeHost(label, domain))
 				}
 			}

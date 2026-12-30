@@ -123,11 +123,10 @@ func seedWsAnEstateWhoseMainsPinOlderImages(t *testing.T) *seedWsTrain {
 	return train
 }
 
-// pinMirror is a release of qits-system whose MIRROR_NODE names image.
+// pinMirror is a release of nodes-control whose MIRROR_NODE names image.
 func (w *seedWsTrain) pinMirror(t *testing.T, release, image string) {
 	t.Helper()
-	w.commit(t, "system", release, map[string]string{SeedSystemPinsFile: "ARG SYSTEM_RUNNER=" + seedWsRegistry +
-		"qits/qits-system-runner-go:" + seedWsOld + "\nARG MIRROR_NODE=" + seedWsRegistry + image + "\n"})
+	w.commit(t, model.NodesControl, release, map[string]string{SeedSystemPinsFile: "ARG MIRROR_NODE=" + seedWsRegistry + image + "\n"})
 }
 
 // seedWsMirrorDockerfile is what the mirror's Dockerfile takes from the platform: the modules.
@@ -178,15 +177,11 @@ func TestSeedTrainEveryPinnedImageIsPushed(t *testing.T) {
 	seed := newSeedPhases(w.boot)
 	ctx := context.Background()
 
-	runner, err := seedSystemRunnerVersion(w.boot)
-	if err != nil {
-		t.Fatal(err)
-	}
 	workspace, err := seed.workspaceStoreImages(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pushed := pipelineStoreImagesWith(runner, workspace)
+	pushed := pipelineStoreImagesWith(workspace)
 	contains := func(image pipelineStoreImage) bool {
 		for _, p := range pushed {
 			if p == image {
@@ -205,8 +200,8 @@ func TestSeedTrainEveryPinnedImageIsPushed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pins) != 7 {
-		t.Errorf("pins = %v, want 7", pins)
+	if len(pins) != 6 {
+		t.Errorf("pins = %v, want 6", pins)
 	}
 	for _, pin := range pins {
 		if !contains(pin.Image) {
@@ -297,7 +292,7 @@ func TestSeedTrainAPinnedNodeMirrorWithoutItsReleaseIsNamed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"qits/qits-mirror-node-go:2026.1223.999 (pinned by qits-system-goservice/" + SeedSystemPinsFile + ")"}
+	want := []string{"qits/qits-mirror-node-go:2026.1223.999 (pinned by nodes-control-goservice/" + SeedSystemPinsFile + ")"}
 	if strings.Join(unprovided, "\n") != strings.Join(want, "\n") {
 		t.Errorf("unprovided = %q, want %q", unprovided, want)
 	}

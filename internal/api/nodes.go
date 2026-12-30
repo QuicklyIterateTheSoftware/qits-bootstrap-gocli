@@ -9,7 +9,7 @@ import (
 // services it runs on them, and the tokens that join a machine. nodes-control-goservice's
 // docs/openapi.yml is the contract.
 //
-// Like SystemAPI it is dialled at its alias for the whole run, with the bootstrap's own bearer:
+// It is dialled at its alias for the whole run, with the bootstrap's own bearer:
 // qits:system may use every door.
 type NodesAPI struct {
 	http   Requester
@@ -39,9 +39,39 @@ func (n *NodesAPI) Health(ctx context.Context) (Response, error) {
 	return n.get(ctx, "/q/health/ready")
 }
 
-// Nodes is GET /nodes/api/nodes: an array, a node per target of qits-system, joined or not. A node's
-// id is its target's id.
+// Nodes is GET /nodes/api/nodes: an array of every node nodes-control holds, joined or not.
 func (n *NodesAPI) Nodes(ctx context.Context) (Response, error) { return n.get(ctx, "/api/nodes") }
+
+// CreateNode is POST /nodes/api/nodes: create a node directly in nodes-control (nodes-143).
+func (n *NodesAPI) CreateNode(ctx context.Context, name string) (Response, error) {
+	h, err := n.headers()
+	if err != nil {
+		return Response{}, err
+	}
+	return n.http.PostJSON(ctx, n.base+"/api/nodes", Object("name", name), h), nil
+}
+
+// NodeMirror is GET /nodes/api/nodes/{node}/mirror: who runs the node's mirror and what it serves.
+func (n *NodesAPI) NodeMirror(ctx context.Context, node string) (Response, error) {
+	return n.get(ctx, "/api/nodes/"+PathEncode(node)+"/mirror")
+}
+
+// SwitchMirror is PUT /nodes/api/nodes/{node}/mirror: switch the node's mirror manager (e.g. "agent").
+func (n *NodesAPI) SwitchMirror(ctx context.Context, node, manager string) (Response, error) {
+	return n.put(ctx, "/api/nodes/"+PathEncode(node)+"/mirror", Object("manager", manager))
+}
+
+// Allotments is GET /nodes/api/allotments?node={node}: the memory allotments configured on node.
+func (n *NodesAPI) Allotments(ctx context.Context, node string) (Response, error) {
+	return n.get(ctx, "/api/allotments?node="+FormEncode(node))
+}
+
+// PutAllotment is PUT /nodes/api/nodes/{node}/allotments/{service}: set a service's memory allotment
+// percentage on node.
+func (n *NodesAPI) PutAllotment(ctx context.Context, node, service string, percent int) (Response, error) {
+	return n.put(ctx, "/api/nodes/"+PathEncode(node)+"/allotments/"+PathEncode(service),
+		Object("percent", Verbatim(itoa(percent))))
+}
 
 // Swarms is GET /nodes/api/swarms: an array of the swarms that the agents report.
 func (n *NodesAPI) Swarms(ctx context.Context) (Response, error) { return n.get(ctx, "/api/swarms") }

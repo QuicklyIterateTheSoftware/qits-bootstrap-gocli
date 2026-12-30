@@ -89,9 +89,10 @@ So `bootstrap` refuses to start (exit 2, nothing built or changed) when the volu
    `QITS_IDP_CLIENT_<ENV>_QITS_BOOTSTRAP_SECRET` (`PROD` for an environment called `prod`).
    `docker-compose.qits.yml` beside the state file may still hold them, as `POSTGRES_PASSWORD` and
    `QITS_IDP_SEED_CLIENT_SECRET`; a rerun leaves deployed services out of that file, so it is not
-   certain. If this host had a target, also add the line `LOCALHOST_TARGET_ID=<its id>` to the state
-   file. Without it `target-localhost` takes the target for somebody else's and skips, and
-   `node-agent` stops the run, as this host then cannot join nodes-control.
+   certain. If this host already had a node in nodes-control, also add the line
+   `LOCALHOST_NODE_ID=<its id>` to the state file. Without it `node-localhost` takes the node for
+   somebody else's and skips, and `node-agent` stops the run, as this host then cannot join
+   nodes-control.
 3. **Start over**: `unwrap --with-data-volumes`, then `bootstrap`. **This deletes the platform's
    data.**
 
@@ -162,8 +163,8 @@ bootstrap installs both before the first deployment. After `seed-names` it runs:
 
 | Phase | What it does |
 |---|---|
-| `target-localhost` | declares this host at qits-system. nodes-control joins a machine as such a target |
-| `nodes-control` | records nodes-control's idp client and databases at the deployer, starts it by hand, waits until it knows the target |
+| `nodes-control` | records nodes-control's idp client and databases at the deployer, starts it by hand |
+| `node-localhost` | declares this host as a node at nodes-control (`POST /nodes/api/nodes`) |
 | `node-agent` | installs the agent of the same build on this host and waits until it manages the swarm |
 | `nodes-takeover` | nodes-control takes over itself, postgres and the deployer, as they run. No task restarts |
 | `seed-deploy-*` | as before, `nodes-control` first |
@@ -171,6 +172,8 @@ bootstrap installs both before the first deployment. After `seed-names` it runs:
 | `device-entrance` | people's devices come in through this host |
 | `seed-deploy-artifacts-goservice`, `registry-reached` | the registry leaves this host's 443, and this host reaches it in `qits-private` |
 | `node-agent-home` | joins the agent at `https://nodes.<domain>` and removes the temporary way |
+| `node-mirror`, `node-allotments` | switches this node's mirror to `agent` and sets default memory allotments for release, deployments and workspaces |
+| `placement-nodes` | sets `qits-release` placement nodes to this node when empty, before the train |
 | `nodes-homes` | near the end: every service is nodes-control's, and none has a second copy |
 
 **The temporary way.** `nodes.<domain>` is answered inside the private network, and the host is not in

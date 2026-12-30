@@ -215,24 +215,28 @@ func TestLostStateASealingKeyThatCannotBeReadIsNotReplaced(t *testing.T) {
 	}
 }
 
-// --- target-localhost ---------------------------------------------------------------------------
+// --- node-localhost -----------------------------------------------------------------------------
 
 func TestLostStateTheTargetSkipNamesTheLineOnlyWhenNoneIsRecorded(t *testing.T) {
 	for _, recorded := range []string{"", platform.BootstrapLocalhostTargetIDKey + "=" + rerunTarget + "\n"} {
-		f := pipelineTestTargetNew(t)
-		http := apitest.New().Answer("GET "+pipelineTestTargetTargets, 200,
-			pipelineTestTargetListing(pipelineTestTargetExternal))
-		b := f.tgBoot(pipelineTestTargetDocker(nil, true, true), http)
+		temp := t.TempDir()
+		stateFile := filepath.Join(temp, platform.BootstrapStateFileName)
+		http := apitest.New().Answer("GET http://prod-nodes-control:8080/nodes/api/nodes", 200,
+			`[{"id":"ext-1","target":"other","name":"other","joinedAt":"2026-01-01T00:00:00Z","lastContactAt":"2026-01-01T00:00:00Z"}]`)
+		b := testBoot(t, map[string]string{"QITS_DOMAIN": "qits-dev.eu"}, nil, http)
+		b.State.WrapperDir = temp
+		b.State.BootstrapClientID, b.State.BootstrapSecret = "prod-qits-bootstrap", "boot"
+		bootTestMints(http, b.Config.IdpDialURL(), 5)
 		if recorded != "" {
-			if err := os.WriteFile(f.stateFile(), []byte(recorded), 0o600); err != nil {
+			if err := os.WriteFile(stateFile, []byte(recorded), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
-		reason, skipped := engine.IsSkip(pipelineTestTargetStart(b, &recorder{}))
+		reason, skipped := engine.IsSkip(newPipelinePhases(b).localhostNode().Action(context.Background(), &recorder{}))
 		if !skipped || !strings.Contains(reason, "somebody's") {
 			t.Fatalf("%q %v", reason, skipped)
 		}
-		if named := strings.Contains(reason, "LOCALHOST_TARGET_ID=<its id> to "+f.stateFile()); named != (recorded == "") {
+		if named := strings.Contains(reason, "LOCALHOST_TARGET_ID=<its id> to "+stateFile); named != (recorded == "") {
 			t.Errorf("recorded %q: %s", recorded, reason)
 		}
 	}

@@ -22,7 +22,7 @@ func seedRecordsOwnedOf(name, recordType, value, exposure string, ttl int) SeedR
 // three later ones that qits-projects and qits-workspaces call (qits-4838).
 func TestSeedRecordsTheNamesAreThePrivateSeedDeploysBeforeQitsDns(t *testing.T) {
 	want := []string{"idp", model.Certificates, model.Projects, model.Workspaces, model.Events,
-		model.Githost, "system", model.Release}
+		model.Githost, model.Release}
 	if got := SeedRecordsNames(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("names = %v, want %v", got, want)
 	}

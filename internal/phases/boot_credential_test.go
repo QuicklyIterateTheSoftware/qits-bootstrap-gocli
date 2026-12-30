@@ -42,7 +42,7 @@ func TestBootABearerOnlyClientSaysWhyThereIsNoBearer(t *testing.T) {
 		"release":      func() error { _, err := b.Release.Requests(ctx, "x"); return err },
 		"maintenance":  func() error { _, err := b.Maintenance.Repository(ctx, "x"); return err },
 		"projects":     func() error { _, err := b.Projects.Projects(ctx); return err },
-		"system":       func() error { _, err := b.System.Health(ctx); return err },
+		"nodes":        func() error { _, err := b.Nodes.Health(ctx); return err },
 		"githost":      func() error { _, err := b.Githost.RepositoryByName(ctx, "qits", "x"); return err },
 		"certificates": func() error { _, err := b.Certificates.PublicCertificateStatus(ctx); return err },
 	}
@@ -92,7 +92,7 @@ func TestBootAStoreReadWhoseTokenIsRefusedIsNotSentBare(t *testing.T) {
 func TestPipelineTheSeedDeployWaitKeepsWaitingThroughARefusedMint(t *testing.T) {
 	http := apitest.New()
 	http.Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf(
-		pipelineTestEnvRow("d-1", "qits-system-go", pipelineTestEnvRelease, "ACTIVE", "prod-qits-system-go.1")).Body)
+		pipelineTestEnvRow("d-1", "qits-projects-goservice", pipelineTestEnvRelease, "ACTIVE", "prod-qits-projects-goservice.1")).Body)
 	b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
 	// Refused twice, then minted.
 	var mu sync.Mutex
@@ -123,7 +123,7 @@ func TestPipelineTheSeedDeployWaitKeepsWaitingThroughARefusedMint(t *testing.T) 
 func TestPipelineNoEarlierDeploymentIsABaselineThatMatchesNoRow(t *testing.T) {
 	http := apitest.New()
 	http.Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf(
-		pipelineTestEnvRow("", "qits-system-go", pipelineTestEnvRelease, "ACTIVE", "prod-qits-system-go.1")).Body)
+		pipelineTestEnvRow("", "qits-projects-goservice", pipelineTestEnvRelease, "ACTIVE", "prod-qits-projects-goservice.1")).Body)
 	b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
 
 	missed, err := newPipelinePhases(b).missedDeployment(context.Background(), &recorder{},

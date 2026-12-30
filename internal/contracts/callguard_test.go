@@ -136,7 +136,6 @@ func factories(base string) map[string]any {
 		"ReleaseAPI":        releaseAPI(base),
 		"MaintenanceAPI":    maintenanceAPI(base),
 		"ServiceClientsAPI": api.NewServiceClientsAPI(h, base+"/idp", "qits-bootstrap", "secret"),
-		"SystemAPI":         systemAPI(base),
 		"BootstrapPublishCredential": api.NewBootstrapPublishCredential(h, api.NewIdpAPI(h, base+"/idp"), base+"/idp",
 			"qits-bootstrap", "secret", "dev", "qits-platform"),
 		"TokenClient": api.NewTokenClient(),
@@ -380,6 +379,7 @@ func invoke(t *testing.T, base string, client reflect.Value, name string, method
 		"TokenClient.Exchange":        {1: base + "/idp"},
 		"ArtifactsAPI.MavenPublished": {4: "jar"},
 		"ArtifactsAPI.PublishDaemon":  {3: guardFile(t)},
+		"NodesAPI.PutAllotment":       {2: "dev-qits-release"},
 	}
 	mt := method.Type
 	args := []reflect.Value{client}

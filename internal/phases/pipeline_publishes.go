@@ -31,23 +31,21 @@ func (i pipelineStoreImage) reference(registryHost string) string {
 	return registryHost + "/" + i.Repository + ":" + i.Tag
 }
 
-// pipelineStoreImages is the step images, release-tools and the target's runner image, in the order
-// they are asked for and pushed. Java: storeImages(runnerVersion).
-func pipelineStoreImages(runnerVersion string) []pipelineStoreImage {
-	return pipelineStoreImagesWith(runnerVersion, nil)
+// pipelineStoreImages is the step images and release-tools, in the order they are asked for and
+// pushed.
+func pipelineStoreImages() []pipelineStoreImage {
+	return pipelineStoreImagesWith(nil)
 }
 
 // pipelineStoreImagesWith is the same, then the workspace-side images phase 1 built (qits-889) —
 // the bases, the workspace images, the projects daemons and the agents, at their pinned versions.
-// Java: storeImages(runnerVersion, workspace).
-func pipelineStoreImagesWith(runnerVersion string, workspace []pipelineStoreImage) []pipelineStoreImage {
+func pipelineStoreImagesWith(workspace []pipelineStoreImage) []pipelineStoreImage {
 	images := []pipelineStoreImage{}
 	for _, name := range SeedStepImages {
 		images = append(images, pipelineStoreImage{"qits/build-images/" + name, "latest"})
 	}
 	// Every qits-release step runs in it (qits-4061).
 	images = append(images, pipelineStoreImage{SeedReleaseToolsImage, "latest"})
-	images = append(images, pipelineStoreImage{SeedSystemRunnerImage, runnerVersion})
 	return append(images, workspace...)
 }
 
@@ -101,15 +99,11 @@ func (p *pipelinePhases) imagesPublish() engine.Phase {
 				return err
 			}
 			seed := newSeedPhases(b)
-			runnerVersion, err := seedSystemRunnerVersion(b)
-			if err != nil {
-				return err
-			}
 			workspace, err := seed.workspaceStoreImages(ctx)
 			if err != nil {
 				return err
 			}
-			images := pipelineStoreImagesWith(runnerVersion, workspace)
+			images := pipelineStoreImagesWith(workspace)
 			// The platform works without it, so a warning: the release that pulls it fails.
 			unprovided, err := seed.unprovidedImages(ctx)
 			if err != nil {

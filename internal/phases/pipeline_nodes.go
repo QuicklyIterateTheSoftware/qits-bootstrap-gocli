@@ -97,27 +97,6 @@ func (p *pipelinePhases) nodesControl() engine.Phase {
 					"deployed without it: `docker service ps --no-trunc "+alias+"` and `docker service logs "+
 					alias+"` say why. Then rerun: a copy that nobody deployed yet is made anew")
 			}
-			if b.State.TargetID == "" {
-				pc.Note(alias)
-				return nil
-			}
-			// It reads the targets of qits-system, and gives a join token only for one it knows.
-			if err := p.awaitNodes(ctx, pc, "nodes-control to know target "+p.targetLabel(ctx),
-				p.nodesWait(PipelineNodesWait), func(ctx context.Context) (string, error) {
-					nodes, said, err := nodesListed(b.Nodes.Nodes(ctx))
-					if err != nil || said != "" {
-						return said, err
-					}
-					if !slices.ContainsFunc(nodes, func(node api.Node) bool {
-						return api.Text(node, "id") == b.State.TargetID
-					}) {
-						return "it lists " + strconv.Itoa(len(nodes)) + " nodes, and not this one", nil
-					}
-					return "", nil
-				}); err != nil {
-				return pipelineAdvice(err, "nodes-control reads the targets from qits-system. `docker service logs "+
-					alias+"` says whether it gets them. Then rerun")
-			}
 			pc.Note(alias)
 			return nil
 		}}
@@ -281,16 +260,16 @@ func (p *pipelinePhases) nodeAgentElsewhere(ctx context.Context) error {
 	}
 	for _, swarm := range swarms {
 		if api.Text(swarm.Path("actingManager"), "id") != "" && !swarm.Path("away").AsBool(true) {
-			return engine.Skip("target-localhost declared no target of this installation's, and " +
+			return engine.Skip("node-localhost declared no node of this installation's, and " +
 				api.Text(swarm.Path("actingManager"), "target") + " carries out nodes-control's services already")
 		}
 	}
 	if said != "" {
 		said = " (" + said + ")"
 	}
-	return errors.New("target-localhost declared no target of this installation's, so this host cannot join " +
+	return errors.New("node-localhost declared no node of this installation's, so this host cannot join " +
 		"nodes-control, and no other machine carries out its services" + said + ". Nothing can be deployed. The " +
-		"line of target-localhost says what is missing")
+		"line of node-localhost says what is missing")
 }
 
 // nodeAgentState reads the agent on this host.

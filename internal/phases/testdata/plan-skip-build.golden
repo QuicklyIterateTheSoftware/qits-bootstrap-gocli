@@ -35,8 +35,8 @@ environment
 deployment-settings
 certificate-ready
 seed-names
-target-localhost
 nodes-control
+node-localhost
 node-agent
 nodes-takeover
 seed-deploy-nodes-control
@@ -47,7 +47,6 @@ seed-deploy-workspaces-goservice
 seed-deploy-events-goservice
 seed-deploy-dns
 seed-deploy-githost-goservice
-seed-deploy-system
 network-share
 network-use
 device-entrance
@@ -55,11 +54,11 @@ seed-deploy-artifacts-goservice
 registry-reached
 node-agent-home
 names-ready
-target-runner
-target-connected
-target-mirrors
+node-mirror
+node-allotments
 seed-deploy-maintenance-goservice
 seed-deploy-release
+placement-nodes
 android-signing-key
 plan-train
 push-oci
@@ -69,8 +68,6 @@ push-integrations-angular
 push-spa-idp
 push-integrations-golib
 push-mirror-node-godaemon
-push-system-golib
-push-system-runner-godaemon
 push-oci-workspace
 push-workspace-godaemon
 push-oci-workspace-editor
@@ -78,7 +75,6 @@ release-oci
 release-eventstream-golib
 release-integrations-angular
 release-integrations-golib
-release-system-golib
 release-oci-workspace
 release-workspace-godaemon
 deploy-idp
@@ -96,7 +92,6 @@ deploy-projects-goservice
 deploy-maintenance-goservice
 deploy-release
 deploy-stt-goservice
-deploy-system
 deploy-toggles-goservice
 deploy-workspaces-goservice
 deploy-deployments-goservice

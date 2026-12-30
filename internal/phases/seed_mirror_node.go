@@ -5,17 +5,23 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 )
 
-// --- the node mirror at the release qits-system pins (qits-5049) --------------------------------
+// --- the node mirror at the release nodes-control pins (qits-5049, qits-5922) -------------------
 
-// SeedMirrorNodeArg is the ARG of SeedSystemPinsFile that names the mirror a target's runner starts
-// on its node, by image and version.
+// SeedSystemPinsFile is the file of nodes-control that pins the node mirror image.
+const SeedSystemPinsFile = "internal/config/Dockerfile.pins"
+
+// SeedMirrorNodeArg is the ARG of SeedSystemPinsFile that names the mirror nodes-control's agent
+// starts on its node, by image and version.
 const SeedMirrorNodeArg = "MIRROR_NODE"
 
 // SeedMirrorNodeImage is the node mirror's image, and SeedMirrorNodeRepo the model name of the
@@ -25,10 +31,11 @@ const (
 	SeedMirrorNodeRepo  = "mirror-node-godaemon"
 )
 
+var seedSystemRunnerRelease = regexp.MustCompile(`^[0-9][0-9.]*$`)
+
 // seedMirrorNodePin is the release of SeedMirrorNodeImage that the text of a SeedSystemPinsFile pins,
-// which belongs to pinnedBy, and "" when it has no SeedMirrorNodeArg. A pin of anything else is refused: no node of the platform
-// would have a mirror, and no release step starts without one. qits-system can still name the Java
-// mirror there, which nothing builds any more (qits-5049).
+// which belongs to pinnedBy, and "" when it has no SeedMirrorNodeArg. A pin of anything else is refused:
+// no node of the platform would have a mirror, and no release step starts without one.
 func seedMirrorNodePin(pins, pinnedBy string) (string, error) {
 	reference, declared := platform.SeedArgDefault(pins, SeedMirrorNodeArg)
 	if !declared {
@@ -47,18 +54,11 @@ func seedMirrorNodePin(pins, pinnedBy string) (string, error) {
 }
 
 // mirrorNodePins is WHICH RELEASES OF THE NODE MIRROR THIS BOOT BUILDS AND PUTS INTO THE STORE: the
-// one the checkout of qits-system pins, which is the release the seed runs, and the one its main
+// one the checkout of nodes-control pins, which is the release the seed runs, and the one its main
 // pins, which is what the train releases. They are the same one unless main is ahead of the release.
-// After them the same two of nodes-control (qits-5767), whose agents run the mirror on the machines
-// switched to them. None when neither pins one.
+// None when nodes-control pins none.
 func (s *seedPhases) mirrorNodePins(ctx context.Context) ([]string, error) {
 	b := s.boot
-	repo := b.State.RepoDir("system")
-	checkout, err := os.ReadFile(filepath.Join(repo, SeedSystemPinsFile))
-	if err != nil {
-		return nil, err
-	}
-	main, _ := b.Git.FileAt(ctx, repo, "main", SeedSystemPinsFile)
 	nodes := b.State.RepoDir(model.NodesControl)
 	nodesCheckout, err := os.ReadFile(filepath.Join(nodes, SeedSystemPinsFile))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -66,9 +66,8 @@ func (s *seedPhases) mirrorNodePins(ctx context.Context) ([]string, error) {
 	}
 	nodesMain, _ := b.Git.FileAt(ctx, nodes, "main", SeedSystemPinsFile)
 	var pins []string
-	for _, from := range []struct{ pinnedBy, text string }{{"qits-system", string(checkout)}, {"qits-system", main},
-		{"nodes-control", string(nodesCheckout)}, {"nodes-control", nodesMain}} {
-		pin, err := seedMirrorNodePin(from.text, from.pinnedBy)
+	for _, text := range []string{string(nodesCheckout), nodesMain} {
+		pin, err := seedMirrorNodePin(text, "nodes-control")
 		if err != nil {
 			return nil, err
 		}
@@ -98,12 +97,12 @@ func (s *seedPhases) checkMirrorNodePins(ctx context.Context, pc engine.PhaseCon
 	return nil
 }
 
-// mirrorNodeImages is THE NODE MIRROR'S IMAGE AT THE VERSION qits-system PINS (qits-4827), built
-// from that release's tag as the target's runner is (systemRunnerImage). This host's runner pulls it
-// from the new store as soon as its target offers release memory, and no release step starts before
-// the mirror serves. images-publish pushes it.
+// mirrorNodeImages is THE NODE MIRROR'S IMAGE AT THE VERSION nodes-control PINS (qits-4827,
+// qits-5922), built from that release's tag. This host's agent pulls it from the new store once its
+// mirror is switched to agent, and no release step starts before the mirror serves. images-publish
+// pushes it.
 func (s *seedPhases) mirrorNodeImages() engine.Phase {
-	return engine.Phase{ID: "seed-image-mirror-node", Title: "build the node mirror qits-system and nodes-control pin",
+	return engine.Phase{ID: "seed-image-mirror-node", Title: "build the node mirror nodes-control pins",
 		Action: func(ctx context.Context, pc engine.PhaseContext) error {
 			pins, err := s.mirrorNodePins(ctx)
 			if err != nil {
@@ -133,7 +132,7 @@ func (s *seedPhases) mirrorNodeImages() engine.Phase {
 				}
 			}
 			if len(pins) == 0 {
-				return engine.Skip("neither qits-system nor nodes-control pins a node mirror")
+				return engine.Skip("nodes-control pins no node mirror")
 			}
 			if len(built) == 0 {
 				return engine.Skip("held: " + strings.Join(held, ", "))
@@ -141,4 +140,101 @@ func (s *seedPhases) mirrorNodeImages() engine.Phase {
 			pc.Note(strings.Join(built, ", "))
 			return nil
 		}}
+}
+
+// buildGoDaemon is one release of a Go daemon — the node mirror — built from the tree of its tag:
+// its platform Go modules from the qits-maven-seed volume, the version as a build argument.
+func (s *seedPhases) buildGoDaemon(ctx context.Context, pc engine.PhaseContext,
+	name, repository, version, committed, tree string) error {
+	image := seedImage(repository, version)
+	modules, err := seedGoSeedModules(tree)
+	if err != nil {
+		return err
+	}
+	dockerfile, err := seedGoDaemonDockerfile(name, committed, version, modules)
+	if err != nil {
+		return err
+	}
+	if len(modules) > 0 {
+		pc.Status("copying " + model.Repo(name) + "'s platform Go modules into " + SeedSeedRepoVolume)
+		if err := s.goSources(ctx, pc, modules); err != nil {
+			return err
+		}
+	}
+	pc.Status("Go build of " + image)
+	return Must(s.boot.Docker.BuildSeedImage(ctx, image, dockerfile, tree,
+		[]string{"QITS_VERSION=" + version}, seedVolumeContexts(), nil, "", "", pc.Log),
+		"build of "+image+" failed")
+}
+
+// seedGoDaemonDockerfile is the Dockerfile of a Go daemon's release as buildGoDaemon builds it.
+func seedGoDaemonDockerfile(name, committed, version string, modules []model.GoModule) (string, error) {
+	origin := model.Repo(name) + "@" + version + "/" + model.DockerfilePath(name)
+	local, err := platform.SeedLocalGo(platform.SeedRewrite(committed), origin, modules)
+	if err != nil {
+		return "", err
+	}
+	return platform.SeedRefusePlatformBases(local, origin)
+}
+
+// --- what phase 1 builds, by repository (qits-889) ----------------------------------------------
+
+// seedPhaseOneBuilds is EVERY REPOSITORY PHASE 1 BUILDS SOMETHING FROM, AND WHAT — derived from the
+// same constants the plan's phases are built from, so a repository a phase stops building drops out
+// of here with it. Together with model.DeferredToPhase4 and model.NotBuilt it must cover every
+// repository the boot clones; a test holds the three against Estate.SourceRepos.
+//
+// The Java answered a SortedMap; a Go map has no order, so a caller that lists it sorts the keys.
+func seedPhaseOneBuilds(e *estate.Estate) map[string]string {
+	built := seedNamedBuilds()
+	for _, pkg := range platform.NpmJslibs(e) {
+		if producer, ok := platform.NpmProducer(pkg, e); ok {
+			if _, present := built[producer]; !present {
+				built[producer] = "@qits packages into " + platform.NpmVolume
+			}
+		}
+	}
+	// The Go libraries' sources, at the releases a Go seed image pins (qits-3155).
+	for _, name := range e.Repos() {
+		if strings.HasSuffix(name, "-golib") {
+			if _, present := built[name]; !present {
+				built[name] = "Go module sources into " + SeedSeedRepoVolume
+			}
+		}
+	}
+	return built
+}
+
+// seedNamedBuilds is the part of seedPhaseOneBuilds this program names itself, whatever the wrapper
+// declares. Every one of these has to be a submodule of the wrapper; SeedSiblingsTest checks it
+// against the real one.
+func seedNamedBuilds() map[string]string {
+	built := map[string]string{}
+	for _, name := range model.Core {
+		built[name] = "seed image qits/" + name + ":latest"
+	}
+	for _, name := range model.SeedClients() {
+		built["spa-"+name] = "the client inside qits/" + name
+	}
+	for _, library := range SeedSeedLibraries {
+		what := "libraries into " + SeedSeedRepoVolume
+		if earlier, present := built[library]; present {
+			what = earlier + "; " + what
+		}
+		built[library] = what
+	}
+	built["oci"] = "the step images and qits/build-images/node-browser-base"
+	built[model.WorkspaceDaemon] = "qits/workspace"
+	built["oci-workspace"] = "qits/workspace-base"
+	built[SeedMirrorNodeRepo] = SeedMirrorNodeImage
+	// Before the read-only repositories below, which it is one of.
+	built["public-ingress-golib"] = "a Go module of qits/" + model.NodesControl
+	built["platform-access-monorepo"] = "the qits binary, qits/qits-platform-access-mcp-service, pacts"
+	// Contract sources only: their pacts and golden masters at the pinned releases.
+	for _, readOnly := range slices.Concat(model.ReadOnlyRepos, model.SupersededRepos) {
+		if _, present := built[readOnly]; !present {
+			built[readOnly] = "pacts and golden masters into " + SeedSeedRepoVolume
+		}
+	}
+	return built
 }

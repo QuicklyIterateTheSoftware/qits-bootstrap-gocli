@@ -190,7 +190,7 @@ func pipelineTestEnvDeployBoot(t *testing.T, runner proc.Runner, http *apitest.C
 	config["QITS_DNS_HETZNER_TOKEN"] = pipelineTestEnvHetznerToken
 	// The zone holds the application's private name already (qits-4838).
 	http.Answer(pipelineTestEnvZonePage("private"), 200,
-		pipelineTestEnvRrsets(pipelineTestEnvOwned("system.qits", "A", pipelineTestEnvIdpVIP, "private", 60)))
+		pipelineTestEnvRrsets(pipelineTestEnvOwned("projects.qits", "A", pipelineTestEnvIdpVIP, "private", 60)))
 	http.Answer(pipelineTestEnvZonePage("public"), 200, pipelineTestEnvRrsets())
 	http.Answer("FORM http://prod-qits-idp-goservice:8080/idp/token", 200,
 		`{"access_token":"bootstrap-bearer","expires_in":3600}`)
@@ -198,7 +198,7 @@ func pipelineTestEnvDeployBoot(t *testing.T, runner proc.Runner, http *apitest.C
 	b, temp := pipelineTestEnvRunnerBoot(t, runner, http, config)
 	b.State.ProjectSlug = "qits"
 	b.State.RepositoriesRegistered = true
-	b.State.RepositoryIDs["qits-system-goservice"] = pipelineTestEnvStorageID
+	b.State.RepositoryIDs["qits-projects-goservice"] = pipelineTestEnvStorageID
 	return b, temp
 }
 

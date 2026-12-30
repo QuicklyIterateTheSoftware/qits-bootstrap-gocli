@@ -65,7 +65,7 @@ type ZoneRRSet struct {
 
 // SeedRecordsAskedEarly is what qits-projects and qits-workspaces call by name of the services
 // deployed after qits-dns.
-var SeedRecordsAskedEarly = []string{model.Githost, "system", model.Release}
+var SeedRecordsAskedEarly = []string{model.Githost, model.Release}
 
 // SeedRecordsNames is the model names whose record a seed deploy writes: every private entry of
 // model.SeedDeployed before SeedRecordsResolver, and SeedRecordsAskedEarly.

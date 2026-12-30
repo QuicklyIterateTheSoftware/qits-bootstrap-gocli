@@ -18,7 +18,7 @@ func TestSeedPhasesAFirstBootOnAHostWithNoUsableNameIsRefusedBeforeAnyBuild(t *t
 	b := seedPreSystemBoot(t, proctest.NewScripted(func([]string) proc.ProcessResult { return proctest.OK(host) }))
 	b.hostMemory = func() int64 { return 16 << 30 }
 	err := newSeedPhases(b).recordedState().Action(context.Background(), &recorder{})
-	if err == nil || !strings.Contains(err.Error(), "'my_host' cannot be the name of this host's target") ||
+	if err == nil || !strings.Contains(err.Error(), "'my_host' cannot be the name of this host's node") ||
 		!strings.Contains(err.Error(), "QITS_TARGET_NAME") {
 		t.Fatalf("got %v", err)
 	}

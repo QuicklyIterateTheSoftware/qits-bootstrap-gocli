@@ -89,7 +89,7 @@ func (p *pipelinePhases) summary() engine.Phase {
 			add("           that service's UI at / and its wire routes beside it — idp, " +
 				"projects,")
 			add("           workspaces, artifacts, events, " +
-				"deployments, system, and the")
+				"deployments, and the")
 			add("           three above.")
 			add("           EVERY NAME CARRIES ITS PROJECT: <app>." + apex + " and " +
 				"<app>." + env + "." + apex + " are retired")
@@ -183,16 +183,6 @@ func (p *pipelinePhases) summary() engine.Phase {
 			add("             sudo sysctl -w net.ipv4.tcp_congestion_control=bbr")
 			add("           and remove any other net.ipv4.tcp_congestion_control line the " +
 				"phase named.")
-			// THE TARGET THIS RUN STARTED OR FOUND, by container — the one name a person needs to
-			// read its log. It is not a deployment, so nothing else here names it.
-			if b.State.TargetContainer != "" {
-				add("target:    " + b.State.TargetContainer + " (" + p.targetLabel(ctx) +
-					") — a plain container on this host, not a")
-				add("           deployment: it rolls itself over when qits-system pins a " +
-					"newer version.")
-				add("           Read it with: docker logs -f " +
-					b.State.TargetContainer)
-			}
 			add("nodes:     nodes-control makes and runs every service, through its agent on this " +
 				"host: a systemd")
 			add("           service, not a container. Read it with: journalctl -u nodes-agent-docker, " +

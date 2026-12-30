@@ -94,7 +94,6 @@ func (s SourceNames) Settings(domain string) []Setting {
 	return []Setting{
 		s.goModulePrefix(model.Artifacts, GoModulePrefixKey),
 		s.goModulePrefix(model.Release, GoModulePrefixKey),
-		s.goModulePrefix("system", GoModulePrefixKey),
 		s.goModulePrefix(model.Workspaces, GoModulePrefixKey),
 		s.goModulePrefix(model.Maintenance, MaintenanceGoPrefixesKey),
 	}

@@ -115,7 +115,6 @@ func TestEveryRepositoryKnowsWhereItLivesInTheWrapper(t *testing.T) {
 		"idp":             "services/qits-idp-goservice",
 		// The byte plane's own, each in the directory its ROLE puts it in.
 		model.Githost: "services/qits-githost-goservice",
-		"system":      "services/qits-system-goservice",
 		// The unified Go agent daemon (qits-4214). The default arm would clone services/ from
 		// GitHub and the sources phase would fail on a directory nobody has.
 		"workspace-godaemon": "daemons/qits-workspace-godaemon",
@@ -137,9 +136,9 @@ func TestEveryRepositoryKnowsWhereItLivesInTheWrapper(t *testing.T) {
 		eq(t, "RepoPath("+name+")", model.RepoPath(name), want)
 	}
 	// A service: services/ and docker/Dockerfile, and its wire alias carries the tier.
-	eq(t, "dockerfile", model.DockerfilePath("system"), "docker/Dockerfile")
-	eq(t, "alias", model.WireAlias("system", "prod"), "prod-qits-system-go")
-	eq(t, "prefix", model.PdNamePrefix("system", "prod"), "qits-pd-prod-qits-system-go-")
+	eq(t, "dockerfile", model.DockerfilePath(model.Projects), "docker/Dockerfile")
+	eq(t, "alias", model.WireAlias(model.Projects, "prod"), "prod-qits-projects-goservice")
+	eq(t, "prefix", model.PdNamePrefix(model.Projects, "prod"), "qits-pd-prod-qits-projects-goservice-")
 }
 
 // The repository and the application are two names now, and this is the whole of the difference.
@@ -224,7 +223,7 @@ func TestEveryApplicationIsReachedAndIdentifiedByTheSameQualifiedName(t *testing
 func TestASeedServiceDeclaresNoNameBesideItsOwnKey(t *testing.T) {
 	// The two that used to take the long form, asserted by name rather than by the rule, so that
 	// reintroducing an alias for either fails here.
-	for _, name := range []string{"system", "idp", model.Events} {
+	for _, name := range []string{"idp", model.Events} {
 		eq(t, name, model.SeedNetworks(name, "dev", "    "), "networks: [qits-net, qits-private]")
 	}
 }
@@ -345,7 +344,6 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 		"maintenance-goservice": "qits-maintenance-goservice",
 		// The Go service since qits-4212; the Java one is retired and no part of the model.
 		"orchestrator-goservice": "qits-orchestrator-goservice",
-		"system":                 "qits-system-goservice",
 		// The Go services by the plain derivation; the Java ones are retired (qits-4784).
 		"observability-goservice": "qits-observability-goservice",
 		"stt-goservice":           "qits-stt-goservice",
@@ -355,18 +353,14 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 		// The libraries and the image builds, renamed on 2026-08-30.
 		"integrations-angular": "qits-integrations-angular-jslib",
 		// The Go libraries the Go githost builds against (qits-3155).
-		"integrations-golib": "qits-integrations-golib",
-		"eventstream-golib":  "qits-eventstream-golib",
-		// And the one the Go workspaces service builds against (qits-3354).
-		"system-golib":         "qits-system-golib",
+		"integrations-golib":   "qits-integrations-golib",
+		"eventstream-golib":    "qits-eventstream-golib",
 		"oci":                  "qits-build-images-oci",
 		"oci-postgresql":       "qits-database-oci",
 		"oci-workspace":        "qits-workspace-oci",
 		"oci-workspace-editor": "qits-workspace-editor-oci",
 		// The unified Go agent daemon keeps the name it has, already in the grammar (qits-4214).
 		"workspace-godaemon": "qits-workspace-godaemon",
-		// The target's runner, the same shape (qits-4812).
-		"system-runner-godaemon": "qits-system-runner-godaemon",
 		// The Go node mirror, the same shape (qits-5049).
 		"mirror-node-godaemon": "qits-mirror-node-godaemon",
 		// Deployed by the train; egress-goservice (qits-3709) and toggles-goservice (qits-4662)
@@ -491,7 +485,7 @@ func TestEveryDeployableIsAnOrdinaryServiceOfTheOneEnvironment(t *testing.T) {
 		"observability-goservice", "idp", "stt-goservice", "projects-goservice",
 		"workspaces-goservice", "events-goservice", "artifacts-goservice",
 		"githost-goservice",
-		"orchestrator-goservice", "maintenance-goservice", "system",
+		"orchestrator-goservice", "maintenance-goservice",
 		"deployments-goservice", "certificates-goservice",
 		"dns", "egress-goservice", "toggles-goservice",
 		"platform-access-monorepo", "release"})
@@ -561,7 +555,7 @@ func TestTheSeedIsEveryServiceTheRestIsBuiltAndReachedThrough(t *testing.T) {
 	// through it.
 	sameSet(t, "core", model.Core, []string{
 		"artifacts-goservice", "githost-goservice", "projects-goservice",
-		"deployments-goservice", "idp", "certificates-goservice", "events-goservice", "system",
+		"deployments-goservice", "idp", "certificates-goservice", "events-goservice",
 		"workspaces-goservice", "dns", "maintenance-goservice",
 		"release", "oci-postgresql", "nodes-control"})
 	sameSet(t, "seed deploy only", keys(model.SeedDeployOnly), []string{"dns", "maintenance-goservice",
@@ -588,7 +582,7 @@ func TestTheSeedIsEveryServiceTheRestIsBuiltAndReachedThrough(t *testing.T) {
 func TestTheSeedDeployedAreTheCoreLessTheDeployerInTrainOrder(t *testing.T) {
 	eq(t, "seed deployed", model.SeedDeployed, []string{
 		"nodes-control", "idp", "certificates-goservice", "projects-goservice", "workspaces-goservice", "events-goservice", "dns",
-		"githost-goservice", "system", "maintenance-goservice", "release", "artifacts-goservice"})
+		"githost-goservice", "maintenance-goservice", "release", "artifacts-goservice"})
 	// The registry's seed deploy waits for network-use (qits-3273), and it is the last of this
 	// list. qits-maintenance's and qits-release's wait for the target (qits-4061).
 	eq(t, "for the train", model.SeedDeployedForTheTrain, []string{"maintenance-goservice", "release"})
@@ -736,18 +730,12 @@ func TestEveryReleasePublisherIsARepositoryTheBootstrapSeeds(t *testing.T) {
 	hasNone(t, "repos", e.Repos(), "workspace-daemon", "projects-daemon", "coding-agents", "registries")
 }
 
-// qits-system-runner-godaemon is a release publisher, never a deployable (qits-4812). The target
-// phase starts qits/qits-system-runner-go at the version qits-system pins, which the seed builds
-// and pushes to the store. It is pushed and no replay: qits-system pins the image in a file the
-// derivation does not read.
-func TestTheSystemRunnerIsAPushedImagePublisher(t *testing.T) {
+// qits-system-runner-godaemon is retired (qits-5922).
+func TestTheSystemRunnerIsRetired(t *testing.T) {
 	e := fixtureEstate(t)
-	hasAll(t, "pushes", e.Order.Pushes, "system-runner-godaemon")
+	hasNone(t, "pushes", e.Order.Pushes, "system-runner-godaemon")
 	hasNone(t, "deploys", e.Deploys(), "system-runner-godaemon")
 	hasNone(t, "replays", e.Order.Replays, "system-runner-godaemon")
-	eq(t, "publishes", e.Publishes("system-runner-godaemon"),
-		[]graph.Coordinate{{Ecosystem: graph.Docker, Name: "qits/qits-system-runner-go"}})
-	eq(t, "path", model.RepoPath("system-runner-godaemon"), "daemons/qits-system-runner-godaemon")
 }
 
 // So is qits-mirror-node-godaemon, the node mirror. The Java one it replaced is retired (qits-5049):
@@ -884,10 +872,9 @@ func TestTheDeployerIsLastTheEdgeLastOfTheRestAndTheByteplaneInItsForcedOrder(t 
 // clients itself — every other application declares an idp:client resource and is handed one by
 // the deployer.
 func TestThePullersHoldACredentialOfTheirOwnAndTheBootstrapCreatesIt(t *testing.T) {
-	hasAll(t, "idp clients", model.SeedIdpClientApps, model.Deployments, "system")
+	hasAll(t, "idp clients", model.SeedIdpClientApps, model.Deployments)
 	// The id IS the wire alias, which is why there is one derivation and no second list.
 	eq(t, "deployments", model.WireAlias(model.Deployments, "prod"), "prod-qits-deployments-goservice")
-	eq(t, "system", model.WireAlias("system", "prod"), "prod-qits-system-go")
 }
 
 // The technical processes service is a CALLER, so it is deployed after everything it calls. Its gc
@@ -966,57 +953,7 @@ func TestTheDependencyInventoryMintsForItsThreeGuardedPeers(t *testing.T) {
 	eq(t, "maintenance", model.WireAlias(model.Maintenance, "prod"), "prod-qits-maintenance-goservice")
 }
 
-// The base system panels call NO peer, so nothing in the train is a dependency of them. Every
-// answer is the local docker daemon's. They are last of the platform-tier applications for a
-// different reason: their own cutover drops every terminal an operator has open, so it lands after
-// the rest of the train rather than in the middle of it.
-func TestTheBaseSystemPanelsAreDeployedLastOfThePlatformTierAndCallNoPeer(t *testing.T) {
-	for _, peer := range []string{model.Orchestrator, model.Maintenance} {
-		deploysBefore(t, peer, "system", "its cutover drops every open terminal")
-	}
-	// A SEED SERVICE since qits-1547, and not for its panels: the localhost target registers with
-	// its targets module before the first release replay. Its console was retired with epic
-	// qits-3038, so its seed image stages no client.
-	hasAll(t, "core", model.Core, "system")
-	eq(t, "ui", model.SeedUIPath("system"), "")
-	// It carries version identity, so a restoring boot stands it at its newest release.
-	e := fixtureEstate(t)
-	eq(t, "version identity", e.CarriesVersionIdentity("system"), true)
-	// A platform service: what it shows is a MACHINE, which has no per-tier half.
-	for _, env := range []string{"dev", "prod", "preprod"} {
-		eq(t, env, model.WireAlias("system", env), env+"-qits-system-go")
-	}
-	eq(t, "prefix", model.PdNamePrefix("system", "prod"), "qits-pd-prod-qits-system-go-")
-	// A service in the directory its ROLE puts it in. Published whole: it has no module a consumer
-	// resolves.
-	eq(t, "path", model.RepoPath("system"), "services/qits-system-goservice")
-	eq(t, "dockerfile", model.DockerfilePath("system"), "docker/Dockerfile")
-	eq(t, "module", model.MavenModule("system"), "")
-	hasNone(t, "replays", e.Order.Replays, "system")
-}
-
-// Its client exists to be a DOCKER CREDENTIAL, which is the third of its kind. It mints against no
-// peer — it has none — but the glances image its Overview terminal runs is pulled through the
-// platform mirror, and the edge has granted no anonymous read since 2026-08-14. So it gets a
-// client and a secret for the same reason the deployer and the container orchestrator did: the
-// pull has to name the service that was refused.
-func TestTheBaseSystemPanelsHoldAClientBecauseTheyPullGlancesThroughTheMirror(t *testing.T) {
-	// The client is real, a DOCKER credential and — since the targets module — the one every
-	// target's credentials are commissioned with. qits-system is a seed service since qits-1547,
-	// so this bootstrap creates it against the running idp like the other seed services' rather
-	// than waiting for a deployment to.
-	hasAll(t, "idp clients", model.SeedIdpClientApps, "system")
-	hasAll(t, "deploys", fixtureEstate(t).Deploys(), "system")
-	// And the alias the templates spell for its gate, which is also that client's id.
-	eq(t, "ALIAS_SYSTEM", tokens(t, "prod")["ALIAS_SYSTEM"], "prod-qits-system-go")
-}
-
 func TestAClientIdIsAWireAliasSoItFollowsTheEnvironment(t *testing.T) {
-	// The five clients this bootstrap creates, in the order it creates them, spelled the way the
-	// idp will know them. Two of the five are on the platform plane and take no tier name from one
-	// — which is exactly what makes this a derivation rather than a list, and this string is where
-	// a plane move that did not reach the idp would show up as an invalid_client nobody could
-	// explain.
 	var prod, preprod, applications []string
 	for _, app := range model.SeedIdpClientApps {
 		prod = append(prod, model.WireAlias(app, "prod"))
@@ -1024,22 +961,18 @@ func TestAClientIdIsAWireAliasSoItFollowsTheEnvironment(t *testing.T) {
 		applications = append(applications, model.Application(app))
 	}
 	eq(t, "prod", prod, []string{"prod-qits-projects-goservice",
-		"prod-qits-deployments-goservice", "prod-qits-certificates-goservice", "prod-qits-system-go",
+		"prod-qits-deployments-goservice", "prod-qits-certificates-goservice",
 		"prod-qits-workspaces-goservice", "prod-qits-githost-goservice",
 		"prod-qits-artifacts-goservice", "prod-qits-events-goservice", "prod-nodes-control"})
 	eq(t, "preprod", preprod, []string{"preprod-qits-projects-goservice",
 		"preprod-qits-deployments-goservice",
-		"preprod-qits-certificates-goservice", "preprod-qits-system-go",
+		"preprod-qits-certificates-goservice",
 		"preprod-qits-workspaces-goservice", "preprod-qits-githost-goservice",
 		"preprod-qits-artifacts-goservice", "preprod-qits-events-goservice", "preprod-nodes-control"})
-	// The registry row and the generated files are keyed by the APPLICATION instead, because a
-	// placeholder cannot be spelled with an environment name the template does not know yet.
 	eq(t, "applications", applications, []string{"qits-projects-goservice", "qits-deployments-goservice",
-		"qits-certificates-goservice", "qits-system-go", "qits-workspaces-goservice",
+		"qits-certificates-goservice", "qits-workspaces-goservice",
 		"qits-githost-goservice", "qits-artifacts-goservice",
 		"qits-events-goservice", "nodes-control"})
-	// The mirror holds no client at all: it has no auth surface. The git host does since the Go
-	// service (qits-3155), which mints the bearer for its events from it.
 	hasNone(t, "idp clients", model.SeedIdpClientApps, "mirror")
 }
 
@@ -1055,7 +988,6 @@ func TestEveryAliasTheTemplatesNeedComesOutOfTheModel(t *testing.T) {
 	values := tokens(t, "prod")
 	// An environment service carries the tier; a platform one has no tier to carry.
 	for key, want := range map[string]string{
-		"ALIAS_SYSTEM":                "prod-qits-system-go",
 		"ALIAS_DEPLOYMENTS_GOSERVICE": "prod-qits-deployments-goservice",
 		"ALIAS_EVENTS_GOSERVICE":      "prod-qits-events-goservice",
 		"ALIAS_IDP":                   "prod-qits-idp-goservice",
@@ -1074,11 +1006,7 @@ func TestEveryAliasTheTemplatesNeedComesOutOfTheModel(t *testing.T) {
 			t.Errorf("no ALIAS_ for %s", app)
 		}
 	}
-	// And it follows the environment name, which the templates cannot. Every alias follows the
-	// environment now. The bus was the example of one that did NOT — it was the bare qits-events
-	// on any tier, because it was on the plane.
 	preprod := tokens(t, "preprod")
-	eq(t, "preprod ALIAS_SYSTEM", preprod["ALIAS_SYSTEM"], "preprod-qits-system-go")
 	eq(t, "preprod ALIAS_EVENTS_GOSERVICE", preprod["ALIAS_EVENTS_GOSERVICE"], "preprod-qits-events-goservice")
 }
 
@@ -1132,7 +1060,7 @@ func TestClientKeysAreTheEnvironmentSpelling(t *testing.T) {
 func TestOnlyDeployablesAndPublishersCarryVersionIdentity(t *testing.T) {
 	e := fixtureEstate(t)
 	for name, want := range map[string]bool{
-		"system": true, "idp": true, "integrations-angular": true, "oci-workspace": true,
+		"idp": true, "integrations-angular": true, "oci-workspace": true,
 		// Pushed, and neither deployed nor pinned at a release: the SPA seed sources and the
 		// editor image.
 		"spa-idp": false, "oci-workspace-editor": false,
@@ -1186,7 +1114,7 @@ func TestTheReservedSlugsAreTheEnvironmentAndEveryServiceLabel(t *testing.T) {
 		"access-mcp-service,artifacts-goservice,certificates,certificates-goservice,deployments,deployments-goservice,dns,edge,egress,egress-goservice,"+
 		"events,events-goservice,githost,githost-goservice,idp,idp-goservice,maintenance,maintenance-goservice,mcp,"+
 		"observability,observability-goservice,orchestrator,orchestrator-goservice,projects,projects-goservice,registry,release,"+
-		"stt,stt-goservice,system,system-go,toggles,toggles-goservice,workspaces,workspaces-goservice")
+		"stt,stt-goservice,toggles,toggles-goservice,workspaces,workspaces-goservice")
 }
 
 // A tier called after a service reserves that label once, not twice — the environment is always

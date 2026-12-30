@@ -254,10 +254,6 @@ func (p *pipelinePhases) seedHealth() engine.Phase {
 			// to warm.
 			{model.WireAlias(model.Events, env) + " (the bus, on qits-net)",
 				pipelineInfallible(get(b.Config.EventsURL() + "/q/health/ready"))},
-			// THE TARGETS' OWNER, in the seed since qits-1547: the localhost target registers with
-			// it before the first release request, and its readiness includes the two databases it
-			// refuses to boot without.
-			{model.WireAlias("system", env) + " (the targets, on qits-net)", b.System.Health},
 			// THE SERVICE PHASE 1 GAINED (qits-889). Nothing in the seed window calls it, but it
 			// is seed-deployed below at its release tag, and a seed-deploy waits on the deployment
 			// row — a seed service that never came up is a cutover with nothing to hand over,

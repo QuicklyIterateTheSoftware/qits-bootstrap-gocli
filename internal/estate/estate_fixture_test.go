@@ -69,6 +69,12 @@ func TestOrderGoldenOnTheEstateFixture(t *testing.T) {
 	if !report.Derived {
 		t.Fatal("no order derived")
 	}
+	if os.Getenv("QITS_GOLDEN_UPDATE") != "" {
+		if err := os.WriteFile("testdata/order-fixture.golden", []byte(report.Text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	if report.Text != string(want) {
 		t.Fatalf("the Go order differs from the Java one\n--- java\n%s\n--- go\n%s", want, report.Text)
 	}
@@ -95,7 +101,7 @@ func TestBootOrderEstateTheDeploysAreTheRepositoriesThatDeclareADeployment(t *te
 	assertSameMembers(t, "deploys", order.Deploys, []string{
 		"nodes-control", "observability-goservice", "idp", "stt-goservice", "projects-goservice", "workspaces-goservice", "events-goservice",
 		"artifacts-goservice", "githost-goservice", "orchestrator-goservice", "maintenance-goservice",
-		"system", "deployments-goservice", "certificates-goservice",
+		"deployments-goservice", "certificates-goservice",
 		// Under its model name (qits-3256).
 		"dns",
 		// Under their model names too (qits-3320, qits-3709, qits-4662).
@@ -130,17 +136,11 @@ func TestBootOrderEstateTheReplaysAreThePushesAnotherRepositoryPinsAtARelease(t 
 		"workspace-godaemon", "oci",
 		// The Go githost's go.mod pins both at a release (qits-3155).
 		"integrations-golib", "eventstream-golib",
-		// The Go workspaces service's go.mod pins it at a release (qits-3354).
-		"system-golib",
 	})
 	// qits/workspace-editor and qits-workspace-editor-image are pinned by nobody (NOT_BUILT: no
 	// consumer since qits-1152), so the editor is pushed only.
 	assertNone(t, "replays", order.Replays, "oci-workspace-editor")
-	// system-runner-godaemon: pinned by the retired Java services alone (qits-4784, qits-4785);
-	// the Go qits-system pins its runner in a file the reader passes by, and the seed pushes that
-	// image to the store itself.
-	// So does it pin its node mirror (qits-5049).
-	assertAll(t, "pushes", order.Pushes, "oci-workspace-editor", "system-runner-godaemon", "mirror-node-godaemon")
+	assertAll(t, "pushes", order.Pushes, "oci-workspace-editor", "mirror-node-godaemon")
 	// Retired (qits-4858, qits-4978, qits-4295, qits-5673): skipped while the wrapper declares them.
 	assertNone(t, "pushes", order.Pushes, "system-runner-daemon", "runner", "runner-javalib",
 		"eventstream", "eventstream-javalib", "userflows", "userflows-javalib",
@@ -172,13 +172,13 @@ func TestBootOrderEstateThePushesAreEveryHostedRepositoryThatIsNoDeploy(t *testi
 var deployPairs = [][2]string{
 	// theDeployerIsLast / every subsequence ending in "deployments-goservice"
 	{"orchestrator-goservice", "deployments-goservice"},
-	{"maintenance-goservice", "deployments-goservice"}, {"system", "deployments-goservice"},
+	{"maintenance-goservice", "deployments-goservice"},
 	// idp second: every later application's tokens are minted by it (the RUNTIME edges)
 	{"idp", "stt-goservice"}, {"idp", "projects-goservice"}, {"idp", "workspaces-goservice"},
 	{"idp", "events-goservice"}, {"idp", "artifacts-goservice"},
 	{"idp", "githost-goservice"},
 	{"idp", "orchestrator-goservice"}, {"idp", "maintenance-goservice"},
-	{"idp", "system"}, {"idp", "deployments-goservice"},
+	{"idp", "deployments-goservice"},
 	{"idp", "certificates-goservice"},
 	{"artifacts-goservice", "githost-goservice"},
 	// artifacts, orchestrator
@@ -186,9 +186,8 @@ var deployPairs = [][2]string{
 	// projects, artifacts, githost, maintenance — each before maintenance
 	{"projects-goservice", "maintenance-goservice"},
 	{"artifacts-goservice", "maintenance-goservice"}, {"githost-goservice", "maintenance-goservice"},
-	// orchestrator, maintenance, system
+	// orchestrator, maintenance
 	{"orchestrator-goservice", "maintenance-goservice"},
-	{"orchestrator-goservice", "system"}, {"maintenance-goservice", "system"},
 }
 
 // droppedDeployPairs is pairs the old tests asserted that the derived order does not keep, each
@@ -256,7 +255,7 @@ func TestBootOrderEstateTheDroppedDeployPairsAreReallyNotKept(t *testing.T) {
 // build downloads qits-system-golib beside the other two, so a bootstrap replays that one too.
 func TestBootOrderEstateTheGoLibrariesReplayBeforeTheGoServices(t *testing.T) {
 	_, _, order := fixtureEstate(t)
-	assertAll(t, "replays", order.Replays, "integrations-golib", "eventstream-golib", "system-golib")
+	assertAll(t, "replays", order.Replays, "integrations-golib", "eventstream-golib")
 	assertAll(t, "deploys", order.Deploys, model.Githost, model.Workspaces)
 	assertNone(t, "deploys", order.Deploys, "integrations-golib", "eventstream-golib", "workspaces",
 		"workspaces-service")

@@ -3,6 +3,8 @@ package platform
 import (
 	"strings"
 	"testing"
+
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 )
 
 // SourceNames has no test class of its own in qits-bootstrap-cli (SeedSiblingsTest reads it
@@ -48,20 +50,19 @@ func TestSourceNamesAreStatedOnlyOnAnotherDomain(t *testing.T) {
 	if got := names.Settings("wohlben.eu"); len(got) != 0 {
 		t.Errorf("on its own domain: %v", got)
 	}
-	if got := names.StackLines("system", "wohlben.eu"); got != "" {
+	if got := names.StackLines(model.Workspaces, "wohlben.eu"); got != "" {
 		t.Errorf("stack lines on its own domain: %q", got)
 	}
 	want := []string{
 		"qits-artifacts-goservice QITS_GO_MODULE_PREFIX",
 		"qits-release QITS_GO_MODULE_PREFIX",
-		"qits-system-go QITS_GO_MODULE_PREFIX",
 		"qits-workspaces-goservice QITS_GO_MODULE_PREFIX",
 		"qits-maintenance-goservice QITS_MAINTENANCE_INTERNAL_GO_PREFIXES",
 	}
 	if got := c1Keys(names.Settings("qits-dev.eu")); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("on another domain: %v", got)
 	}
-	if got := names.StackLines("system", "qits-dev.eu"); got !=
+	if got := names.StackLines(model.Workspaces, "qits-dev.eu"); got !=
 		"\n      # The sources name another domain than this platform's.\n      QITS_GO_MODULE_PREFIX: qits.wohlben.eu" {
 		t.Errorf("stack lines: %q", got)
 	}

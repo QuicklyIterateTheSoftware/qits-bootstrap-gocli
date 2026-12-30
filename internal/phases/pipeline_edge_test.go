@@ -24,7 +24,6 @@ var pipelineTestEdgeDomain = map[string]string{"QITS_DOMAIN": "qits-dev.eu",
 	"QITS_PUBLIC_IP": "203.0.113.7", "QITS_ACME_MODE": "production"}
 
 var pipelineTestEdgePublicNames = []string{
-	"GET https://system.qits.qits-dev.eu/system/api/targets/install.sh",
 	"GET https://idp.qits.qits-dev.eu/idp/token",
 	"GET https://registry.qits.qits-dev.eu/v2/",
 	"GET https://projects.qits.qits-dev.eu/projects/q/health/ready",
@@ -195,9 +194,8 @@ func TestPipelineWithADomainTheGateWaitsForThePublicNamesOverATrustedCertificate
 			}
 			return api.Response{Status: 401}
 		}).
-		Answer(pipelineTestEdgePublicNames[1], 200, "").
-		Answer(pipelineTestEdgePublicNames[2], 405, "").
-		Answer(pipelineTestEdgePublicNames[3], 401, "")
+		Answer(pipelineTestEdgePublicNames[1], 405, "").
+		Answer(pipelineTestEdgePublicNames[2], 401, "")
 	b, _ := pipelineTestEdgeBoot(t, http, pipelineTestEdgeDomain, true)
 
 	if err := pipelineTestEdgeRun(b, (*pipelinePhases).namesReady, &recorder{}); err != nil {
@@ -218,15 +216,14 @@ func TestPipelineWithADomainTheGateWaitsForThePublicNamesOverATrustedCertificate
 func TestPipelineAnEdgeThatNeverServesATrustedCertificateStopsTheBoot(t *testing.T) {
 	http := apitest.New().
 		Answer(pipelineTestEdgePublicNames[0], 0, pipelineTestEdgeUntrusted).
-		Answer(pipelineTestEdgePublicNames[1], 405, "").
-		Answer(pipelineTestEdgePublicNames[2], 404, "").
-		Answer(pipelineTestEdgePublicNames[3], 200, "")
+		Answer(pipelineTestEdgePublicNames[1], 404, "").
+		Answer(pipelineTestEdgePublicNames[2], 200, "")
 	b, _ := pipelineTestEdgeBoot(t, http, pipelineTestEdgeDomain, true)
 
 	err := pipelineTestEdgeRun(b, (*pipelinePhases).namesReady, &recorder{})
 
 	pipelineTestEdgeContains(t, err,
-		"https://system.qits.qits-dev.eu/system/api/targets/install.sh: no answer ("+pipelineTestEdgeUntrusted,
+		"https://idp.qits.qits-dev.eu/idp/token: no answer ("+pipelineTestEdgeUntrusted,
 		// A 404 is a name the edge does not route yet.
 		"https://registry.qits.qits-dev.eu/v2/: 404",
 		"DNS-01")
@@ -434,7 +431,7 @@ func TestPipelineThePrivateHostsAreProbedFromAHelperResolvingThroughTheResolverE
 	}
 	for _, want := range []string{
 		"resolver: qits-dns VIP 10.231.0.5 on qits-private, then 1.1.1.1, 9.9.9.9",
-		"https://system.qits.qits-dev.eu/system/api/targets/install.sh  (through qits-dns)",
+		"https://idp.qits.qits-dev.eu/idp/token  (through qits-dns)",
 	} {
 		if !pipelineTestEdgeAnyLine(pc.logs, want) {
 			t.Errorf("no log line %q in %v", want, pc.logs)
@@ -461,7 +458,7 @@ func TestPipelineA421IsNeverServed(t *testing.T) {
 	err := pipelineTestEdgeRun(b, (*pipelinePhases).namesReady, &recorder{})
 
 	pipelineTestEdgeContains(t, err,
-		"https://system.qits.qits-dev.eu/system/api/targets/install.sh: 421: Misdirected Request")
+		"https://idp.qits.qits-dev.eu/idp/token: 421: Misdirected Request")
 	if b.Addresses.EdgeReady() {
 		t.Error("latched")
 	}

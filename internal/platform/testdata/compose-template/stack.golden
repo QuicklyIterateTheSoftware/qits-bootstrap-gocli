@@ -784,14 +784,13 @@ services:
       # refuses it. DERIVED, NOT WRITTEN: PlatformModel.reservedSlugs builds it from
       # the deployables' own labels, environment first, then the labels sorted, so a
       # rerun writes what the last run wrote.
-      QITS_PROJECTS_RESERVED_SLUGS: prod,access-mcp-service,artifacts-goservice,certificates,certificates-goservice,deployments,deployments-goservice,dns,edge,egress,egress-goservice,events,events-goservice,githost,githost-goservice,idp,idp-goservice,maintenance,maintenance-goservice,mcp,observability,observability-goservice,orchestrator,orchestrator-goservice,projects,projects-goservice,registry,release,stt,stt-goservice,system,system-go,toggles,toggles-goservice,workspaces,workspaces-goservice
+      QITS_PROJECTS_RESERVED_SLUGS: prod,access-mcp-service,artifacts-goservice,certificates,certificates-goservice,deployments,deployments-goservice,dns,edge,egress,egress-goservice,events,events-goservice,githost,githost-goservice,idp,idp-goservice,maintenance,maintenance-goservice,mcp,observability,observability-goservice,orchestrator,orchestrator-goservice,projects,projects-goservice,registry,release,stt,stt-goservice,toggles,toggles-goservice,workspaces,workspaces-goservice
       # ITS PEERS, AT THEIR ALIASES. Unset, the Go service derives
       # https://<app>.qits.<domain> for each, which this seed container does not
       # resolve. Each value is an origin with no path. qits-release is not in the
       # seed: its derived address answers once the train has deployed it.
       QITS_PROJECTS_GITHOST_URL: http://prod-qits-githost-goservice:8080
       QITS_PROJECTS_WORKSPACES_URL: http://prod-qits-workspaces-goservice:8080
-      QITS_PROJECTS_SYSTEM_URL: http://prod-qits-system-go:8080
       QITS_PROJECTS_NODES_URL: http://prod-nodes-control:8080
       QITS_EVENTS_URL: http://prod-qits-events-goservice:8080
       QITS_OBSERVABILITY_URL: http://prod-qits-observability:8080
@@ -814,79 +813,6 @@ services:
     deploy:
       labels:
         qits.platform.deployments.application: "prod:qits-projects-goservice"
-      replicas: 1
-      restart_policy:
-        condition: any
-        delay: 5s
-
-  # THE TARGETS' OWNER, in the seed since 2026-10-23 (qits-1547) BECAUSE EVERY RUN IS A LEASE.
-  # A CI run is one lease on a qits-system target since the CI step of epic qits-1481, so
-  # the first release replay of a bootstrap runs on this host's target or nowhere — and
-  # the target registers with this service. It is deployed again at its own place in the
-  # train, from its release run's image, like every seed service.
-  #
-  # The SECOND holder of the host's docker socket in this file, after the deployer, on
-  # the same terms: the base system panels read the daemon (`docker info`, the swarm
-  # lists, this node's containers) and the admin console's terminals exec into it.
-  #
-  # The Go service qits-system-goservice since qits-4784, application qits-system-go.
-  prod-qits-system-go:
-    image: qits/system:latest
-    # The socket group as the PRIMARY group, the deployer's spelling for the same
-    # reason: `group_add` is not a stack-file key. The successor gets --group-add.
-    user: "1001:988"
-    environment:
-      # TWO STORES, TWO TRIPLES — the targets module's rows (target, lease, work_volume)
-      # and the eventstream outbox it publishes TargetLeaseChanged through. SPELLED HERE,
-      # AND ONLY HERE: the seed stack starts this container before any deployer exists.
-      # Every deployment after this one is handed the same six by qits-deployments, from
-      # `resources: postgresql:db:qits_system,
-      # postgresql:eventstream:qits_system_eventstream, idp:client`.
-      QITS_RESOURCE_DB_URL: jdbc:postgresql://prod-qits-oci-postgresql-private:5432/qits_system
-      QITS_RESOURCE_DB_USERNAME: qits_system
-      QITS_RESOURCE_DB_PASSWORD: "5a5a5a5a5a5a5a5a"
-      QITS_RESOURCE_EVENTSTREAM_URL: jdbc:postgresql://prod-qits-oci-postgresql-private:5432/qits_system_eventstream
-      QITS_RESOURCE_EVENTSTREAM_USERNAME: qits_system_eventstream
-      QITS_RESOURCE_EVENTSTREAM_PASSWORD: "a5a5a5a5a5a5a5a5"
-      QITS_EVENTS_URL: http://prod-qits-events-goservice:8080
-      QITS_AUTH_MACHINE_REQUIRED: "true"
-      # ITS OWN IDP CLIENT, as the resource triple. The targets module commissions every
-      # target's credentials with it (kinds target-runner and target-runner-registration),
-      # so without it the localhost target's create answers 503 and nothing runs.
-      QITS_RESOURCE_IDP_URL: http://prod-qits-idp-goservice:8080/idp
-      QITS_RESOURCE_IDP_CLIENT_ID: prod-qits-system-go
-      QITS_RESOURCE_IDP_CLIENT_SECRET: "secret-prod-qits-system-go"
-      # This service writes its own docker config.json under /tmp/qits-docker from its
-      # QITS_RESOURCE_IDP_CLIENT_ID/_SECRET pair above at boot (qits-2266), so a
-      # refused pull names the service that was refused.
-      #
-      # QITS_DOMAIN (the SEED_DOMAIN fragment) is what the targets module composes every
-      # public address a target is told from — system.qits.<domain>, registry.qits.<domain>
-      # — and QITS_ENVIRONMENT is the tier it belongs to. The addresses of qits-projects
-      # and qits-egress stay derived from the domain: only the deployed
-      # service has targets, and it resolves those names.
-      # THE PLATFORM'S DOMAIN, STATED ONCE AND DERIVED FROM EVERYWHERE — origins,
-      # allow-lists, cookie parent, rp id, ACME domain, each worked out by the
-      # service itself. TWO WRITERS, like QITS_ENVIRONMENT: qits-deployments writes
-      # it into every container it deploys, and this file writes it for the seed
-      # services, which start before any deployer exists.
-      QITS_DOMAIN: qits-dev.eu
-      # WHICH TIER THIS APPLICATION BELONGS TO. Every application has one:
-      # the deployer keys each resource row by this value, and a row written
-      # without it is keyed null — which the unique index treats as ONE row
-      # however many applications share it. That was the platform plane's
-      # shape and it is gone; the line is unconditional so it cannot return.
-      QITS_ENVIRONMENT: prod
-    # Both `binds:` of its deployments.yml. The cgroup tree is what it samples every
-    # service container's memory from.
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /sys/fs/cgroup:/qits/host-cgroup:ro
-    # Private, so on qits-private as well — see qits-idp's block above.
-    networks: [qits-net, qits-private]
-    deploy:
-      labels:
-        qits.platform.deployments.application: "prod:qits-system-go"
       replicas: 1
       restart_policy:
         condition: any
@@ -923,7 +849,6 @@ services:
       # appends /system, /projects, /git and /events itself. QITS_CI_URL stays
       # unset: qits-ci is retired (qits-3382), so the derived default is as good as
       # any alias.
-      QITS_SYSTEM_URL: http://prod-qits-system-go:8080
       QITS_WORKSPACES_NODES_URL: http://prod-nodes-control:8080
       QITS_PROJECTS_URL: http://prod-qits-projects-goservice:8080
       QITS_GITHOST_URL: http://prod-qits-githost-goservice:8080

@@ -42,8 +42,8 @@ func TestPipelineAColdPlatformGetsTheSeedImageDeployedAtItsReleaseTagThroughTheM
 	http := apitest.New()
 	http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
 		if posted {
-			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
-				pipelineTestEnvRelease, "ACTIVE", "prod-qits-system-go.1"))
+			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-projects-goservice",
+				pipelineTestEnvRelease, "ACTIVE", "prod-qits-projects-goservice.1"))
 		}
 		return pipelineTestEnvDeploymentsOf()
 	})
@@ -59,7 +59,7 @@ func TestPipelineAColdPlatformGetsTheSeedImageDeployedAtItsReleaseTagThroughTheM
 	temp = dir
 	pc := &recorder{}
 
-	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), pc); err != nil {
+	if err := newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), pc); err != nil {
 		t.Fatal(err)
 	}
 
@@ -77,8 +77,8 @@ func TestPipelineAColdPlatformGetsTheSeedImageDeployedAtItsReleaseTagThroughTheM
 	if n := pipelineTestEnvCount(http, pipelineTestEnvDoor); n != 1 {
 		t.Errorf("door posted %d times", n)
 	}
-	want := `{"repoId":"` + pipelineTestEnvStorageID + `","projectId":"qits","repoName":"qits-system-goservice",` +
-		`"application":"qits-system-go","version":"` + pipelineTestEnvRelease + `"}`
+	want := `{"repoId":"` + pipelineTestEnvStorageID + `","projectId":"qits","repoName":"qits-projects-goservice",` +
+		`"application":"qits-projects-goservice","version":"` + pipelineTestEnvRelease + `"}`
 	if got := http.Bodies[pipelineTestEnvDoor]; got != want {
 		t.Errorf("door body %s", got)
 	}
@@ -87,7 +87,7 @@ func TestPipelineAColdPlatformGetsTheSeedImageDeployedAtItsReleaseTagThroughTheM
 		t.Errorf("authorization %q", got)
 	}
 	if len(recordedAtTheDoor) != 1 || !strings.Contains(recordedAtTheDoor[0],
-		"SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestEnvRelease) {
+		"SEED_DEPLOYED_QITS_PROJECTS_GOSERVICE="+pipelineTestEnvRelease) {
 		t.Errorf("recorded at the door: %v", recordedAtTheDoor)
 	}
 	if pipelineTestEnvWarned(pc) {
@@ -104,12 +104,12 @@ func TestPipelineAColdPlatformGetsTheSeedImageDeployedAtItsReleaseTagThroughTheM
 // An application already live at this version was not put there by a seed deploy — it runs a
 // release. Nothing is handed over, and nothing is recorded: the train must not redeploy it.
 func TestPipelineAnApplicationAlreadyLiveAtItsReleaseIsNeitherDeployedNorRecorded(t *testing.T) {
-	runner := pipelineTestEnvDeployDocker([]string{"prod-qits-system-go.1.abc|Up 3 hours (healthy)"})
+	runner := pipelineTestEnvDeployDocker([]string{"prod-qits-projects-goservice.1.abc|Up 3 hours (healthy)"})
 	http := apitest.New().Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf(
-		pipelineTestEnvRow("d-0", "qits-system-go", pipelineTestEnvRelease, "ACTIVE", "prod-qits-system-go.1.abc")).Body)
+		pipelineTestEnvRow("d-0", "qits-projects-goservice", pipelineTestEnvRelease, "ACTIVE", "prod-qits-projects-goservice.1.abc")).Body)
 	b, temp := pipelineTestEnvDeployBoot(t, runner, http, nil)
 
-	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{}); err != nil {
+	if err := newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), &recorder{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -130,8 +130,8 @@ func TestPipelineAHandStartedServiceIsNotTakenForItsDeployment(t *testing.T) {
 		live     bool
 		err      string
 	}{
-		{proctest.OK("prod-qits-system-go"), false, ""},
-		{proctest.OK("prod-qits-system-go", "prod-nodes-control"), true, ""},
+		{proctest.OK("prod-qits-projects-goservice"), false, ""},
+		{proctest.OK("prod-qits-projects-goservice", "prod-nodes-control"), true, ""},
 		{proctest.Failed("Cannot connect to the Docker daemon"), false, "Cannot connect"},
 	} {
 		runner := proctest.NewScripted(func(argv []string) proc.ProcessResult {
@@ -153,20 +153,20 @@ func TestPipelineAHandStartedServiceIsNotTakenForItsDeployment(t *testing.T) {
 
 // The swarm driver's row names the service, and docker lists its task (qits-4839).
 func TestPipelineAServiceAlreadyLiveAtItsReleaseIsNotDeployedAgain(t *testing.T) {
-	for _, task := range []string{"prod-qits-system-go.1.abc|Up 3 hours (healthy)",
-		"prod-qits-system-go-other.1.abc|Up 3 hours (healthy)"} {
+	for _, task := range []string{"prod-qits-projects-goservice.1.abc|Up 3 hours (healthy)",
+		"prod-qits-projects-goservice-other.1.abc|Up 3 hours (healthy)"} {
 		http := apitest.New().Answer(pipelineTestEnvDoor, 202, "")
 		http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
 			id := "d-0"
 			if pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
 				id = "d-1"
 			}
-			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow(id, "qits-system-go", pipelineTestEnvRelease,
-				"ACTIVE", "prod-qits-system-go"))
+			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow(id, "qits-projects-goservice", pipelineTestEnvRelease,
+				"ACTIVE", "prod-qits-projects-goservice"))
 		})
 		b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker([]string{task}), http, nil)
 
-		if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{}); err != nil {
+		if err := newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), &recorder{}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -184,7 +184,7 @@ func TestPipelineADeployerThatDoesNotListIsHandedNothing(t *testing.T) {
 			Answer(pipelineTestEnvDoor, 202, "")
 		b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
 
-		err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{})
+		err := newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), &recorder{})
 		if err == nil || !strings.Contains(err.Error(), "did not list its deployments") {
 			t.Errorf("%d %q: error %v", unsaid.Status, unsaid.Body, err)
 		}
@@ -216,8 +216,8 @@ func TestPipelineADoorThatRefusesStopsTheBoot(t *testing.T) {
 		Answer(pipelineTestEnvDoor, 403, "qits:system required")
 	b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http, nil)
 
-	err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{})
-	if err == nil || !strings.Contains(err.Error(), "qits-system-go "+pipelineTestEnvRelease) ||
+	err := newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), &recorder{})
+	if err == nil || !strings.Contains(err.Error(), "qits-projects-goservice "+pipelineTestEnvRelease) ||
 		!strings.Contains(err.Error(), "403") {
 		t.Errorf("error %v", err)
 	}
@@ -230,7 +230,7 @@ func TestPipelineASeedDeploymentThatDoesNotLandStopsTheBoot(t *testing.T) {
 		http := apitest.New().Answer(pipelineTestEnvDoor, 202, "")
 		http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
 			if pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
-				return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-system-go",
+				return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-1", "qits-projects-goservice",
 					pipelineTestEnvRelease, status, "c.1"))
 			}
 			return pipelineTestEnvDeploymentsOf()
@@ -238,7 +238,7 @@ func TestPipelineASeedDeploymentThatDoesNotLandStopsTheBoot(t *testing.T) {
 		b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http,
 			map[string]string{"QITS_DEPLOY_TIMEOUT": "PT0.05S"})
 
-		err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{})
+		err := newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), &recorder{})
 		if err == nil {
 			t.Fatalf("%s: no error", status)
 		}
@@ -246,7 +246,7 @@ func TestPipelineASeedDeploymentThatDoesNotLandStopsTheBoot(t *testing.T) {
 		if status == "FAILED" {
 			want = "DEPLOY FAILED"
 		}
-		if !strings.HasPrefix(err.Error(), "the seed deployment of qits-system-go "+pipelineTestEnvRelease) ||
+		if !strings.HasPrefix(err.Error(), "the seed deployment of qits-projects-goservice "+pipelineTestEnvRelease) ||
 			!strings.Contains(err.Error(), want) ||
 			!strings.Contains(err.Error(), "Start the bootstrap again to resume") {
 			t.Errorf("%s: %v", status, err)
@@ -259,7 +259,7 @@ func TestPipelineASeedDeploymentThatDoesNotLandStopsTheBoot(t *testing.T) {
 func TestPipelineASeedDeploymentSaysWhatNodesControlHoldsAgainstIt(t *testing.T) {
 	for _, c := range []struct{ status, detail, want, not string }{
 		{"QUEUED", "[waiting for nodes-control: node-away]", "Start the bootstrap again to resume", "Mend that cause"},
-		{"FAILED", "nodes-control would not take the successor of qits_prod-qits-system-go, so it was not removed: no-space",
+		{"FAILED", "nodes-control would not take the successor of qits_prod-qits-projects-goservice, so it was not removed: no-space",
 			"runs on. Mend that cause first", "Start the bootstrap again to resume"},
 	} {
 		http := apitest.New().Answer(pipelineTestEnvDoor, 202, "")
@@ -267,12 +267,12 @@ func TestPipelineASeedDeploymentSaysWhatNodesControlHoldsAgainstIt(t *testing.T)
 			if !pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
 				return pipelineTestEnvDeploymentsOf()
 			}
-			return api.Response{Status: 200, Body: `{"deployments":[{"id":"d-1","applicationName":"qits-system-go","version":"` +
+			return api.Response{Status: 200, Body: `{"deployments":[{"id":"d-1","applicationName":"qits-projects-goservice","version":"` +
 				pipelineTestEnvRelease + `","status":"` + c.status + `","detail":"` + c.detail + `"}]}`}
 		})
 		b, _ := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker(nil), http,
 			map[string]string{"QITS_DEPLOY_TIMEOUT": "PT0.05S"})
-		err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), &recorder{})
+		err := newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), &recorder{})
 		if err == nil || !strings.Contains(err.Error(), c.detail) || !strings.Contains(err.Error(), c.want) ||
 			strings.Contains(err.Error(), c.not) {
 			t.Errorf("%s: %v", c.status, err)
@@ -313,12 +313,12 @@ func TestPipelineASeedDeploymentThatLostItsCopyNamesTheWayOut(t *testing.T) {
 // A rerun after the train: a newer release is live, and the seed does not replace it.
 func TestPipelineASeedIsNotHandedOverWhenANewerReleaseIsLive(t *testing.T) {
 	http := apitest.New().Answer(pipelineTestEnvDeployments, 200, pipelineTestEnvDeploymentsOf(
-		pipelineTestEnvRow("d-9", "qits-system-go", "2099.101.1", "ACTIVE", "prod-qits-system-go")).Body)
+		pipelineTestEnvRow("d-9", "qits-projects-goservice", "2099.101.1", "ACTIVE", "prod-qits-projects-goservice")).Body)
 	b, temp := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker([]string{
-		"prod-qits-system-go.1.abc|qits/qits-system-go:2099.101.1@sha256:abc|Up 3 hours (healthy)"}), http, nil)
+		"prod-qits-projects-goservice.1.abc|qits/qits-projects-goservice:2099.101.1@sha256:abc|Up 3 hours (healthy)"}), http, nil)
 	pc := &recorder{}
 
-	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), pc); err != nil {
+	if err := newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), pc); err != nil {
 		t.Fatal(err)
 	}
 
@@ -339,20 +339,20 @@ func TestPipelineASeedIsNotHandedOverWhenANewerReleaseIsLive(t *testing.T) {
 func TestPipelineAfterUnwrapANewerRowWithoutItsServiceGetsTheSeedHandedOver(t *testing.T) {
 	http := apitest.New().Answer(pipelineTestEnvDoor, 202, "")
 	http.AnswerWith(pipelineTestEnvDeployments, func() api.Response {
-		newer := pipelineTestEnvRow("d-9", "qits-system-go", "2099.101.1", "ACTIVE", "prod-qits-system-go")
+		newer := pipelineTestEnvRow("d-9", "qits-projects-goservice", "2099.101.1", "ACTIVE", "prod-qits-projects-goservice")
 		if pipelineTestEnvCalled(http, pipelineTestEnvDoor) {
-			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-10", "qits-system-go",
-				pipelineTestEnvRelease, "ACTIVE", "prod-qits-system-go"), newer)
+			return pipelineTestEnvDeploymentsOf(pipelineTestEnvRow("d-10", "qits-projects-goservice",
+				pipelineTestEnvRelease, "ACTIVE", "prod-qits-projects-goservice"), newer)
 		}
 		return pipelineTestEnvDeploymentsOf(newer)
 	})
 	// Another version's task, and the newer one's name with no serving status, are no proof.
 	b, temp := pipelineTestEnvDeployBoot(t, pipelineTestEnvDeployDocker([]string{
-		"prod-qits-system-go.1.abc|qits/qits-system-go:2026.1.1|Up 3 hours (healthy)",
-		"prod-qits-system-go.1.def|qits/qits-system-go:2099.101.1|Restarting (1) 4 seconds ago"}), http, nil)
+		"prod-qits-projects-goservice.1.abc|qits/qits-projects-goservice:2026.1.1|Up 3 hours (healthy)",
+		"prod-qits-projects-goservice.1.def|qits/qits-projects-goservice:2099.101.1|Restarting (1) 4 seconds ago"}), http, nil)
 	pc := &recorder{}
 
-	if err := newPipelinePhases(b).seedDeploy("system").Action(context.Background(), pc); err != nil {
+	if err := newPipelinePhases(b).seedDeploy(model.Projects).Action(context.Background(), pc); err != nil {
 		t.Fatal(err)
 	}
 
@@ -362,7 +362,7 @@ func TestPipelineAfterUnwrapANewerRowWithoutItsServiceGetsTheSeedHandedOver(t *t
 	if got := http.Bodies[pipelineTestEnvDoor]; !strings.Contains(got, `"version":"`+pipelineTestEnvRelease+`"`) {
 		t.Errorf("door body %s", got)
 	}
-	if !strings.Contains(pipelineTestEnvRecordedState(t, temp), "SEED_DEPLOYED_QITS_SYSTEM_GO="+pipelineTestEnvRelease) {
+	if !strings.Contains(pipelineTestEnvRecordedState(t, temp), "SEED_DEPLOYED_QITS_PROJECTS_GOSERVICE="+pipelineTestEnvRelease) {
 		t.Error("not recorded")
 	}
 	if !pipelineTestTrainLogged(pc, "ACTIVE row at 2099.101.1 but its service is gone") {
@@ -583,11 +583,11 @@ func TestPipelineTheNamesAreWrittenForTheSeedServicesBeforeTheFirstDeployment(t 
 
 	want := []string{"idp.qits.qits-dev.eu", "certificates.qits.qits-dev.eu",
 		"projects.qits.qits-dev.eu", "workspaces.qits.qits-dev.eu",
-		"events.qits.qits-dev.eu", "githost.qits.qits-dev.eu", "system.qits.qits-dev.eu"}
+		"events.qits.qits-dev.eu", "githost.qits.qits-dev.eu"}
 	if strings.Join(asked, ",") != strings.Join(want, ",") {
 		t.Errorf("asked %v", asked)
 	}
-	if n := pipelineTestEnvCount(http, "POST "+pipelineTestEnvZone); n != 7 {
+	if n := pipelineTestEnvCount(http, "POST "+pipelineTestEnvZone); n != 6 {
 		t.Errorf("%d writes", n)
 	}
 	if !pipelineTestEnvLogged(pc, "", "release.qits waits for its deployment") {

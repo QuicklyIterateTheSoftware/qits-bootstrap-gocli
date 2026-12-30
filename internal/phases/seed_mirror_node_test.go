@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/engine"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 )
 
 // WHICH NODE MIRROR THE BOOT BUILDS IS WHAT THE MIRROR_NODE LINE OF qits-system NAMES (qits-5049): a
@@ -104,7 +105,7 @@ func TestSeedMirrorNodeThePinnedMirrorIsPushed(t *testing.T) {
 func TestSeedMirrorNodeAMainAheadOfTheReleaseNeedsBoth(t *testing.T) {
 	w := seedWsAnEstateWhoseMainsPinOlderImages(t)
 	w.pinMirror(t, seedWsNew, SeedMirrorNodeImage+":"+seedWsNew)
-	if result := w.boot.Git.CheckoutDetached(context.Background(), w.boot.State.RepoDir("system"), seedWsOld, nil); !result.OK() {
+	if result := w.boot.Git.CheckoutDetached(context.Background(), w.boot.State.RepoDir(model.NodesControl), seedWsOld, nil); !result.OK() {
 		t.Fatal(result.TailText(3))
 	}
 	pins, err := newSeedPhases(w.boot).mirrorNodePins(context.Background())
@@ -131,29 +132,29 @@ func TestSourcesTheNodeMirrorIsCheckedBeforeAnythingIsBuilt(t *testing.T) {
 			[]string{"qits-mirror-node-daemon", "qits-mirror-node-godaemon"}, nil},
 		{"a wrapper without the mirror", "qits/qits-mirror-node-go", nil,
 			[]string{"qits/qits-mirror-node-go:" + seedPreRelease, "qits-mirror-node-godaemon", "declares no such submodule"}},
-		{"a qits-system that pins the Java mirror", "qits/qits-mirror-node",
+		{"a nodes-control that pins the Java mirror", "qits/qits-mirror-node",
 			[]string{"qits-mirror-node-daemon", "qits-mirror-node-godaemon"},
 			[]string{"qits/qits-mirror-node:" + seedPreRelease, "the Java mirror qits/qits-mirror-node is retired"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			b := seedPreWrapper(t, false, "qits/qits-system-runner-go")
+			b := seedPreWrapper(t, false)
 			for _, repository := range test.declared {
 				seedPreSubmodule(t, b, repository, map[string]string{"a": "a"})
 			}
-			system := b.State.WrapperCheckout("system")
-			pins := filepath.Join(system, SeedSystemPinsFile)
-			content, err := os.ReadFile(pins)
-			if err != nil {
+			nodes := filepath.Join(b.State.WrapperDir, "services", "nodes-control-goservice")
+			pins := filepath.Join(nodes, SeedSystemPinsFile)
+			if err := os.MkdirAll(filepath.Dir(pins), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(pins, append(content, (line+test.image+":"+seedPreRelease+"\n")...), 0o644); err != nil {
+			if err := os.WriteFile(pins, []byte(line+test.image+":"+seedPreRelease+"\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			seedPreGit(t, system, "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qam", "y")
-			seedPreGit(t, system, "tag", "-f", seedPreRelease)
+			seedPreGit(t, nodes, "add", ".")
+			seedPreGit(t, nodes, "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "y")
+			seedPreGit(t, nodes, "tag", "-f", seedPreRelease)
 
 			recorded := &recorder{}
-			err = newSeedPhases(b).sources().Action(context.Background(), recorded)
+			err := newSeedPhases(b).sources().Action(context.Background(), recorded)
 			if test.has == nil {
 				if err != nil {
 					t.Fatal(err)

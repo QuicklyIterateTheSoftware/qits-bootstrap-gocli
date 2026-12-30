@@ -512,13 +512,6 @@ func (s *seedPhases) sources() engine.Phase {
 					pc.Log(fmt.Sprintf("  %-26s %s  (%s)", repo, b.Git.ShortHead(ctx, target), identity))
 				}
 			}
-			// Asked here, before anything is built: a runner nobody builds would otherwise stop the
-			// boot an hour later.
-			runner, err := seedSystemRunnerVersion(b)
-			if err != nil {
-				return err
-			}
-			pc.Log("  qits-system pins the runner " + seedImage(SeedSystemRunnerImage, runner))
 			if err := s.checkMirrorNodePins(ctx, pc, sourceRepos); err != nil {
 				return err
 			}

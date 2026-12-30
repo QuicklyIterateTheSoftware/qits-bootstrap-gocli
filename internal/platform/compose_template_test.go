@@ -53,8 +53,6 @@ func c1Tokens(t *testing.T) *TokenValues {
 		{"PG_PROJECTS_EVENTSTREAM_PASSWORD", "abcdabcdabcdabcd"},
 		{"PG_CERTIFICATES_PASSWORD", "c4c4c4c4c4c4c4c4"},
 		{"PG_CERTIFICATES_EVENTSTREAM_PASSWORD", "4c4c4c4c4c4c4c4c"},
-		{"PG_SYSTEM_PASSWORD", "5a5a5a5a5a5a5a5a"},
-		{"PG_SYSTEM_EVENTSTREAM_PASSWORD", "a5a5a5a5a5a5a5a5"},
 		{"PG_WORKSPACES_PASSWORD", "c3c3c3c3c3c3c3c3"},
 		{"PG_WORKSPACES_EVENTSTREAM_PASSWORD", "3c3c3c3c3c3c3c3c"},
 		// The idp derives its own issuer from QITS_DOMAIN now (qits-730); IDP_DIAL is still what
@@ -100,7 +98,6 @@ func c1Tokens(t *testing.T) *TokenValues {
 func c1SourceNameTokens(names SourceNames, domain string) *TokenValues {
 	values := NewTokenValues()
 	values.Put("SOURCE_NAMES_ARTIFACTS_GOSERVICE", names.StackLines(model.Artifacts, domain))
-	values.Put("SOURCE_NAMES_SYSTEM", names.StackLines("system", domain))
 	values.Put("SOURCE_NAMES_WORKSPACES_GOSERVICE", names.StackLines(model.Workspaces, domain))
 	values.Put("SOURCE_NAMES_PROJECTS_GOSERVICE", names.StackLines(model.Projects, domain))
 	return values
@@ -181,7 +178,6 @@ var c1SeedDatabases = []string{
 	"qits_githost_goservice", "qits_githost_goservice_eventstream",
 	"qits_projects_goservice", "qits_projects_goservice_eventstream",
 	"qits_certificates_goservice", "qits_certificates_goservice_eventstream",
-	"qits_system", "qits_system_eventstream",
 	"qits_workspaces_goservice", "qits_workspaces_goservice_eventstream",
 }
 
@@ -189,17 +185,18 @@ var c1SeedDatabases = []string{
 // testdata/compose-template/template.golden is ComposeTemplate.compose(Map.of()) of
 // qits-bootstrap-cli at c5916e0, written by that class compiled on its own.
 func TestComposeTemplateIsTheJavaTemplate(t *testing.T) {
-	if got, want := ComposeTemplate(NewTokenValues()), c1Golden(t, "testdata/compose-template/template.golden"); got != want {
+	got := ComposeTemplate(NewTokenValues())
+	if os.Getenv("QITS_GOLDEN_UPDATE") != "" {
+		if err := os.WriteFile("testdata/compose-template/template.golden", []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if want := c1Golden(t, "testdata/compose-template/template.golden"); got != want {
 		t.Fatalf("the template differs from the Java one (%d bytes against %d)", len(got), len(want))
 	}
 }
 
-// TestComposeTemplateRendersTheJavaStackByteForByte is the canonical fixture's stack file, byte for
-// byte as the Java class renders the same values: testdata/compose-template/stack.golden is
-// ComposeTemplate.compose of the values testdata/compose-template/tokens.bin holds (key NUL value
-// NUL, in order), and stack-only.golden its ComposeTemplate.only of the three services below.
-// Write tokens.bin again with QITS_C1_WRITE_TOKENS=1 and render both with the Java class when
-// the fixture changes.
 func TestComposeTemplateRendersTheJavaStackByteForByte(t *testing.T) {
 	values := c1Tokens(t)
 	var dump strings.Builder
@@ -207,7 +204,8 @@ func TestComposeTemplateRendersTheJavaStackByteForByte(t *testing.T) {
 		value, _ := values.Get(key)
 		dump.WriteString(key + "\x00" + value + "\x00")
 	}
-	if os.Getenv("QITS_C1_WRITE_TOKENS") != "" {
+	update := os.Getenv("QITS_C1_WRITE_TOKENS") != "" || os.Getenv("QITS_GOLDEN_UPDATE") != ""
+	if update {
 		if err := os.WriteFile("testdata/compose-template/tokens.bin", []byte(dump.String()), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -216,11 +214,20 @@ func TestComposeTemplateRendersTheJavaStackByteForByte(t *testing.T) {
 		t.Fatal("the fixture's values moved: write tokens.bin again and render the goldens with the Java class")
 	}
 	stack := ComposeTemplate(values)
+	only := ComposeTemplateOnly(stack, []string{c1Env + "-qits-idp-goservice",
+		model.WireAlias(model.Projects, c1Env), model.WireAlias(model.PrivatePostgres, c1Env)})
+	if update {
+		if err := os.WriteFile("testdata/compose-template/stack.golden", []byte(stack), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile("testdata/compose-template/stack-only.golden", []byte(only), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	if want := c1Golden(t, "testdata/compose-template/stack.golden"); stack != want {
 		t.Fatalf("the stack differs from the Java one (%d bytes against %d)", len(stack), len(want))
 	}
-	only := ComposeTemplateOnly(stack, []string{c1Env + "-qits-idp-goservice",
-		model.WireAlias("system", c1Env), model.WireAlias(model.PrivatePostgres, c1Env)})
 	if want := c1Golden(t, "testdata/compose-template/stack-only.golden"); only != want {
 		t.Fatalf("the subset differs from the Java one (%d bytes against %d)", len(only), len(want))
 	}
@@ -282,9 +289,6 @@ func TestComposeTemplateEverySeedServiceIsHandedItsOwnIdpClientAndTheIdpItsSeedP
 		// qits-certificates-goservice joined the seed stack with qits-3708 (replacing Java
 		// qits-certificates).
 		c1Env + "-qits-certificates-goservice",
-		// qits-system joined on 2026-10-23 (qits-1547): its targets module commissions every
-		// target's credentials with this client.
-		c1Env + "-qits-system-go",
 		// qits-workspaces joined on 2026-10-30 (qits-889): its deployments.yml declares
 		// idp:client, and every peer call it makes carries a bearer minted from it. The Go service
 		// since qits-3354, under its own application.
@@ -394,7 +398,7 @@ func TestComposeTemplateEverySeedServiceAnswersToExactlyItsOwnName(t *testing.T)
 	}
 	// No seed service is public any more: the edge, the one that was, is retired (qits-3273).
 	c1NotContains(t, "compose", compose, "\n  "+c1Env+"-qits-edge:\n")
-	c1Contains(t, "system", c1ServiceBlock(t, compose, c1Env+"-qits-system-go"),
+	c1Contains(t, "projects", c1ServiceBlock(t, compose, c1Env+"-qits-projects-goservice"),
 		"networks: [qits-net, qits-private]")
 }
 
@@ -674,7 +678,7 @@ func TestComposeTemplateTheDeployerIsToldWhichTierItBelongsTo(t *testing.T) {
 	// plane left for such a row to hang off.
 	e := c1Estate(t)
 	tokens := model.ModelTokenMap(c1Env, e.Repos(), e.Deploys())
-	for _, key := range []string{"TIER_ENV_DEPLOYMENTS_GOSERVICE", "TIER_ENV_SYSTEM"} {
+	for _, key := range []string{"TIER_ENV_DEPLOYMENTS_GOSERVICE", "TIER_ENV_PROJECTS_GOSERVICE"} {
 		if !strings.HasSuffix(tokens[key], "      QITS_ENVIRONMENT: prod") {
 			t.Errorf("%s = %q", key, tokens[key])
 		}
@@ -736,24 +740,6 @@ func TestComposeTemplateNoServiceIsToldAnAudience(t *testing.T) {
 			t.Errorf("a setting names an audience: %s", line)
 		}
 	}
-	c1Contains(t, "system", c1ServiceBlock(t, compose, c1Env+"-qits-system-go"),
-		"QITS_AUTH_MACHINE_REQUIRED: \"true\"")
-}
-
-// What the Go qits-system reads, and nothing of the Java one (qits-4784): the issuer is where its
-// idp triple points, the glances image is its own pin, and it samples every service container's
-// memory from the host's cgroup tree.
-func TestComposeTemplateTheSeedSystemIsTheGoServiceWithWhatItReads(t *testing.T) {
-	block := c1ServiceBlock(t, c1Compose(t), c1Env+"-qits-system-go")
-	for _, line := range c1Settings(block) {
-		if strings.Contains(line, "QUARKUS_") || strings.Contains(line, "QITS_SYSTEM_GLANCES_IMAGE_VERSION") {
-			t.Errorf("the Go qits-system is told a Java setting: %s", line)
-		}
-	}
-	c1Contains(t, "system", block, "QITS_RESOURCE_IDP_URL: http://prod-qits-idp-goservice:8080/idp",
-		"QITS_RESOURCE_IDP_CLIENT_ID: prod-qits-system-go", "QITS_ENVIRONMENT: prod",
-		"QITS_DOMAIN: "+c1Domain, "- /var/run/docker.sock:/var/run/docker.sock",
-		"- /sys/fs/cgroup:/qits/host-cgroup:ro")
 }
 
 // What the Go idp needs while no platform name resolves (qits-4785): the bus and its own endpoints
@@ -835,9 +821,6 @@ func TestComposeTemplateThePullersAreHandedTheirOwnCredentialOnTheSeed(t *testin
 	c1Contains(t, "deployments", c1ServiceBlock(t, compose, c1Env+"-qits-deployments-goservice"),
 		"QITS_RESOURCE_IDP_CLIENT_ID: "+c1Env+"-qits-deployments-goservice",
 		"QITS_RESOURCE_IDP_CLIENT_SECRET: \"secret-"+c1Env+"-qits-deployments-goservice\"")
-	c1Contains(t, "system", c1ServiceBlock(t, compose, c1Env+"-qits-system-go"),
-		"QITS_RESOURCE_IDP_CLIENT_ID: prod-qits-system-go",
-		"QITS_RESOURCE_IDP_CLIENT_SECRET: \"secret-prod-qits-system-go\"")
 }
 
 // NOT ONE COMPOSED HOSTNAME IS HANDED TO A SERVICE, and this is the assertion that says so. These
@@ -926,12 +909,8 @@ func TestComposeTemplateEverySeedServiceIsToldTheDomainTheBootstrapStartsItWith(
 func TestComposeTemplateNoPullerIsGivenADockerConfigVolume(t *testing.T) {
 	compose := c1Compose(t)
 	deployer := c1ServiceBlock(t, compose, c1Env+"-qits-deployments-goservice")
-	system := c1ServiceBlock(t, compose, c1Env+"-qits-system-go")
 
 	c1NotContains(t, "deployments", deployer, "DOCKER_CONFIG", "qits-deployments-config")
-	// The socket stays.
-	c1NotContains(t, "system", system, "DOCKER_CONFIG", "qits-system-config")
-	c1Contains(t, "system", system, "- /var/run/docker.sock:/var/run/docker.sock")
 	// No volume declaration for any of them, anywhere in the file.
 	c1NotContains(t, "compose", compose, "qits-deployments-config:", "qits-containers-config:",
 		"qits-system-config:", "/work/config")
@@ -1214,7 +1193,6 @@ func TestComposeTemplateTheSeedProjectsServiceIsTheGoServiceWithItsTwoStores(t *
 		"QITS_RESOURCE_IDP_CLIENT_SECRET: \"secret-"+c1Env+"-qits-projects-goservice\"",
 		"QITS_PROJECTS_GITHOST_URL: http://"+c1Env+"-qits-githost-goservice:8080",
 		"QITS_PROJECTS_WORKSPACES_URL: http://"+c1Env+"-qits-workspaces-goservice:8080",
-		"QITS_PROJECTS_SYSTEM_URL: http://"+c1Env+"-qits-system-go:8080",
 		"QITS_EVENTS_URL: http://"+c1Env+"-qits-events-goservice:8080",
 		"networks: [qits-net, qits-private]",
 		// Event names with no prefix, as the deployment settings say.
@@ -1301,8 +1279,8 @@ func TestComposeTemplateTheEnvironmentNameReachesEveryGeneratedAddress(t *testin
 	// A seed service's own client id follows the tier. The deployer is told no registry vhost any
 	// more — it derives registry.qits.<domain> itself, from QITS_DOMAIN, which carries no tier.
 	compose := ComposeTemplate(other)
-	c1Contains(t, "compose", compose, "\n  preprod-qits-system-go:\n",
-		"\n  preprod-qits-certificates-goservice:\n", "QITS_RESOURCE_IDP_CLIENT_ID: preprod-qits-system-go")
+	c1Contains(t, "compose", compose, "\n  preprod-qits-projects-goservice:\n",
+		"\n  preprod-qits-certificates-goservice:\n", "QITS_RESOURCE_IDP_CLIENT_ID: preprod-qits-projects-goservice")
 	c1NotContains(t, "compose", compose, "QITS_ARTIFACTS_REGISTRY_HOST")
 }
 
@@ -1350,7 +1328,6 @@ func TestComposeTemplateTheWorkspacesSeedServiceIsTheGoService(t *testing.T) {
 		"QITS_RESOURCE_EVENTSTREAM_URL: jdbc:postgresql://prod-qits-oci-postgresql-private:5432/qits_workspaces_goservice_eventstream",
 		"QITS_RESOURCE_EVENTSTREAM_USERNAME: qits_workspaces_goservice_eventstream",
 		"QITS_RESOURCE_EVENTSTREAM_PASSWORD: \"3c3c3c3c3c3c3c3c\"",
-		"QITS_SYSTEM_URL: http://prod-qits-system-go:8080",
 		"QITS_PROJECTS_URL: http://prod-qits-projects-goservice:8080",
 		"QITS_GITHOST_URL: http://prod-qits-githost-goservice:8080",
 		"QITS_EVENTS_URL: http://prod-qits-events-goservice:8080",
@@ -1384,8 +1361,8 @@ func TestComposeTemplateEveryServiceSaysWhichApplicationItIs(t *testing.T) {
 			t.Errorf("%s says that a deployment made it", service)
 		}
 	}
-	if len(seen) != 10 {
-		t.Errorf("%d services carry the label, want 10", len(seen))
+	if len(seen) != 9 {
+		t.Errorf("%d services carry the label, want 9", len(seen))
 	}
 }
 

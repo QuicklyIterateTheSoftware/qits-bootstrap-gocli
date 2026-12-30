@@ -174,7 +174,6 @@ func TestTheDerivedAddressesAreWireAliasesWhateverThePortsAre(t *testing.T) {
 		{"idp", c.IdpDialURL(), "http://preprod-qits-idp-goservice:8080/idp"},
 		// Not in the Java test, but derived by the same rule.
 		{"projects", c.ProjectsURL(), "http://preprod-qits-projects-goservice:8080"},
-		{"system", c.SystemURL(), "http://preprod-qits-system-go:8080/system"},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("%s = %s, want %s", tc.name, tc.got, tc.want)

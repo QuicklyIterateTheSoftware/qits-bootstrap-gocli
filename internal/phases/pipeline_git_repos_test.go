@@ -78,14 +78,14 @@ func TestPipelineOnlyTheGitHostsOwnWordSaysARepositoryIsNotThere(t *testing.T) {
 }
 
 // pipelineTestReposGithostOf is a git host that holds every repository of the estate,
-// qits-system-goservice apart, which answers system.
+// qits-projects-goservice apart, which answers system.
 func pipelineTestReposGithostOf(t *testing.T, system api.Response) *apitest.Canned {
 	http := apitest.New().Answer("GET "+pipelineTestReposGithost+"/githost/q/health/ready", 200, "")
 	for _, name := range pipelineEstate(t).Repos() {
 		repo := model.Repo(name)
 		http.Answer(pipelineTestReposByName(repo), 200, pipelineTestReposRow("s-"+repo, repo, pipelineTestReposProject(repo)))
 	}
-	http.Answer(pipelineTestReposByName("qits-system-goservice"), system.Status, system.Body)
+	http.Answer(pipelineTestReposByName("qits-projects-goservice"), system.Status, system.Body)
 	return http
 }
 
@@ -104,8 +104,8 @@ func pipelineTestReposBoot(t *testing.T, http *apitest.Canned, stateFile string)
 	if err := recorded.Read(); err != nil {
 		t.Fatal(err)
 	}
-	if id, ok := recorded.RepositoryID("qits-system-goservice"); ok {
-		b.State.RepositoryIDs["qits-system-goservice"] = id
+	if id, ok := recorded.RepositoryID("qits-projects-goservice"); ok {
+		b.State.RepositoryIDs["qits-projects-goservice"] = id
 	}
 	return b, temp
 }
@@ -127,7 +127,7 @@ func TestPipelineAnInterruptedRunGoesOnWithTheStorageIdItRecorded(t *testing.T) 
 	put := "PUT " + pipelineTestReposGithost + "/git/" + pipelineTestEnvStorageID
 	http := pipelineTestReposGithostOf(t, api.Response{Status: 404, Body: pipelineTestReposNoSuchRepository}).
 		Answer(put, 200, "{}").Answer(pipelineTestReposAdopt, 200, "{}")
-	b, temp := pipelineTestReposBoot(t, http, "REPO_ID_QITS_SYSTEM_GOSERVICE="+pipelineTestEnvStorageID+"\n")
+	b, temp := pipelineTestReposBoot(t, http, "REPO_ID_QITS_PROJECTS_GOSERVICE="+pipelineTestEnvStorageID+"\n")
 
 	if err := newPipelinePhases(b).gitRepositories().Action(context.Background(), &recorder{}); err != nil {
 		t.Fatal(err)
@@ -137,17 +137,17 @@ func TestPipelineAnInterruptedRunGoesOnWithTheStorageIdItRecorded(t *testing.T) 
 		t.Errorf("writes %v", got)
 	}
 	if got := http.Bodies[pipelineTestReposAdopt]; got != `{"repositoryId":"`+pipelineTestEnvStorageID+
-		`","name":"qits-system-goservice"}` {
+		`","name":"qits-projects-goservice"}` {
 		t.Errorf("adopt body %s", got)
 	}
 	if got := b.GitURL(model.NodesControl); got != pipelineTestReposGithost+"/git/nodes/nodes-control-goservice" {
 		t.Errorf("git url %s", got)
 	}
-	if got := b.GitURL("system"); got != pipelineTestReposGithost+"/git/qits/qits-system-goservice" {
+	if got := b.GitURL(model.Projects); got != pipelineTestReposGithost+"/git/qits/qits-projects-goservice" {
 		t.Errorf("git url %s", got)
 	}
 	state := pipelineTestEnvRecordedState(t, temp)
-	if !strings.Contains(state, "REPO_ID_QITS_SYSTEM_GOSERVICE="+pipelineTestEnvStorageID) ||
+	if !strings.Contains(state, "REPO_ID_QITS_PROJECTS_GOSERVICE="+pipelineTestEnvStorageID) ||
 		!strings.Contains(state, "REPO_ID_QITS_EVENTS_GOSERVICE=s-qits-events-goservice") {
 		t.Errorf("recorded %s", state)
 	}
@@ -156,8 +156,8 @@ func TestPipelineAnInterruptedRunGoesOnWithTheStorageIdItRecorded(t *testing.T) 
 // The git host's row wins over an older file, and nothing is created.
 func TestPipelineARerunTakesOverWhatTheGitHostHolds(t *testing.T) {
 	http := pipelineTestReposGithostOf(t, api.Response{Status: 200,
-		Body: pipelineTestReposRow("s-held", "qits-system-goservice", "qits")})
-	b, temp := pipelineTestReposBoot(t, http, "REPO_ID_QITS_SYSTEM_GOSERVICE="+pipelineTestEnvStorageID+"\n")
+		Body: pipelineTestReposRow("s-held", "qits-projects-goservice", "qits")})
+	b, temp := pipelineTestReposBoot(t, http, "REPO_ID_QITS_PROJECTS_GOSERVICE="+pipelineTestEnvStorageID+"\n")
 
 	if err := newPipelinePhases(b).gitRepositories().Action(context.Background(), &recorder{}); err != nil {
 		t.Fatal(err)
@@ -168,10 +168,10 @@ func TestPipelineARerunTakesOverWhatTheGitHostHolds(t *testing.T) {
 			t.Errorf("wrote %s", call)
 		}
 	}
-	if got := b.StorageID("system"); got != "s-held" {
+	if got := b.StorageID(model.Projects); got != "s-held" {
 		t.Errorf("storage id %s", got)
 	}
-	if state := pipelineTestEnvRecordedState(t, temp); !strings.Contains(state, "REPO_ID_QITS_SYSTEM_GOSERVICE=s-held") {
+	if state := pipelineTestEnvRecordedState(t, temp); !strings.Contains(state, "REPO_ID_QITS_PROJECTS_GOSERVICE=s-held") {
 		t.Errorf("recorded %s", state)
 	}
 }
@@ -183,7 +183,7 @@ func TestPipelineAGitHostThatDoesNotSayStopsTheBootBeforeAnythingIsCreated(t *te
 		b, temp := pipelineTestReposBoot(t, http, "")
 
 		err := newPipelinePhases(b).gitRepositories().Action(context.Background(), &recorder{})
-		if err == nil || !strings.Contains(err.Error(), "qits-system-goservice") {
+		if err == nil || !strings.Contains(err.Error(), "qits-projects-goservice") {
 			t.Errorf("%d %q: error %v", unsaid.Status, unsaid.Body, err)
 		}
 		for _, call := range http.Calls {
@@ -191,7 +191,7 @@ func TestPipelineAGitHostThatDoesNotSayStopsTheBootBeforeAnythingIsCreated(t *te
 				t.Errorf("%d %q: wrote %s", unsaid.Status, unsaid.Body, call)
 			}
 		}
-		if state := pipelineTestEnvRecordedState(t, temp); strings.Contains(state, "REPO_ID_QITS_SYSTEM_GOSERVICE") {
+		if state := pipelineTestEnvRecordedState(t, temp); strings.Contains(state, "REPO_ID_QITS_PROJECTS_GOSERVICE") {
 			t.Errorf("%d %q: recorded %s", unsaid.Status, unsaid.Body, state)
 		}
 	}
@@ -202,13 +202,13 @@ func TestPipelineANameThatBelongsToAnotherBareStopsTheBoot(t *testing.T) {
 	http := pipelineTestReposGithostOf(t, api.Response{Status: 500}).
 		Answer("PUT "+pipelineTestReposGithost+"/git/"+pipelineTestEnvStorageID, 201, "{}").
 		Answer(pipelineTestReposAdopt, 409, `{"error":"name-taken"}`)
-	http.AnswerWith(pipelineTestReposByName("qits-system-goservice"), func() api.Response {
+	http.AnswerWith(pipelineTestReposByName("qits-projects-goservice"), func() api.Response {
 		if slices.Contains(http.Calls, pipelineTestReposAdopt) {
-			return api.Response{Status: 200, Body: pipelineTestReposRow("s-other", "qits-system-goservice", "qits")}
+			return api.Response{Status: 200, Body: pipelineTestReposRow("s-other", "qits-projects-goservice", "qits")}
 		}
 		return api.Response{Status: 404, Body: pipelineTestReposNoSuchRepository}
 	})
-	b, _ := pipelineTestReposBoot(t, http, "REPO_ID_QITS_SYSTEM_GOSERVICE="+pipelineTestEnvStorageID+"\n")
+	b, _ := pipelineTestReposBoot(t, http, "REPO_ID_QITS_PROJECTS_GOSERVICE="+pipelineTestEnvStorageID+"\n")
 
 	err := newPipelinePhases(b).gitRepositories().Action(context.Background(), &recorder{})
 	if err == nil || !strings.Contains(err.Error(), "name-taken") || !strings.Contains(err.Error(), "/git/s-other") {

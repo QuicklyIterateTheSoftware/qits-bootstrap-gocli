@@ -89,10 +89,6 @@ type RunState struct {
 	PgGithostEventstreamPassword      string
 	PgCertificatesPassword            string
 	PgCertificatesEventstreamPassword string
-	// PgSystemPassword and PgSystemEventstreamPassword are qits-system's pair, in the seed since
-	// qits-1547: the targets store and its outbox.
-	PgSystemPassword            string
-	PgSystemEventstreamPassword string
 	// PgWorkspacesPassword and PgWorkspacesEventstreamPassword are qits-workspaces' pair, in the
 	// seed since qits-889: a domain store and the eventstream outbox, two Flyway lineages. Since
 	// qits-3354 the Go service's (qits_workspaces_goservice and its eventstream); the recorded keys
@@ -135,15 +131,12 @@ type RunState struct {
 	// file and expiry; never persisted in state.
 	BootstrapIngressEnvFile   string
 	BootstrapIngressExpiresAt int64
-	// TargetID is this host's target, when target-localhost declared or found one that is this
-	// installation's — and "" when it stood aside, which is what tells the phases of nodes-control's
-	// agent there is no node to join as and target-connected there is nothing of ours to wait for.
+	// TargetID is this host's node id in nodes-control, when node-localhost created or adopted one
+	// that is this installation's — and "" when it stood aside, which tells the phases of
+	// nodes-control's agent and mirror there is no node of ours to act on.
 	TargetID string
-	// TargetName is that target's name, for messages: every read finds it by its id.
+	// TargetName is that node's name, for messages and placement-nodes.
 	TargetName string
-	// TargetContainer is that target's runner container, for the log a failed wait quotes and the
-	// closing report.
-	TargetContainer string
 	// Summary is the closing report, printed after the display is handed back.
 	Summary []string
 }
