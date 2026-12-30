@@ -363,7 +363,13 @@ func (p *pipelinePhases) removeNodeAgentForward(ctx context.Context, pc engine.P
 
 // The two answers of the agent's join that say that nodes-control was not there yet. Nothing was changed
 // then, and the token was not used (its cmd/nodes-agent/around.go).
-var nodeAgentTooEarly = []string{"the control service does not answer", "the control service is not ready"}
+var nodeAgentTooEarly = []string{nodeAgentNoAnswer, "the control service is not ready"}
+
+const nodeAgentNoAnswer = "the control service does not answer"
+
+// errNodesNotReady is a nodes-control that did not answer the request for a join token, or with a 5xx. It is
+// asked again.
+var errNodesNotReady = errors.New("nodes-control gave no join token")
 
 // joinNodeAgent installs the program of this run's build and joins at url with a new token. It answers
 // the join's last words when the agent was installed and its own check still found something missing:
@@ -382,7 +388,7 @@ func (p *pipelinePhases) joinNodeAgent(ctx context.Context, pc engine.PhaseConte
 		p.nodesWait(PipelineNodesWait), p.boot.Config.PollInterval,
 		func(ctx context.Context) (engine.Poll[proc.ProcessResult], error) {
 			var err error
-			if last, err = p.runNodeAgentJoin(ctx, pc, url, domain, program); api.IllegalState(err) {
+			if last, err = p.runNodeAgentJoin(ctx, pc, url, domain, program); api.IllegalState(err) || errors.Is(err, errNodesNotReady) {
 				return engine.PollPending[proc.ProcessResult](err.Error()), nil
 			} else if err != nil {
 				return engine.Poll[proc.ProcessResult]{}, err
@@ -396,9 +402,12 @@ func (p *pipelinePhases) joinNodeAgent(ctx context.Context, pc engine.PhaseConte
 			return engine.PollDone(last, "exit "+strconv.Itoa(last.ExitCode)), nil
 		})
 	if err != nil {
-		return "", pipelineAdvice(err, "This host does not reach nodes-control at "+url+". Nothing on the host was "+
-			"changed by the join. Rerun once `docker service ps "+
-			model.WireAlias(model.NodesControl, p.boot.Config.EnvName)+"` shows it running")
+		var gaveUp *engine.TimeoutError
+		if !errors.As(err, &gaveUp) {
+			return "", err
+		}
+		cause, advice := nodeAgentJoinAdvice(last.TailText(20), url, domain, p.boot.Config.EnvName)
+		return "", errors.New(cause + "\n" + gaveUp.Error() + "\nNothing on the host was changed by the join. " + advice)
 	}
 	if result.OK() {
 		return "", nil
@@ -414,6 +423,23 @@ func (p *pipelinePhases) joinNodeAgent(ctx context.Context, pc engine.PhaseConte
 	return strings.TrimSpace(result.TailText(3)), nil
 }
 
+// nodeAgentJoinAdvice is why a join was given up, and what to do, by what the agent said at the last
+// attempt: "" when there was no join token. Go names the host in every error of its resolver.
+func nodeAgentJoinAdvice(said, url, domain, env string) (cause, advice string) {
+	const runs = " nodes-control runs: it gave the join token."
+	host := nodeAgentHost(domain)
+	switch {
+	case strings.Contains(said, "lookup "+host):
+		return "This host cannot resolve " + host + "." + runs, "`getent hosts " + host +
+			"` on this host has to print an address. Then rerun"
+	case strings.Contains(said, nodeAgentNoAnswer):
+		return "This host does not reach nodes-control at " + url + "." + runs,
+			"The agent's words above say what the connection met. Rerun once that is mended"
+	}
+	return "nodes-control is not ready.", "Rerun once `docker service ps " + model.WireAlias(model.NodesControl, env) +
+		"` shows it running"
+}
+
 // runNodeAgentJoin is one join, with a token of its own. The token is a value that nothing prints.
 func (p *pipelinePhases) runNodeAgentJoin(ctx context.Context, pc engine.PhaseContext, url, domain,
 	program string) (proc.ProcessResult, error) {
@@ -422,6 +448,9 @@ func (p *pipelinePhases) runNodeAgentJoin(ctx context.Context, pc engine.PhaseCo
 	answer, err := b.Nodes.CreateJoinToken(ctx, b.State.TargetID, nodeAgentTokenMinutes)
 	if err != nil {
 		return none, err
+	}
+	if !answer.Reached() || answer.Status >= 500 {
+		return none, fmt.Errorf("%w: %s", errNodesNotReady, answer.Describe())
 	}
 	if !answer.OK() {
 		return none, errors.New("nodes-control gave no join token for target " + p.targetLabel(ctx) + ": " +

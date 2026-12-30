@@ -21,6 +21,7 @@ phase-by-phase walk-through of unwrap, bootstrap and a cold start are on qits-42
 real run proves (images that build, services that accept each other's tokens, DNS, Let's Encrypt)
 has not been proved. Expect the first real bootstrap to stop somewhere, and fix it here.
 [KNOWN-GAPS.md](KNOWN-GAPS.md) lists what the reviews and the walk-through found and left open.
+Parts of it did run for real, in a virtual machine: see "What was tried for real, and what was not" below.
 
 ## Running it
 
@@ -247,14 +248,14 @@ Docker until qits-5768. That ticket takes it away.
 GitHub, without a login, and stops when one cannot be read. A checkout in the wrapper's `services/` is
 taken instead. `order --wrapper` reads the wrapper only and does not show nodes-control.
 
-**What was tried for real, and what was not** (2026-12-29). Built with Go, by the commands of
-nodes-control's Dockerfile: the service and the agent, with one build mark. The service then ran
-against a local Postgres with the environment names of the phase `nodes-control`, and the bootstrap's own
-client read its health, nodes, swarms and services, got a join token and was told of an unknown
-service. The agent of that build knows the `join` options that `node-agent` uses, and refused a
-machine without systemd without changing it. Only the tests stand behind the rest: the images, the join, the
-temporary way, the takeovers, every deployment through nodes-control, the recovery and the uninstall by
-`unwrap`.
+**What was tried for real, and what was not** (2026-12-30, qits-5767). In a virtual machine with a
+real Docker, nodes-control, agent and deployer: the join through the temporary way and then at the real
+address, the takeover of nodes-control, Postgres and the deployer without a restart, the first
+deployment of nodes-control and later versions through it, a second run that restarts nothing, a machine
+set up again over kept volumes, and `unwrap`. The trial found three severe faults, which are mended
+(qits-5899, qits-5902, qits-5916). **Not tried:** a whole installation on an empty machine, with the seed
+stack, the image builds, the full set of services, real certificates and DNS, and a first release. That
+is qits-5950.
 
 ## How it differs from the shell port
 
