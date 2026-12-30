@@ -684,13 +684,6 @@ services:
       QITS_RESOURCE_IDP_CLIENT_SECRET: "${IDP_CLIENT_SECRET_PROJECTS_GOSERVICE}"
       # EVENT NAMES WITH NO PREFIX, as the deployment settings say (DeploymentSettings).
       QITS_EVENTSTREAM_NAME_PREFIX: ""
-      # THE SLUGS NO PROJECT MAY TAKE: this platform's environment name, and every
-      # label this platform already publishes. A slug that spells a published label is
-      # a name people mistype and a door that reads like an app's, so the service
-      # refuses it. DERIVED, NOT WRITTEN: PlatformModel.reservedSlugs builds it from
-      # the deployables' own labels, environment first, then the labels sorted, so a
-      # rerun writes what the last run wrote.
-      QITS_PROJECTS_RESERVED_SLUGS: ${RESERVED_SLUGS}
       # ITS PEERS, AT THEIR ALIASES. Unset, the Go service derives
       # https://<app>.qits.<domain> for each, which this seed container does not
       # resolve. Each value is an origin with no path. qits-release is not in the

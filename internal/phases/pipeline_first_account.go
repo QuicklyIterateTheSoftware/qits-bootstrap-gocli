@@ -211,11 +211,8 @@ func pipelineRrsetLines(exposure string, listing *api.Listing) []string {
 }
 
 // pipelineRecordsMissing is PHASE C'S TEST: WHAT dns-records WAITS TO SEE LISTED, as the list of
-// what is missing — empty when the registry host leads to the address. Names are relative to the zone,
+// what is missing — empty when the registry host holds the address. Names are relative to the zone,
 // the way Hetzner lists them.
-//
-// An unfinished bootstrap of before qits-5772 left the registry as a CNAME to node.<domain>., and that
-// with the address: it leads here too.
 func pipelineRecordsMissing(listing api.Listing, domain, address string) []string {
 	if !listing.OK() {
 		return []string{"the zone was not read: " + listing.Failure}
@@ -227,18 +224,11 @@ func pipelineRecordsMissing(listing api.Listing, domain, address string) []strin
 		}
 		return []string{}
 	}
-	cname, ok := pipelineRrset(listing, registry, "CNAME")
-	if !ok {
-		return []string{"no " + registry + " A record"}
-	}
-	node, _ := pipelineRrset(listing, "node", "A")
-	if !slices.ContainsFunc(cname.Values, func(value string) bool {
-		return strings.EqualFold(pipelineAbsolute(value), "node."+domain+".")
-	}) || !slices.Contains(node.Values, address) {
+	if cname, ok := pipelineRrset(listing, registry, "CNAME"); ok {
 		return []string{registry + " CNAME holds " + pipelineJavaList(cname.Values) + ", which does not lead to " +
 			address}
 	}
-	return []string{}
+	return []string{"no " + registry + " A record"}
 }
 
 // pipelineRecordsToCreate is WHAT dns-records CREATES: the registry host with the address, only when no

@@ -121,17 +121,17 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"\turl = ../qits-toggles-goservice.git\n",
 			platform: []string{"toggles-goservice", "nodes-control"},
 			sources:  []string{"toggles-goservice", "nodes-control", "bootstrap-gocli", "landing-app", "public-ingress-golib"}},
-		// The old VPN and the public host (qits-5772): read as long as the wrapper declares them, and
+		// Superseded repositories (qits-5922): read as long as the wrapper declares them, and
 		// never hosted. The cases around this one declare none, and clone none.
 		{name: "superseded repositories are read while they are declared",
-			gitmodules: "[submodule \"qits-gateway-service\"]\n" +
-				"\tpath = components/qits-gateway/qits-gateway-service\n" +
-				"\turl = ../qits-gateway-service.git\n" +
-				"[submodule \"qits-network-access-goservice\"]\n" +
-				"\tpath = components/qits-network-access/qits-network-access-goservice\n" +
-				"\turl = ../qits-network-access-goservice.git\n",
+			gitmodules: "[submodule \"qits-system-goservice\"]\n" +
+				"\tpath = components/qits-system/qits-system-goservice\n" +
+				"\turl = ../qits-system-goservice.git\n" +
+				"[submodule \"qits-system-golib\"]\n" +
+				"\tpath = components/qits-system/qits-system-golib\n" +
+				"\turl = ../qits-system-golib.git\n",
 			sources: []string{"bootstrap-gocli", "landing-app", "public-ingress-golib",
-				"network-access-goservice", "gateway"}},
+				"system-goservice", "system-golib"}},
 		// Defense-in-depth (qits-3743): an archived_ entry still present in .gitmodules is
 		// excluded from PlatformRepos and SourceRepos while normal repositories stay included.
 		{name: "archived repositories in gitmodules are excluded from the build list",

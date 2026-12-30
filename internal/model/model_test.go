@@ -322,13 +322,8 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 	expected := map[string]string{
 		// The environment tier's services.
 		"certificates-goservice": "qits-certificates-goservice",
-		// Read while the wrapper declares it, like the next two but qits-dns (qits-5772).
-		"network-access-goservice": "qits-network-access-goservice",
-		// The direct-access chain's three (qits-3256, qits-3259, qits-3262): their application
-		// drops the role, qits-dns, qits-gateway and qits-public.
-		"dns":     "qits-dns-service",
-		"gateway": "qits-gateway-service",
-		"public":  "qits-public-service",
+		// qits-dns (qits-3256): its application drops the role.
+		"dns": "qits-dns-service",
 		// The Go service since qits-3155; the Java one is read no more (qits-3299).
 		"githost-goservice": "qits-githost-goservice",
 		// The Go service since qits-3398; the Java one is retired and no part of the model.
@@ -489,11 +484,9 @@ func TestEveryDeployableIsAnOrdinaryServiceOfTheOneEnvironment(t *testing.T) {
 		"deployments-goservice", "certificates-goservice",
 		"dns", "egress-goservice", "toggles-goservice",
 		"platform-access-monorepo", "release"})
-	// The chain's three deploy as the application their deployments.yml names, never as the
-	// repository: the train waits for that row (qits-3256, qits-3259, qits-3262).
+	// qits-dns deploys as the application its deployments.yml names, never as the repository
+	// (qits-3256).
 	eq(t, "dns", model.Application("dns"), "qits-dns")
-	eq(t, "gateway", model.Application("gateway"), "qits-gateway")
-	eq(t, "public", model.Application("public"), "qits-public")
 	// qits-configuration was a deployable until its retirement (qits-765, qits-1396). postgres is
 	// neither here nor a deployable: it is the seed database, a seed-only service the train never
 	// deploys, so the derivation pushes it and deploys it not.
@@ -1014,7 +1007,7 @@ func TestEveryAliasTheTemplatesNeedComesOutOfTheModel(t *testing.T) {
 }
 
 // The tokens come in the order the Java LinkedHashMap gives them: the estate's repositories, then
-// the Core entries they lack, five per application, then RESERVED_SLUGS.
+// the Core entries they lack, five per application.
 func TestTheModelTokensKeepTheirOrder(t *testing.T) {
 	e := fixtureEstate(t)
 	list := model.ModelTokens("dev", e.Repos(), e.Deploys())
@@ -1024,7 +1017,6 @@ func TestTheModelTokensKeepTheirOrder(t *testing.T) {
 	eq(t, "third", list[2].Key, "SEED_NETWORKS_"+first)
 	eq(t, "fourth", list[3].Key, "TIER_ENV_"+first)
 	eq(t, "fifth", list[4].Key, "PG_HOST_"+first)
-	eq(t, "last", list[len(list)-1].Key, "RESERVED_SLUGS")
 	eq(t, "tier env", list[3].Value, "\n"+
 		"      # WHICH TIER THIS APPLICATION BELONGS TO. Every application has one:\n"+
 		"      # the deployer keys each resource row by this value, and a row written\n"+
@@ -1096,65 +1088,6 @@ func TestABrowserLabelIsTheApplicationNameWithoutItsPrefixes(t *testing.T) {
 	}
 }
 
-// THE ACCEPTANCE PIN: the whole value a dev platform renders, spelled out rather than derived a
-// second time, because what this list has to match is a live platform's
-// QITS_PROJECTS_RESERVED_SLUGS — hand-widened on 2026-09-07 and re-imported by every bootstrap
-// since. A derivation asserted against itself would pass while the platform and the template
-// disagreed.
-//
-// The environment and the deployables' browser labels (qits-dns with the direct-access chain,
-// whose other three left with qits-5772;
-// qits-egress and qits-toggles with the estate fixture in qits-3320 (qits-agents retired in
-// qits-4213); qits-release in qits-3493), workspaces-goservice's derived label beside the host
-// workspaces it declares (qits-3354), the MCP service's derived label access-mcp-service beside
-// the host mcp it declares (qits-3494), and the edge app labels no application name spells
-// (registry is the registry). The Go registry adds its derived label artifacts-goservice
-// (qits-3560). ci left with qits-ci (qits-4058). The Go idp, system, observability and stt add
-// their derived labels too. idp and edge are in it twice
-// over — from the derived deploys and by name — and appear once.
-func TestTheReservedSlugsAreTheEnvironmentAndEveryServiceLabel(t *testing.T) {
-	eq(t, "slugs", model.ReservedSlugs("dev", fixtureEstate(t).Deploys()), "dev,"+
-		"access-mcp-service,artifacts-goservice,certificates,certificates-goservice,deployments,deployments-goservice,dns,edge,egress,egress-goservice,"+
-		"events,events-goservice,githost,githost-goservice,idp,idp-goservice,maintenance,maintenance-goservice,mcp,"+
-		"observability,observability-goservice,orchestrator,orchestrator-goservice,projects,projects-goservice,registry,release,"+
-		"stt,stt-goservice,toggles,toggles-goservice,workspaces,workspaces-goservice")
-}
-
-// A tier called after a service reserves that label once, not twice — the environment is always
-// first, and the label set drops what it already says. The rerun invariant is the whole reason
-// this value has a fixed order at all: a list that reshuffled itself would change the seed stack,
-// and restart qits-projects, for nothing.
-func TestAnEnvironmentNamedAfterAServiceIsReservedOnce(t *testing.T) {
-	deploys := fixtureEstate(t).Deploys()
-	slugs := model.ReservedSlugList("stt", deploys)
-	eq(t, "first", slugs[0], "stt")
-	count := 0
-	for _, slug := range slugs {
-		if slug == "stt" {
-			count++
-		}
-	}
-	eq(t, "stt count", count, 1)
-	eq(t, "stable", slugs, model.ReservedSlugList("stt", deploys))
-}
-
-// An application this bootstrap gains reserves its own label, with nobody editing a list. That is
-// what makes the value derived rather than written: the three the edge configures are a list
-// because one of them (registry) is no application's name, and every other label comes off the
-// deployables themselves.
-func TestEveryDeployableAndEveryEdgeAppReservesItsLabel(t *testing.T) {
-	deploys := fixtureEstate(t).Deploys()
-	slugs := model.ReservedSlugList("dev", deploys)
-	for _, name := range deploys {
-		if model.ProjectOf(name) == model.Project {
-			hasAll(t, "slugs", slugs, model.BrowserLabel(name))
-		}
-	}
-	// nodes-control is served under the project nodes (qits-5767), so its label is free here.
-	hasNone(t, "slugs", slugs, "nodes-control")
-	hasAll(t, "slugs", slugs, model.EdgeApps...)
-}
-
 // WHICH TAG IS THE RELEASE, asked by the boot twice — the commit each checkout stands at and the
 // commit the deploy ref is moved to. git sorted the list newest-version-first; this picks the
 // newest that is a version.
@@ -1187,8 +1120,8 @@ func TestTheReadOnlyRepositoriesAreClonedButNeverHosted(t *testing.T) {
 	hasAll(t, "source repos", e.SourceRepos(), e.Repos()...)
 	hasAll(t, "source repos", e.SourceRepos(), model.ReadOnlyRepos...)
 	hasNone(t, "repos", e.Repos(), model.ReadOnlyRepos...)
-	// The superseded ones too, as long as the wrapper declares them (qits-5772, qits-5922): the fixture does.
-	eq(t, "superseded", model.SupersededRepos, []string{"network-access-goservice", "gateway", "public", "system-goservice", "system-golib"})
+	// The superseded ones too, as long as the wrapper declares them (qits-5922): the fixture does.
+	eq(t, "superseded", model.SupersededRepos, []string{"system-goservice", "system-golib"})
 	hasAll(t, "source repos", e.SourceRepos(), model.SupersededRepos...)
 	hasNone(t, "repos", e.Repos(), model.SupersededRepos...)
 	for repository, want := range map[string]string{"qits-landing-app": "landing-app", "qits-idp-frontend": "spa-idp",
@@ -1217,8 +1150,7 @@ func TestDeferredToPhaseFourIsExactlyTheSatellitesAndNotBuiltWhatTheTrainNeverRe
 	// qits-maintenance and qits-release left it: the seed builds them (qits-4061).
 	sameSet(t, "not built", names(model.NotBuilt), []string{"oci-workspace-editor",
 		// qits-4841: read, and never released by the train. bootstrap-javalib left with qits-4295.
-		"landing-app", "network-access-goservice", "gateway", "public",
-		"system-goservice", "system-golib"})
+		"landing-app", "system-goservice", "system-golib"})
 	hasNone(t, "deferred", names(model.DeferredToPhase4), names(model.NotBuilt)...)
 	for _, reason := range append(slices.Clone(model.DeferredToPhase4), model.NotBuilt...) {
 		if strings.TrimSpace(reason.Reason) == "" {

@@ -539,21 +539,10 @@ func TestComposeTemplateEverySeedServiceIsInTheStackUnderTheNameItsPeersDial(t *
 		"\n  qits-platform-artifacts:\n")
 }
 
-// A project slug sits where the edge reads a tier AND where it reads an app, so both are reserved.
-// Position 1 of <app>.<project>.<env>.<domain> is the label <app>.<env>.<domain> spells its
-// environment at, and the edge asks "is this an environment" before it asks "is this a project" —
-// a project called after this platform's environment would be read as that environment, over an
-// apex that is not the apex. Position 0 is the app label, matched before any project is read, so a
-// project called registry simply never reaches its own name.
-func TestComposeTemplateQitsProjectsIsToldWhichSlugsAreReserved(t *testing.T) {
-	reserved := model.ReservedSlugs(c1Env, c1Estate(t).Deploys())
+// QITS_PROJECTS_RESERVED_SLUGS was retired (qits-4762, qits-4989): nothing reads it any more.
+func TestComposeTemplateQitsProjectsDoesNotSetReservedSlugs(t *testing.T) {
 	projects := c1ServiceBlock(t, c1Compose(t), c1Env+"-qits-projects-goservice")
-
-	if !strings.HasPrefix(reserved, c1Env+",") {
-		t.Errorf("reserved slugs %q do not start with the environment", reserved)
-	}
-	c1Contains(t, "reserved", reserved, ",registry,", ",githost,")
-	c1Contains(t, "projects", projects, "QITS_PROJECTS_RESERVED_SLUGS: "+reserved)
+	c1NotContains(t, "projects", projects, "QITS_PROJECTS_RESERVED_SLUGS")
 }
 
 // The extra SANs reach the seed qits-certificates as one generic key (qits-3273) — and the deployed

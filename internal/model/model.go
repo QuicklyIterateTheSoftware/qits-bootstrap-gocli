@@ -25,7 +25,6 @@ package model
 import (
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"qits.wohlben.eu/qits-integrations-golib/ids"
@@ -103,11 +102,6 @@ const (
 	// workspace-godaemon (qits-4214). It is qits-workspace-godaemon, the Go daemon that replaced
 	// the retired Java qits-workspace-daemon and qits-projects-daemon; it publishes qits/workspace.
 	WorkspaceDaemon = "workspace-godaemon"
-
-	// NetworkAccess is the model name of the old VPN's service, qits-network-access-goservice: no
-	// boot runs it any more (qits-5772, SupersededRepos). It serves the host network-access, which its
-	// golden masters are named after.
-	NetworkAccess = "network-access-goservice"
 
 	// Deployments is the deployments service's model name: deployments-goservice (qits-4273,
 	// qits-4281). It is qits-deployments-goservice, the Go service that replaced the retired Java
@@ -284,10 +278,6 @@ var NotBuilt = []Reason{
 	// The web app at the door (qits-4841): the boot reads the repository for its pacts and does
 	// not host it (ReadOnlyRepos), so the train cannot release it.
 	{"landing-app", "the web app at the door — read for its pacts only"},
-	// The old VPN and the public host (qits-5772): see SupersededRepos.
-	{NetworkAccess, "the old VPN's peers — nodes-control and its agent have the network now"},
-	{"gateway", "the old VPN's way in — nodes-control's agent has it now"},
-	{"public", "the old public host — nodes-control's agents put what is public on the internet"},
 	// qits-system and its Go library (qits-5922): see SupersededRepos.
 	{"system-goservice", "qits-system — nodes-control replaced targets and nodes; read for its golden masters until qits-5346"},
 	{"system-golib", "qits-system's Go library — read for sibling go.mod pins until qits-5346"},
@@ -415,18 +405,16 @@ const MavenGroupPath = "eu/wohlben/qits"
 var ReadOnlyRepos = []string{"bootstrap-gocli", "landing-app", "public-ingress-golib"}
 
 // SupersededRepos is the repositories that no new platform runs any more and that are not archived yet
-// (qits-5772, qits-5922): the old VPN (qits-network-access-goservice, qits-gateway-service), the
-// public host (qits-public-service), and qits-system with its Go library (qits-system-goservice,
-// qits-system-golib). nodes-control and its agent took all of it over.
+// (qits-5922): qits-system with its Go library (qits-system-goservice, qits-system-golib).
+// nodes-control and its agent took all of it over.
 //
 // They are read-only like ReadOnlyRepos, for the golden masters and Go modules that go.mod files of
-// seed images and sibling services still pin (the idp's pins qits-network-access's; workspaces,
-// maintenance, nodes-control and platform-access still pin qits-system-golden-masters and
-// qits-system-golib), but only while the wrapper declares them: archiving takes them out of it, and
-// a boot is then the same without them. qits-4989 removes the old VPN from the running platforms and
-// archives those three; qits-5346 drops qits-system-golden-masters and qits-system-golib from sibling
-// go.mod files, after which qits-system-goservice and qits-system-golib move to RetiredRepos.
-var SupersededRepos = []string{NetworkAccess, "gateway", "public", "system-goservice", "system-golib"}
+// sibling services still pin (workspaces, maintenance, nodes-control and platform-access still pin
+// qits-system-golden-masters and qits-system-golib), but only while the wrapper declares them:
+// archiving takes them out of it, and a boot is then the same without them. qits-5346 drops
+// qits-system-golden-masters and qits-system-golib from sibling go.mod files, after which
+// qits-system-goservice and qits-system-golib move to RetiredRepos.
+var SupersededRepos = []string{"system-goservice", "system-golib"}
 
 // FurtherProject is a project of the platform beside Project, with the repositories of it that a
 // platform needs.
@@ -535,6 +523,9 @@ func IsArchivedRepository(name string) bool {
 // qits-system-runner-godaemon is retired (qits-5922): nodes-control's agent replaced the target
 // runner. qits-system-goservice and qits-system-golib stay in SupersededRepos until qits-5346
 // removes qits-system-golden-masters and qits-system-golib from sibling go.mod files.
+// qits-network-access-goservice, qits-gateway-service and qits-public-service are retired
+// (qits-4989): the old VPN and qits-public are replaced by nodes-control and public-ingress, and
+// no sibling go.mod pins qits-network-access-golden-masters any more.
 var RetiredRepos = map[string]bool{
 	"qits-toggles-service": true,
 	"qits-docs-service":    true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
@@ -543,6 +534,9 @@ var RetiredRepos = map[string]bool{
 	"qits-mirror-node-daemon": true, "qits-onboarding-goservice": true,
 	"qits-integrations-quarkus-javalib": true,
 	"qits-system-runner-godaemon":       true,
+	"qits-network-access-goservice":     true,
+	"qits-gateway-service":              true,
+	"qits-public-service":               true,
 }
 
 // IsRetiredRepository is whether a repository name (or the last segment of a submodule path) is
@@ -730,13 +724,10 @@ var repositories = map[string]string{
 	// THE WORKSPACES SERVICE IS THE GO SERVICE (qits-3354): qits-workspaces-goservice, model
 	// Workspaces by the plain derivation. The Java qits-workspaces-service is no part of the
 	// boot's model any more.
-	// THE DIRECT-ACCESS CHAIN'S THREE (qits-3256, qits-3259, qits-3262; the last two are
-	// SupersededRepos). Their deployments.yml
-	// names the application without the role, so without an entry here the train would deploy and
-	// wait for qits-dns-service, a row the deployer never writes.
-	"dns":     "qits-dns-service",
-	"gateway": "qits-gateway-service",
-	"public":  "qits-public-service",
+	// qits-dns (qits-3256): its deployments.yml names the application without the role, so without
+	// an entry here the train would deploy and wait for qits-dns-service, a row the deployer never
+	// writes.
+	"dns": "qits-dns-service",
 	// THE OUTBOUND GATEWAY IS THE GO SERVICE (qits-3709): qits-egress-goservice, model
 	// egress-goservice by the plain derivation.
 	// THE FEATURE TOGGLES ARE THE GO SERVICE (qits-4662): qits-toggles-goservice, model Toggles by
@@ -1113,19 +1104,18 @@ func BrowserLabel(name string) string {
 // registry's registry (qits-3560), and the MCP service's mcp (qits-3494). The deployer serves the
 // declared host, so ReservedSlugs reserves it beside the derived label.
 var DeclaredHosts = map[string]string{
-	Githost:       "githost",
-	Workspaces:    "workspaces",
-	Artifacts:     "registry",
-	Events:        "events",
-	Certificates:  "certificates",
-	Egress:        "egress",
-	Projects:      "projects",
-	Maintenance:   "maintenance",
-	Orchestrator:  "orchestrator",
-	NetworkAccess: "network-access",
-	Deployments:   "deployments",
-	Toggles:       "toggles",
-	"idp":         "idp",
+	Githost:      "githost",
+	Workspaces:   "workspaces",
+	Artifacts:    "registry",
+	Events:       "events",
+	Certificates: "certificates",
+	Egress:       "egress",
+	Projects:     "projects",
+	Maintenance:  "maintenance",
+	Orchestrator: "orchestrator",
+	Deployments:  "deployments",
+	Toggles:      "toggles",
+	"idp":        "idp",
 	// One the train deploys. Its contracts are named after the host as well, and go.mod files of
 	// seed images pin their golden masters (qits-4728).
 	"observability-goservice": "observability",
@@ -1152,83 +1142,6 @@ func ContractProvider(app string) string {
 		}
 	}
 	return app
-}
-
-// EdgeApps is the labels the EDGE publishes that no application name spells — the three app
-// names the edge itself derives its upstream host and audience patterns for, in code, keyed by the
-// label rather than by the service behind it. This program renders none of those patterns any
-// more (qits.edge.apps.<app>.host-pattern / audience-pattern are gone from the edge's
-// configuration); it only needs the three labels for ReservedSlugs.
-//
-// Two of them are derivable and one is not, which is the whole reason this list exists. mirror
-// and githost are BrowserLabels of qits-platform-mirror and qits-githost; registry is the
-// registry (qits-artifacts-goservice since qits-3560) under a name a docker client understands.
-// Nothing derives that one from any application name, so it is written here once.
-//
-// All three are in ReservedSlugs for the same reason every other label is: a project may not take
-// a name the edge already answers at.
-var EdgeApps = []string{"registry", "githost"}
-
-// ReservedSlugs is the slugs no project may take — QITS_PROJECTS_RESERVED_SLUGS, rendered into
-// the seed stack, and the reason a project slug is not free-form on this platform.
-//
-// Two collisions, one list. A project slug is position 1 of <app>.<project>.<env>.<domain>, and
-// the edge asks that label whether it names an ENVIRONMENT before it reads it as a project — so a
-// project called after a tier is read as that tier, over an apex that is not the apex. That is
-// the collision the environment names close, and it is a real misroute. The SERVICE labels close
-// a second one at position 0: a project called registry can never claim registry.<env>.<domain>,
-// because the edge matches its configured app entry first and the service wins every time.
-// Nothing misroutes there — but the project owns a name it can never be reached at, and every link
-// anybody builds to it lands on the registry instead. Refusing the slug says so at the one moment
-// it can still be changed.
-//
-// Derived, never copied. The labels are the BrowserLabels of everything this bootstrap deploys
-// (the derived deploys, Estate.Deploys) plus the edge's own four (EdgeApps). idp and edge are
-// named again below because the platform is not reachable without them — the login host and the
-// gateway itself — and a list that lost them to a refactor of the deployables would hand the
-// login name to a project. They are already derived; the restatement costs a deduplication and
-// buys the guarantee.
-//
-// The order is the environment first and then the labels sorted, and it is deterministic because
-// a bootstrap RERUN has to write the value it wrote last time: a value that reordered itself would
-// change the seed stack, and restart qits-projects, for no reason anybody could see.
-//
-// The environment name is dropped from the label set rather than repeated: a platform whose tier
-// is called stt reserves stt once.
-func ReservedSlugs(envName string, deploys []string) string {
-	return strings.Join(ReservedSlugList(envName, deploys), ",")
-}
-
-// ReservedSlugList is the same list unjoined, so a test can name one entry.
-func ReservedSlugList(envName string, deploys []string) []string {
-	labels := map[string]bool{}
-	for _, app := range deploys {
-		// A further project's service is served under its own project's name (qits-5767).
-		if ProjectOf(app) == Project {
-			labels[BrowserLabel(app)] = true
-		}
-	}
-	// A declared host is served too (qits-3354): a project called `workspaces` would own a name it
-	// is never reached at.
-	for _, app := range deploys {
-		if host, ok := DeclaredHosts[app]; ok {
-			labels[host] = true
-		}
-	}
-	for _, app := range EdgeApps {
-		labels[app] = true
-	}
-	// The login host and the door. Both are already above; naming them is what stops a refactor of
-	// the deployables from quietly handing either one to a project.
-	labels[DeclaredHosts["idp"]] = true
-	labels[BrowserLabel("edge")] = true
-	delete(labels, envName)
-	sorted := make([]string, 0, len(labels))
-	for label := range labels {
-		sorted = append(sorted, label)
-	}
-	sort.Strings(sorted)
-	return append([]string{envName}, sorted...)
 }
 
 // SeedUIPath is where a seed build places the service's client bundle, or empty when the service
@@ -1393,20 +1306,14 @@ type Token struct {
 //     on, which every QITS_RESOURCE_*_URL of its seed service dials (qits-3210). Since qits-4323
 //     it is PrivatePostgres for every application.
 //
-// A third family went with the idp's config-file registry: CLIENT_KEY_<APP> was the env-var infix
-// of QITS_IDP_CLIENT_<key>_SECRET, and no generated file names a client that way any more — a
-// client is a row the idp holds, created against the running service. And one that is keyed by
-// nothing because it is a statement about the platform as a whole:
+// ModelTokens is the five-per-application tokens the compose template and the deploy scripts
+// substitute (qits-3298):
 //
-//   - RESERVED_SLUGS — the names no project may take, which is this environment plus every label
-//     the platform already publishes. See ReservedSlugs. It is here rather than in
-//     SeedPhases.tokens for the reason the three above are: it is derived from the deploys, so an
-//     application that starts deploying reserves its own label without anybody remembering to.
-//
-// It replaced a single ENV_KEY token the templates pasted a repository name after —
-// ${ENV_KEY}_QITS_DEPLOYMENTS — which was a copy of this derivation that could not follow it. The
-// 2026-08-17 flip is what proved that: the deployer's key is QITS_DEPLOYMENTS now, with no tier in
-// front of it.
+//   - ALIAS_<APP> — the service's Docker Swarm alias (<env>-<application>)
+//   - DIAL_<APP> — the same alias, kept separate because the templates name both
+//   - SEED_NETWORKS_<APP> — the networks block for the seed stack
+//   - TIER_ENV_<APP> — the QITS_ENVIRONMENT line for the seed stack
+//   - PG_HOST_<APP> — the Postgres host alias
 func ModelTokens(envName string, repos, deploys []string) []Token {
 	var tokens []Token
 	// The seed carries one application no pipeline deploys — the postgres image — so Core is asked
@@ -1432,7 +1339,7 @@ func ModelTokens(envName string, repos, deploys []string) []Token {
 			// The host of the server this application's databases are on: the one server.
 			Token{"PG_HOST_" + key, WireAlias(PrivatePostgres, envName)})
 	}
-	return append(tokens, Token{"RESERVED_SLUGS", ReservedSlugs(envName, deploys)})
+	return tokens
 }
 
 // ModelTokenMap is ModelTokens as a map, for a caller that only looks values up.

@@ -919,7 +919,7 @@ func TestBootstrapPlanEveryRepositoryIsBuiltInPhaseOneOrDeferredOrNotBuilt(t *te
 	}
 	slices.Sort(notBuiltNames)
 	// The boot-order library is retired with the Java bootstrap (qits-4295), so it is not cloned.
-	if want := []string{"gateway", "landing-app", "network-access-goservice", "oci-workspace-editor", "public", "system-golib", "system-goservice"}; !slices.Equal(notBuiltNames, want) {
+	if want := []string{"landing-app", "oci-workspace-editor", "system-golib", "system-goservice"}; !slices.Equal(notBuiltNames, want) {
 		t.Errorf("not built %v, want %v", notBuiltNames, want)
 	}
 	// Each heading of the summary is true: the train deploys the first list, and none of the other.

@@ -358,22 +358,18 @@ func TestPipelineAnEmptyZoneGetsTheRegistryNameAndNoNodeRecord(t *testing.T) {
 }
 
 // A RECORD THAT EXISTS IS NEVER WRITTEN OVER, whatever it holds: one with another address is someone's, and
-// the wait names it rather than this run changing it. The CNAME that an unfinished bootstrap of before left
-// will do as long as it leads to the address.
+// the wait names it rather than this run changing it.
 func TestPipelineAListedRecordIsNotWrittenAgainEvenWithAnotherValue(t *testing.T) {
 	const address = "203.0.113.7"
-	cname := func(to, node string) api.Listing {
-		return api.Listing{RrSets: []api.RrSet{{Name: "node", Type: "A", Values: []string{node}},
-			{Name: "registry.qits", Type: "CNAME", Values: []string{to}}}}
+	cname := func(to string) api.Listing {
+		return api.Listing{RrSets: []api.RrSet{{Name: "registry.qits", Type: "CNAME", Values: []string{to}}}}
 	}
 	for name, c := range map[string]struct {
 		listing api.Listing
 		missing []string
 	}{
 		"ours":           {pipelineTestSeedZonePublic, []string{}},
-		"of before":      {cname("node.qits-dev.eu.", address), []string{}},
-		"another node":   {cname("node.qits-dev.eu.", "198.51.100.9"), []string{"registry.qits CNAME holds [node.qits-dev.eu.], which does not lead to 203.0.113.7"}},
-		"somebody's":     {cname("elsewhere.example.", address), []string{"registry.qits CNAME holds [elsewhere.example.], which does not lead to 203.0.113.7"}},
+		"somebody's":     {cname("elsewhere.example."), []string{"registry.qits CNAME holds [elsewhere.example.], which does not lead to 203.0.113.7"}},
 		"another number": {api.Listing{RrSets: []api.RrSet{{Name: "registry.qits", Type: "A", Values: []string{"198.51.100.9"}}}}, []string{"registry.qits A holds [198.51.100.9], not 203.0.113.7"}},
 	} {
 		if got := pipelineRecordsToCreate(c.listing, "qits-dev.eu", address); len(got) != 0 {
