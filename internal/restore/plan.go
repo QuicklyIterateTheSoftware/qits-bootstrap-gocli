@@ -39,7 +39,12 @@ func BuildPlan(snapshots []Snapshot, opts Options) (Plan, error) {
 		return Plan{}, fmt.Errorf("restic repository contains no snapshots")
 	}
 
-	runID, selected, err := selectRun(snapshots, strings.TrimSpace(opts.RunID))
+	normalized := make([]Snapshot, len(snapshots))
+	for i, s := range snapshots {
+		normalized[i] = normalizeSnapshot(s)
+	}
+
+	runID, selected, err := selectRun(normalized, strings.TrimSpace(opts.RunID))
 	if err != nil {
 		return Plan{}, err
 	}
@@ -53,10 +58,10 @@ func BuildPlan(snapshots []Snapshot, opts Options) (Plan, error) {
 	dedup := make(map[itemKey]Snapshot, len(selected))
 	for _, s := range selected {
 		item := s.ItemName
-		if s.Kind == KindFiles && s.DirName != "" {
+		if isDirectoryKind(s.Kind) && s.DirName != "" {
 			item = s.DirName
 		}
-		key := itemKey{s.ProjectSlug, s.Component, s.Kind, item}
+		key := itemKey{s.ProjectSlug, s.Component, canonicalKind(s.Kind), item}
 		if prev, ok := dedup[key]; !ok || s.CreatedAt.After(prev.CreatedAt) {
 			dedup[key] = s
 		}
@@ -83,9 +88,13 @@ func BuildPlan(snapshots []Snapshot, opts Options) (Plan, error) {
 				Database:    s.ItemName,
 				DumpPath:    DumpPath(s.Component, s.ItemName),
 			})
-		case KindFiles:
+		case KindDirectory, KindFiles:
 			dirName := firstNonEmpty(s.DirName, s.ItemName, "data")
 			if err := validatePathSegments(s.ProjectSlug, s.Component, dirName); err != nil {
+				return Plan{}, fmt.Errorf("snapshot %s: %w", s.ID, err)
+			}
+			sourcePath, err := resolveSourcePath(s.Paths, s.ProjectSlug, s.Component, dirName)
+			if err != nil {
 				return Plan{}, fmt.Errorf("snapshot %s: %w", s.ID, err)
 			}
 			item := FileRestoreItem{
@@ -93,6 +102,7 @@ func BuildPlan(snapshots []Snapshot, opts Options) (Plan, error) {
 				ProjectSlug: s.ProjectSlug,
 				Component:   s.Component,
 				DirName:     dirName,
+				SourcePath:  sourcePath,
 				TargetDir:   filepath.Join(srvRoot, s.ProjectSlug, s.Component, dirName),
 			}
 			if s.ProjectSlug == GithostProject && isGithostComponent(s.Component) {
@@ -122,7 +132,7 @@ func BuildPlan(snapshots []Snapshot, opts Options) (Plan, error) {
 	sort.Strings(plan.SkippedItems)
 
 	if stage.Includes(StageGithost) && len(plan.Stage1Githost) == 0 {
-		return Plan{}, fmt.Errorf("run %q has no qits-githost file snapshot; total-loss restore requires restoring qits-githost bare repos from restic first (GitHub is not used as a backup)", runID)
+		return Plan{}, fmt.Errorf("run %q has no qits-githost directory snapshot; total-loss restore requires restoring qits-githost bare repos from restic first (GitHub is not used as a backup)", runID)
 	}
 
 	return plan, nil
@@ -141,7 +151,7 @@ func selectRun(snapshots []Snapshot, requestedRunID string) (string, []Snapshot,
 		if s.CreatedAt.After(latestTime[s.RunID]) {
 			latestTime[s.RunID] = s.CreatedAt
 		}
-		if s.ProjectSlug == GithostProject && isGithostComponent(s.Component) && s.Kind == KindFiles {
+		if s.ProjectSlug == GithostProject && isGithostComponent(s.Component) && isDirectoryKind(s.Kind) {
 			hasGithost[s.RunID] = true
 		}
 	}
@@ -173,6 +183,65 @@ func selectRun(snapshots []Snapshot, requestedRunID string) (string, []Snapshot,
 		}
 	}
 	return bestID, byRun[bestID], nil
+}
+
+func isDirectoryKind(kind string) bool {
+	return kind == KindDirectory || kind == KindFiles
+}
+
+func canonicalKind(kind string) string {
+	if isDirectoryKind(kind) {
+		return KindDirectory
+	}
+	return kind
+}
+
+// normalizeSnapshot strips the leading "<project>/" prefix that qits-orchestrator writes on
+// `component:<project>/<component>` tags, and normalizes legacy `kind:files` / bare `dir:` tags
+// to the canonical `kind:directory`.
+func normalizeSnapshot(s Snapshot) Snapshot {
+	if slash := strings.IndexByte(s.Component, '/'); slash > 0 {
+		prefix, rest := s.Component[:slash], s.Component[slash+1:]
+		if s.ProjectSlug == "" {
+			s.ProjectSlug = prefix
+			s.Component = rest
+		} else if prefix == s.ProjectSlug {
+			s.Component = rest
+		}
+	}
+	if s.Kind == "" && s.DirName != "" {
+		s.Kind = KindDirectory
+	}
+	if isDirectoryKind(s.Kind) {
+		s.Kind = KindDirectory
+	}
+	if s.ItemName == "" && s.DirName != "" {
+		s.ItemName = s.DirName
+	}
+	return s
+}
+
+// resolveSourcePath determines the subpath inside a restic directory snapshot so
+// `restic restore <id>:<sourcePath> --target <targetDir> --delete` extracts its contents directly
+// into targetDir without double-nesting `/srv/<project>/<component>/<dir>`.
+func resolveSourcePath(paths []string, project, component, dirName string) (string, error) {
+	if len(paths) > 0 && strings.TrimSpace(paths[0]) != "" {
+		raw := filepath.ToSlash(strings.TrimSpace(paths[0]))
+		for _, seg := range strings.Split(raw, "/") {
+			if seg == ".." {
+				return "", fmt.Errorf("unsafe snapshot source path %q", paths[0])
+			}
+		}
+		if !strings.HasPrefix(raw, "/") {
+			return "", fmt.Errorf("snapshot source path %q must be absolute", paths[0])
+		}
+		clean := filepath.ToSlash(filepath.Clean(raw))
+		if clean == "/" || clean == "." {
+			return "", fmt.Errorf("snapshot source path %q cannot be root", paths[0])
+		}
+		return clean, nil
+	}
+	return "/srv/" + project + "/" + component + "/" + dirName, nil
 }
 
 func isGithostComponent(component string) bool {

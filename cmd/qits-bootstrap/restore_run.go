@@ -31,6 +31,9 @@ func restoreCommand() command {
 			{names: []string{"--srv-root"}, label: "<dir>", description: "Host root directory for component files. Default: /srv."},
 			{names: []string{"--postgres-dsn"}, label: "<dsn>", description: "Superuser PostgreSQL DSN used to prepopulate databases and inspect restored deployments (QITS_RESTORE_POSTGRES_DSN)."},
 			{names: []string{"--registry-url"}, label: "<url>", description: "Optional qits-artifacts registry URL to check which active image tags are missing (404)."},
+			{names: []string{"--registry-token"}, label: "<token>", description: "Optional bearer token for --registry-url (QITS_RESTORE_REGISTRY_TOKEN or QITS_TOKEN; falls back to Docker config.json)."},
+			{names: []string{"--registry-username"}, label: "<user>", description: "Optional Basic auth username/client ID for --registry-url (QITS_RESTORE_REGISTRY_USERNAME)."},
+			{names: []string{"--registry-password"}, label: "<pass>", description: "Optional Basic auth password/client secret for --registry-url (QITS_RESTORE_REGISTRY_PASSWORD)."},
 			{names: []string{"--stage"}, label: "<stage>", description: "Which stage to run: all (default), githost, state, or reconcile."},
 			{names: []string{"--verify-git"}, description: "Verify restored qits-githost bare repositories with git fsck --connectivity-only (default true)."},
 			{names: []string{"--dry-run"}, description: "Print the three-stage restore plan without writing files or modifying databases."},
@@ -42,6 +45,9 @@ func restoreCommand() command {
 			srvRoot := fs.String("srv-root", "/srv", "")
 			postgresDSN := fs.String("postgres-dsn", "", "")
 			registryURL := fs.String("registry-url", "", "")
+			registryToken := fs.String("registry-token", "", "")
+			registryUsername := fs.String("registry-username", "", "")
+			registryPassword := fs.String("registry-password", "", "")
 			stageRaw := fs.String("stage", string(restore.StageAll), "")
 			verifyGit := fs.Bool("verify-git", true, "")
 			dryRun := fs.Bool("dry-run", false, "")
@@ -52,16 +58,19 @@ func restoreCommand() command {
 					return 2
 				}
 				opts := restore.Options{
-					Repository:   firstNonEmpty(*repo, os.Getenv("RESTIC_REPOSITORY"), os.Getenv("QITS_BACKUP_REPOSITORY")),
-					Password:     os.Getenv("RESTIC_PASSWORD"),
-					PasswordFile: firstNonEmpty(*passwordFile, os.Getenv("RESTIC_PASSWORD_FILE")),
-					RunID:        strings.TrimSpace(*runID),
-					SrvRoot:      strings.TrimSpace(*srvRoot),
-					PostgresDSN:  firstNonEmpty(*postgresDSN, os.Getenv("QITS_RESTORE_POSTGRES_DSN")),
-					RegistryURL:  strings.TrimSpace(*registryURL),
-					Stage:        stage,
-					VerifyGit:    *verifyGit,
-					DryRun:       *dryRun,
+					Repository:       firstNonEmpty(*repo, os.Getenv("RESTIC_REPOSITORY"), os.Getenv("QITS_BACKUP_REPOSITORY")),
+					Password:         os.Getenv("RESTIC_PASSWORD"),
+					PasswordFile:     firstNonEmpty(*passwordFile, os.Getenv("RESTIC_PASSWORD_FILE")),
+					RunID:            strings.TrimSpace(*runID),
+					SrvRoot:          strings.TrimSpace(*srvRoot),
+					PostgresDSN:      firstNonEmpty(*postgresDSN, os.Getenv("QITS_RESTORE_POSTGRES_DSN")),
+					RegistryURL:      strings.TrimSpace(*registryURL),
+					RegistryToken:    firstNonEmpty(*registryToken, os.Getenv("QITS_RESTORE_REGISTRY_TOKEN"), os.Getenv("QITS_TOKEN")),
+					RegistryUsername: firstNonEmpty(*registryUsername, os.Getenv("QITS_RESTORE_REGISTRY_USERNAME")),
+					RegistryPassword: firstNonEmpty(*registryPassword, os.Getenv("QITS_RESTORE_REGISTRY_PASSWORD")),
+					Stage:            stage,
+					VerifyGit:        *verifyGit,
+					DryRun:           *dryRun,
 				}
 				if err := opts.Validate(); err != nil {
 					fmt.Fprintln(stderr, err.Error())

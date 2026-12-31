@@ -20,8 +20,8 @@ func (f *fakeRunner) ListSnapshots(context.Context) ([]Snapshot, error) {
 	return f.snapshots, nil
 }
 
-func (f *fakeRunner) RestoreFiles(_ context.Context, snapshotID, targetDir string) error {
-	f.calls = append(f.calls, "restore-files:"+snapshotID+":"+targetDir)
+func (f *fakeRunner) RestoreFiles(_ context.Context, snapshotID, sourcePath, targetDir string) error {
+	f.calls = append(f.calls, "restore-files:"+snapshotID+":"+sourcePath+"->"+targetDir)
 	return nil
 }
 
@@ -55,17 +55,17 @@ func TestExecuteEnforcesExactThreeStageOrderAcrossAllProjects(t *testing.T) {
 	now := time.Date(2026, 12, 30, 2, 10, 0, 0, time.UTC)
 	runner := &fakeRunner{
 		snapshots: []Snapshot{
-			{ID: "snap-gh-0001", CreatedAt: now, RunID: "run-42", ProjectSlug: "qits", Component: "qits-githost", Kind: KindFiles, DirName: "data"},
-			{ID: "snap-db-0002", CreatedAt: now, RunID: "run-42", ProjectSlug: "qits", Component: "qits-deployments", Kind: KindDatabase, ItemName: "qits_deployments"},
-			{ID: "snap-dir-003", CreatedAt: now, RunID: "run-42", ProjectSlug: "qits", Component: "qits-workspaces", Kind: KindFiles, DirName: "data"},
+			{ID: "snap-gh-0001", CreatedAt: now, RunID: "run-42", ProjectSlug: "qits", Component: "qits/qits-githost", Kind: KindDirectory, DirName: "data", ItemName: "data", Paths: []string{"/srv/qits/qits-githost/data"}},
+			{ID: "snap-db-0002", CreatedAt: now, RunID: "run-42", ProjectSlug: "qits", Component: "qits/qits-deployments", Kind: KindDatabase, ItemName: "qits_deployments"},
+			{ID: "snap-dir-003", CreatedAt: now, RunID: "run-42", ProjectSlug: "qits", Component: "qits/qits-workspaces", Kind: KindDirectory, DirName: "data", ItemName: "data", Paths: []string{"/srv/qits/qits-workspaces/data"}},
 		},
 		active: []ActiveImage{
-			{ProjectSlug: "qits", ApplicationName: "qits-deployments", EnvironmentName: "prod", Version: "2026.1230.120000", CommitSHA: "aaa1111111", ImageRepository: "qits/qits-deployments", ImageTag: "2026.1230.120000"},
-			{ProjectSlug: "nodes", ApplicationName: "nodes-control", EnvironmentName: "prod", Version: "2026.1230.110000", CommitSHA: "bbb2222222", ImageRepository: "nodes/nodes-control", ImageTag: "2026.1230.110000"},
-			{ProjectSlug: "public", ApplicationName: "public-site", EnvironmentName: "prod", Version: "2026.1230.100000", CommitSHA: "ccc3333333", ImageRepository: "public/public-site", ImageTag: "2026.1230.100000"},
+			{ProjectSlug: "qits", ApplicationName: "qits-deployments-goservice", EnvironmentName: "dev", Version: "2026.1230.120000", CommitSHA: "aaa1111111", ImageRepository: "qits/qits-deployments-goservice", ImageTag: "2026.1230.120000"},
+			{ProjectSlug: "nodes", ApplicationName: "nodes-control", EnvironmentName: "dev", Version: "2026.1230.110000", CommitSHA: "bbb2222222", ImageRepository: "qits/nodes-control", ImageTag: "2026.1230.110000"},
+			{ProjectSlug: "public", ApplicationName: "public-ingress", EnvironmentName: "dev", Version: "2026.1230.100000", CommitSHA: "ccc3333333", ImageRepository: "qits/public-ingress", ImageTag: "2026.1230.100000"},
 		},
 		inRegistry: map[string]bool{
-			"qits/qits-deployments:2026.1230.120000": true,
+			"qits/qits-deployments-goservice:2026.1230.120000": true,
 		},
 	}
 
@@ -85,15 +85,15 @@ func TestExecuteEnforcesExactThreeStageOrderAcrossAllProjects(t *testing.T) {
 
 	wantOrder := []string{
 		"list-snapshots",
-		"restore-files:snap-gh-0001:/srv/qits/qits-githost/data",
+		"restore-files:snap-gh-0001:/srv/qits/qits-githost/data->/srv/qits/qits-githost/data",
 		"verify-git:/srv/qits/qits-githost/data",
 		"ensure-db:qits_deployments",
 		"restore-db:snap-db-0002:qits-deployments/databases/qits_deployments.sql:qits_deployments",
-		"restore-files:snap-dir-003:/srv/qits/qits-workspaces/data",
+		"restore-files:snap-dir-003:/srv/qits/qits-workspaces/data->/srv/qits/qits-workspaces/data",
 		"query-deployments",
-		"check-registry:nodes/nodes-control:2026.1230.110000",
-		"check-registry:public/public-site:2026.1230.100000",
-		"check-registry:qits/qits-deployments:2026.1230.120000",
+		"check-registry:qits/nodes-control:2026.1230.110000",
+		"check-registry:qits/public-ingress:2026.1230.100000",
+		"check-registry:qits/qits-deployments-goservice:2026.1230.120000",
 	}
 	if strings.Join(runner.calls, "\n") != strings.Join(wantOrder, "\n") {
 		t.Fatalf("unexpected call order:\ngot:\n%s\nwant:\n%s", strings.Join(runner.calls, "\n"), strings.Join(wantOrder, "\n"))
@@ -111,8 +111,8 @@ func TestExecuteDryRunMakesNoMutations(t *testing.T) {
 	now := time.Now().UTC()
 	runner := &fakeRunner{
 		snapshots: []Snapshot{
-			{ID: "snap-gh", CreatedAt: now, RunID: "run-99", ProjectSlug: "qits", Component: "qits-githost", Kind: KindFiles, DirName: "data"},
-			{ID: "snap-db", CreatedAt: now, RunID: "run-99", ProjectSlug: "qits", Component: "qits-release", Kind: KindDatabase, ItemName: "qits_release"},
+			{ID: "snap-gh", CreatedAt: now, RunID: "run-99", ProjectSlug: "qits", Component: "qits/qits-githost", Kind: KindDirectory, DirName: "data", Paths: []string{"/srv/qits/qits-githost/data"}},
+			{ID: "snap-db", CreatedAt: now, RunID: "run-99", ProjectSlug: "qits", Component: "qits/qits-release", Kind: KindDatabase, ItemName: "qits_release"},
 		},
 	}
 	var out bytes.Buffer

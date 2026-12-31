@@ -63,7 +63,7 @@ func Execute(ctx context.Context, opts Options, runner Runner, out io.Writer) (R
 			if opts.DryRun {
 				continue
 			}
-			if err := runner.RestoreFiles(ctx, item.SnapshotID, item.TargetDir); err != nil {
+			if err := runner.RestoreFiles(ctx, item.SnapshotID, item.SourcePath, item.TargetDir); err != nil {
 				return result, fmt.Errorf("stage 1 (githost): %w", err)
 			}
 			result.RestoredDirs++
@@ -101,7 +101,7 @@ func Execute(ctx context.Context, opts Options, runner Runner, out io.Writer) (R
 			if opts.DryRun {
 				continue
 			}
-			if err := runner.RestoreFiles(ctx, dir.SnapshotID, dir.TargetDir); err != nil {
+			if err := runner.RestoreFiles(ctx, dir.SnapshotID, dir.SourcePath, dir.TargetDir); err != nil {
 				return result, fmt.Errorf("stage 2 (restore dir %s): %w", dir.TargetDir, err)
 			}
 			result.RestoredDirs++
@@ -195,7 +195,7 @@ func Phases(opts Options, runner Runner) []engine.Phase {
 					if opts.DryRun {
 						continue
 					}
-					if err := runner.RestoreFiles(ctx, item.SnapshotID, item.TargetDir); err != nil {
+					if err := runner.RestoreFiles(ctx, item.SnapshotID, item.SourcePath, item.TargetDir); err != nil {
 						return err
 					}
 					if opts.VerifyGit {
@@ -240,7 +240,7 @@ func Phases(opts Options, runner Runner) []engine.Phase {
 					if opts.DryRun {
 						continue
 					}
-					if err := runner.RestoreFiles(ctx, dir.SnapshotID, dir.TargetDir); err != nil {
+					if err := runner.RestoreFiles(ctx, dir.SnapshotID, dir.SourcePath, dir.TargetDir); err != nil {
 						return err
 					}
 				}

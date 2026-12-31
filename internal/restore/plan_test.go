@@ -11,19 +11,21 @@ func TestBuildPlanOrdersThreeStagesAndExcludesArtifactsAndRawDB(t *testing.T) {
 	t0 := time.Date(2026, 12, 30, 2, 0, 0, 0, time.UTC)
 	snaps := []Snapshot{
 		// Older run should be ignored when newer complete run exists.
-		{ID: "old-gh", CreatedAt: t0.Add(-24 * time.Hour), RunID: "run-old", ProjectSlug: "qits", Component: "qits-githost", Kind: KindFiles, DirName: "data"},
-		{ID: "old-db", CreatedAt: t0.Add(-24 * time.Hour), RunID: "run-old", ProjectSlug: "qits", Component: "qits-deployments", Kind: KindDatabase, ItemName: "qits_deployments"},
+		{ID: "old-gh", CreatedAt: t0.Add(-24 * time.Hour), RunID: "run-old", ProjectSlug: "qits", Component: "qits/qits-githost", Kind: KindDirectory, DirName: "data", Paths: []string{"/srv/qits/qits-githost/data"}},
+		{ID: "old-db", CreatedAt: t0.Add(-24 * time.Hour), RunID: "run-old", ProjectSlug: "qits", Component: "qits/qits-deployments", Kind: KindDatabase, ItemName: "qits_deployments"},
 
-		// Newer run with githost, multiple DBs across projects, files, and excluded components.
-		{ID: "snap-gh", CreatedAt: t0.Add(1 * time.Minute), RunID: "run-new", ProjectSlug: "qits", Component: "qits-githost", Kind: KindFiles, DirName: "data"},
-		{ID: "snap-db-dep", CreatedAt: t0, RunID: "run-new", ProjectSlug: "qits", Component: "qits-deployments", Kind: KindDatabase, ItemName: "qits_deployments"},
+		// Newer run with githost, multiple DBs across projects, directories (using both canonical
+		// kind:directory and legacy kind:files), and excluded components — including live
+		// `<project>/<component>` tags as emitted by qits-orchestrator-goservice.
+		{ID: "snap-gh", CreatedAt: t0.Add(1 * time.Minute), RunID: "run-new", ProjectSlug: "qits", Component: "qits/qits-githost", Kind: KindDirectory, DirName: "data", ItemName: "data", Paths: []string{"/srv/qits/qits-githost/data"}},
+		{ID: "snap-db-dep", CreatedAt: t0, RunID: "run-new", ProjectSlug: "qits", Component: "qits/qits-deployments", Kind: KindDatabase, ItemName: "qits_deployments"},
 		{ID: "snap-db-rel", CreatedAt: t0, RunID: "run-new", ProjectSlug: "qits", Component: "qits-release", Kind: KindDatabase, ItemName: "qits_release"},
-		{ID: "snap-db-nodes", CreatedAt: t0, RunID: "run-new", ProjectSlug: "nodes", Component: "nodes-control", Kind: KindDatabase, ItemName: "qits_nodes_control"},
-		{ID: "snap-dir-ws", CreatedAt: t0.Add(2 * time.Minute), RunID: "run-new", ProjectSlug: "qits", Component: "qits-workspaces", Kind: KindFiles, DirName: "data"},
+		{ID: "snap-db-nodes", CreatedAt: t0, RunID: "run-new", ProjectSlug: "nodes", Component: "nodes/nodes-control", Kind: KindDatabase, ItemName: "qits_nodes_control"},
+		{ID: "snap-dir-ws", CreatedAt: t0.Add(2 * time.Minute), RunID: "run-new", ProjectSlug: "qits", Component: "qits/qits-workspaces", Kind: KindDirectory, DirName: "data", ItemName: "data", Paths: []string{"/srv/qits/qits-workspaces/data"}},
 		{ID: "snap-dir-pub", CreatedAt: t0.Add(2 * time.Minute), RunID: "run-new", ProjectSlug: "public", Component: "public-media", Kind: KindFiles, DirName: "pictures"},
 		// Excluded components must never be restored even if legacy snapshots exist.
-		{ID: "snap-art-db", CreatedAt: t0, RunID: "run-new", ProjectSlug: "qits", Component: "qits-artifacts", Kind: KindDatabase, ItemName: "qits_artifacts_goservice"},
-		{ID: "snap-pg-raw", CreatedAt: t0, RunID: "run-new", ProjectSlug: "qits", Component: "qits-database", Kind: KindFiles, DirName: "data"},
+		{ID: "snap-art-db", CreatedAt: t0, RunID: "run-new", ProjectSlug: "qits", Component: "qits/qits-artifacts", Kind: KindDatabase, ItemName: "qits_artifacts_goservice"},
+		{ID: "snap-pg-raw", CreatedAt: t0, RunID: "run-new", ProjectSlug: "qits", Component: "qits/qits-database", Kind: KindDirectory, DirName: "data", Paths: []string{"/srv/qits/qits-database/data"}},
 	}
 
 	plan, err := BuildPlan(snaps, Options{SrvRoot: "/srv", Stage: StageAll})
@@ -39,7 +41,7 @@ func TestBuildPlanOrdersThreeStagesAndExcludesArtifactsAndRawDB(t *testing.T) {
 		t.Fatalf("expected 1 githost item, got %d", len(plan.Stage1Githost))
 	}
 	wantGH := filepath.Join("/srv", "qits", "qits-githost", "data")
-	if plan.Stage1Githost[0].TargetDir != wantGH || plan.Stage1Githost[0].SnapshotID != "snap-gh" {
+	if plan.Stage1Githost[0].TargetDir != wantGH || plan.Stage1Githost[0].SourcePath != "/srv/qits/qits-githost/data" || plan.Stage1Githost[0].SnapshotID != "snap-gh" {
 		t.Errorf("unexpected stage 1 githost item: %+v", plan.Stage1Githost[0])
 	}
 
@@ -58,10 +60,10 @@ func TestBuildPlanOrdersThreeStagesAndExcludesArtifactsAndRawDB(t *testing.T) {
 	if len(plan.Stage2Files) != 2 {
 		t.Fatalf("expected 2 file items, got %d: %+v", len(plan.Stage2Files), plan.Stage2Files)
 	}
-	if plan.Stage2Files[0].TargetDir != filepath.Join("/srv", "public", "public-media", "pictures") {
+	if plan.Stage2Files[0].TargetDir != filepath.Join("/srv", "public", "public-media", "pictures") || plan.Stage2Files[0].SourcePath != "/srv/public/public-media/pictures" {
 		t.Errorf("unexpected first file dir: %+v", plan.Stage2Files[0])
 	}
-	if plan.Stage2Files[1].TargetDir != filepath.Join("/srv", "qits", "qits-workspaces", "data") {
+	if plan.Stage2Files[1].TargetDir != filepath.Join("/srv", "qits", "qits-workspaces", "data") || plan.Stage2Files[1].SourcePath != "/srv/qits/qits-workspaces/data" {
 		t.Errorf("unexpected second file dir: %+v", plan.Stage2Files[1])
 	}
 
@@ -99,11 +101,18 @@ func TestBuildPlanRefusesUnsafeIdentifiersAndPaths(t *testing.T) {
 	}
 
 	badDir := []Snapshot{
-		{ID: "gh", CreatedAt: time.Now(), RunID: "r1", ProjectSlug: "qits", Component: "qits-githost", Kind: KindFiles, DirName: "data"},
-		{ID: "dir", CreatedAt: time.Now(), RunID: "r1", ProjectSlug: "qits", Component: "qits-workspaces", Kind: KindFiles, DirName: "../etc"},
+		{ID: "gh", CreatedAt: time.Now(), RunID: "r1", ProjectSlug: "qits", Component: "qits-githost", Kind: KindDirectory, DirName: "data"},
+		{ID: "dir", CreatedAt: time.Now(), RunID: "r1", ProjectSlug: "qits", Component: "qits-workspaces", Kind: KindDirectory, DirName: "../etc"},
 	}
 	if _, err := BuildPlan(badDir, Options{Stage: StageAll}); err == nil {
 		t.Error("expected unsafe path segment refusal")
+	}
+
+	badSource := []Snapshot{
+		{ID: "gh", CreatedAt: time.Now(), RunID: "r1", ProjectSlug: "qits", Component: "qits-githost", Kind: KindDirectory, DirName: "data", Paths: []string{"/srv/qits/../../etc"}},
+	}
+	if _, err := BuildPlan(badSource, Options{Stage: StageAll}); err == nil {
+		t.Error("expected unsafe snapshot source path refusal")
 	}
 }
 

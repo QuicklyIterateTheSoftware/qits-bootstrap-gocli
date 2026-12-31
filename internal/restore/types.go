@@ -50,29 +50,38 @@ func (s Stage) Includes(target Stage) bool {
 
 // Snapshot kinds matching qits-orchestrator-goservice/internal/process/backup.
 const (
-	KindDatabase = "database"
-	KindFiles    = "files"
+	KindDatabase  = "database"
+	KindDirectory = "directory"
+	// KindFiles is kept as a legacy alias for KindDirectory.
+	KindFiles = "files"
 
 	GithostProject   = "qits"
 	GithostComponent = "qits-githost"
 
 	ArtifactsComponent = "qits-artifacts"
 	DatabaseComponent  = "qits-database"
+
+	// DefaultImageRepository is qits-artifacts' hosted OCI repository prefix
+	// (matching qits-deployments-goservice's QITS_ARTIFACTS_IMAGE_REPOSITORY default).
+	DefaultImageRepository = "qits"
 )
 
 // Options configures a total-loss restore invocation.
 type Options struct {
-	Repository   string
-	Password     string
-	PasswordFile string
-	RunID        string
-	SrvRoot      string
-	PostgresDSN  string
-	RegistryURL  string
-	Stage        Stage
-	VerifyGit    bool
-	DryRun       bool
-	Timeout      time.Duration
+	Repository       string
+	Password         string
+	PasswordFile     string
+	RunID            string
+	SrvRoot          string
+	PostgresDSN      string
+	RegistryURL      string
+	RegistryToken    string
+	RegistryUsername string
+	RegistryPassword string
+	Stage            Stage
+	VerifyGit        bool
+	DryRun           bool
+	Timeout          time.Duration
 }
 
 // Validate checks that the required inputs for the requested stage are present.
@@ -129,6 +138,7 @@ type FileRestoreItem struct {
 	ProjectSlug string
 	Component   string
 	DirName     string
+	SourcePath  string
 	TargetDir   string
 }
 
