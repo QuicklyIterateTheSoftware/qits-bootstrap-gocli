@@ -896,7 +896,7 @@ func TestBootstrapPlanEveryRepositoryIsBuiltInPhaseOneOrDeferredOrNotBuilt(t *te
 		}
 	}
 	// The brief's, each with its one-line reason.
-	for _, name := range []string{"stt-goservice", "observability-goservice", "orchestrator-goservice"} {
+	for _, name := range []string{"observability-goservice", "orchestrator-goservice"} {
 		if !has(deferred, name) {
 			t.Errorf("%s is not deferred", name)
 		}

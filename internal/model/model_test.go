@@ -267,7 +267,7 @@ func TestEverySeedApplicationButTheEdgeAndTheDatabaseIsPrivate(t *testing.T) {
 func TestEveryApplicationsDatabasesAreOnThePrivateServer(t *testing.T) {
 	eq(t, "alias", model.WireAlias(model.PrivatePostgres, "dev"), "dev-qits-oci-postgresql-private")
 	values := tokens(t, "dev")
-	for _, key := range []string{"PG_HOST_IDP", "PG_HOST_GITHOST_GOSERVICE", "PG_HOST_STT_GOSERVICE"} {
+	for _, key := range []string{"PG_HOST_IDP", "PG_HOST_GITHOST_GOSERVICE", "PG_HOST_OBSERVABILITY_GOSERVICE"} {
 		eq(t, key, values[key], "dev-qits-oci-postgresql-private")
 	}
 	for key, value := range values {
@@ -339,9 +339,8 @@ func TestEveryRepositoryIsSpelledTheWayTheWrapperDeclaresIt(t *testing.T) {
 		"maintenance-goservice": "qits-maintenance-goservice",
 		// The Go service since qits-4212; the Java one is retired and no part of the model.
 		"orchestrator-goservice": "qits-orchestrator-goservice",
-		// The Go services by the plain derivation; the Java ones are retired (qits-4784).
+		// The Go service by the plain derivation; the Java one is retired (qits-4784).
 		"observability-goservice": "qits-observability-goservice",
-		"stt-goservice":           "qits-stt-goservice",
 		// The frontends. Both model spellings collapse into one grammar: a client takes its
 		// service's component and plane.
 		"spa-idp": "qits-idp-frontend",
@@ -477,7 +476,7 @@ func TestEveryDeployableIsAnOrdinaryServiceOfTheOneEnvironment(t *testing.T) {
 	deploys := fixtureEstate(t).Deploys()
 	sameSet(t, "deploys", deploys, []string{
 		"nodes-control",
-		"observability-goservice", "idp", "stt-goservice", "projects-goservice",
+		"observability-goservice", "idp", "projects-goservice",
 		"workspaces-goservice", "events-goservice", "artifacts-goservice",
 		"githost-goservice",
 		"orchestrator-goservice", "maintenance-goservice",
@@ -790,6 +789,23 @@ func TestTheRetiredIntegrationsQuarkusLibraryIsNoPartOfTheBoot(t *testing.T) {
 	hasNone(t, "source repos", e.SourceRepos(), "integrations-quarkus", "integrations-quarkus-javalib")
 	hasNone(t, "pushes", e.Order.Pushes, "integrations-quarkus", "integrations-quarkus-javalib")
 	hasNone(t, "replays", e.Order.Replays, "integrations-quarkus", "integrations-quarkus-javalib")
+}
+
+// qits-stt-goservice is retired (qits-6090): native voice and dictate modes replaced it, and no
+// runtime caller references it any more. Skipped while the wrapper still declares it.
+func TestTheRetiredSttServiceIsNoPartOfTheBoot(t *testing.T) {
+	const repo = "qits-stt-goservice"
+	const path = "components/qits-stt/" + repo
+	eq(t, "retired", model.IsRetiredRepository(repo), true)
+	eq(t, "excluded", model.IsExcludedFromBuild(repo), true)
+	eq(t, "declared", model.IsArchivedSubmodule(repo, path, repo), true)
+	archived := model.ArchivedPrefix + repo
+	eq(t, "archived", model.IsArchivedSubmodule(archived, "components/qits-stt/"+archived, archived), true)
+	e := fixtureEstate(t)
+	hasNone(t, "source repos", e.SourceRepos(), "stt", "stt-goservice")
+	hasNone(t, "deploys", e.Order.Deploys, "stt", "stt-goservice")
+	hasNone(t, "pushes", e.Order.Pushes, "stt", "stt-goservice")
+	hasNone(t, "deferred", names(model.DeferredToPhase4), "stt", "stt-goservice")
 }
 
 // The Java toggles service is retired (qits-4662): the boot skips it while the wrapper still
@@ -1143,7 +1159,7 @@ func TestTheReadOnlyRepositoriesAreClonedButNeverHosted(t *testing.T) {
 // wants this" apart from "this boot never does", and neither list may claim an entry of the other.
 func TestDeferredToPhaseFourIsExactlyTheSatellitesAndNotBuiltWhatTheTrainNeverReleases(t *testing.T) {
 	sameSet(t, "deferred", names(model.DeferredToPhase4), []string{
-		"stt-goservice", "observability-goservice", "orchestrator-goservice",
+		"observability-goservice", "orchestrator-goservice",
 		// qits-3320, qits-3709, qits-4662: deployed by the train, and nothing the boot brings up
 		// calls them.
 		"egress-goservice", "toggles-goservice"})

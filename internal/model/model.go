@@ -255,8 +255,6 @@ type Reason struct {
 // Each is a deploy of the train; qits-egress and qits-toggles joined in qits-3320. NotBuilt is the
 // other half: repositories the model clones that the train does not release either.
 var DeferredToPhase4 = []Reason{
-	// Speech-to-text: nothing on the platform calls it at runtime.
-	{"stt-goservice", "speech-to-text — nothing calls it at runtime"},
 	// Telemetry's sink: every service runs without it; its address only collects.
 	{"observability-goservice", "the telemetry sink — every service runs without it"},
 	// Technical processes (the deletion run); a caller of four peers nothing calls (qits-4212).
@@ -526,6 +524,9 @@ func IsArchivedRepository(name string) bool {
 // qits-network-access-goservice, qits-gateway-service and qits-public-service are retired
 // (qits-4989): the old VPN and qits-public are replaced by nodes-control and public-ingress, and
 // no sibling go.mod pins qits-network-access-golden-masters any more.
+//
+// qits-stt-goservice is retired (qits-6090): native voice and dictate modes replaced it, and no
+// runtime caller or go.mod references it any more.
 var RetiredRepos = map[string]bool{
 	"qits-toggles-service": true,
 	"qits-docs-service":    true, "qits-system-runner-daemon": true, "qits-runner-javalib": true,
@@ -537,6 +538,7 @@ var RetiredRepos = map[string]bool{
 	"qits-network-access-goservice":     true,
 	"qits-gateway-service":              true,
 	"qits-public-service":               true,
+	"qits-stt-goservice":                true,
 }
 
 // IsRetiredRepository is whether a repository name (or the last segment of a submodule path) is
@@ -716,8 +718,7 @@ var repositories = map[string]string{
 	// THE GIT HOST IS THE GO SERVICE (qits-3155): qits-githost-goservice, model Githost by the
 	// plain derivation.
 	// THE TELEMETRY SINK IS THE GO SERVICE: qits-observability-goservice, model
-	// observability-goservice by the plain derivation. So is speech-to-text: qits-stt-goservice,
-	// model stt-goservice. The Java ones are retired (qits-4784).
+	// observability-goservice by the plain derivation. The Java one is retired (qits-4784).
 	// THE PROJECTS SERVICE IS THE GO SERVICE (qits-3398): qits-projects-goservice, model Projects
 	// by the plain derivation. The Java qits-projects-service is retired and no part of the boot's
 	// model any more.
@@ -1119,7 +1120,6 @@ var DeclaredHosts = map[string]string{
 	// One the train deploys. Its contracts are named after the host as well, and go.mod files of
 	// seed images pin their golden masters (qits-4728).
 	"observability-goservice": "observability",
-	"stt-goservice":           "stt",
 	// The MCP service (qits-3494), served at mcp.<env>.<domain>.
 	"platform-access-monorepo": "mcp",
 }

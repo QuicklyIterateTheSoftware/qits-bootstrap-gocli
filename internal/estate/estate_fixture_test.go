@@ -54,8 +54,8 @@ func fixtureEstate(t *testing.T) (*CheckoutProjectSource, *graph.ProjectGraph, B
 // qits-bootstrap-javalib at 2704dab, less what the Go port retired since (qits-4295):
 // qits-bootstrap-javalib and qits-containers-javalib are gone from the pushes, and so are both
 // from the repository count (36 to 34). qits-mirror-node-godaemon joined with qits-5049 (35), and
-// qits-onboarding-goservice left with qits-5482 (34). nodes-control-goservice joined with qits-5767 (35), and the old VPN
-// and qits-public left with qits-5772 (32). The Java CLI is archived, so the golden is this program's
+// qits-onboarding-goservice left with qits-5482 (34). nodes-control-goservice joined with qits-5767 (35), the old VPN
+// and qits-public left with qits-5772 (32), and qits-stt-goservice left with qits-6090. The Java CLI is archived, so the golden is this program's
 // now: refresh it from `qits-bootstrap order` whenever testdata/estate is refreshed.
 func TestOrderGoldenOnTheEstateFixture(t *testing.T) {
 	want, err := os.ReadFile("testdata/order-fixture.golden")
@@ -99,7 +99,7 @@ func TestBootOrderEstateTheGraphResolvesAndHasNoCycle(t *testing.T) {
 func TestBootOrderEstateTheDeploysAreTheRepositoriesThatDeclareADeployment(t *testing.T) {
 	_, _, order := fixtureEstate(t)
 	assertSameMembers(t, "deploys", order.Deploys, []string{
-		"nodes-control", "observability-goservice", "idp", "stt-goservice", "projects-goservice", "workspaces-goservice", "events-goservice",
+		"nodes-control", "observability-goservice", "idp", "projects-goservice", "workspaces-goservice", "events-goservice",
 		"artifacts-goservice", "githost-goservice", "orchestrator-goservice", "maintenance-goservice",
 		"deployments-goservice", "certificates-goservice",
 		// Under its model name (qits-3256).
@@ -117,9 +117,9 @@ func TestBootOrderEstateTheDeploysAreTheRepositoriesThatDeclareADeployment(t *te
 	// qits-docs is retired (qits-4628): the registry serves the docs bundles. The retired edge
 	// left the estate (qits-3261): nothing deploys or pushes it.
 	assertNone(t, "deploys", order.Deploys, "containers", "containers-service", "toggles", "toggles-service",
-		"docs", "docs-service", "edge", "onboarding", "onboarding-goservice")
+		"docs", "docs-service", "edge", "onboarding", "onboarding-goservice", "stt", "stt-goservice")
 	assertNone(t, "pushes", order.Pushes, "containers", "containers-service", "docs", "docs-service", "edge",
-		"onboarding", "onboarding-goservice")
+		"onboarding", "onboarding-goservice", "stt", "stt-goservice")
 	// postgresql is the seed's: its provider declares a deployment and is no deploy.
 	assertNone(t, "deploys", order.Deploys, "oci-postgresql")
 }
@@ -174,7 +174,7 @@ var deployPairs = [][2]string{
 	{"orchestrator-goservice", "deployments-goservice"},
 	{"maintenance-goservice", "deployments-goservice"},
 	// idp second: every later application's tokens are minted by it (the RUNTIME edges)
-	{"idp", "stt-goservice"}, {"idp", "projects-goservice"}, {"idp", "workspaces-goservice"},
+	{"idp", "projects-goservice"}, {"idp", "workspaces-goservice"},
 	{"idp", "events-goservice"}, {"idp", "artifacts-goservice"},
 	{"idp", "githost-goservice"},
 	{"idp", "orchestrator-goservice"}, {"idp", "maintenance-goservice"},

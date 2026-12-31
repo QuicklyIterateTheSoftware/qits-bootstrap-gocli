@@ -770,16 +770,16 @@ func TestPipelineTheSummaryNamesWhatPhaseOneDeferred(t *testing.T) {
 	if len(lines) != len(model.DeferredToPhase4)+len(model.NotBuilt)+2 {
 		t.Errorf("%d lines", len(lines))
 	}
-	for _, want := range []string{"qits-stt-goservice — speech-to-text", "qits-landing-app — ",
+	for _, want := range []string{"qits-observability-goservice — ", "qits-landing-app — ",
 		"qits-orchestrator-goservice — ", "qits-workspace-editor-oci — "} {
 		if !pipelineTestEdgeAnyLine(lines, want) {
 			t.Errorf("no line with %q", want)
 		}
 	}
-	// The retired runner and client left the wrapper, so the boot clones them no more and the
-	// summary has nothing to say about them.
+	// Retired services leave the wrapper or are skipped, so the summary has nothing to say about them.
 	if pipelineTestEdgeAnyLine(lines, "qits-workspaces-runner-daemon") ||
-		pipelineTestEdgeAnyLine(lines, "qits-workspaces-frontend") {
+		pipelineTestEdgeAnyLine(lines, "qits-workspaces-frontend") ||
+		pipelineTestEdgeAnyLine(lines, "qits-stt-goservice") {
 		t.Error("a retired repository is named")
 	}
 }

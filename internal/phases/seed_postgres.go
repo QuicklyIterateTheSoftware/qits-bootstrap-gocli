@@ -191,7 +191,7 @@ func (s *seedPhases) seedPgCredentials() []seedPgCredential {
 // database that has to exist already, and at that point in a bootstrap no deployer exists to make
 // one. qits-workspaces joined on 2026-10-30 (qits-889) with a pair, on the same terms; so did
 // qits-configuration, until its retirement (qits-1396) took it out of the seed again. Everything
-// else — observability, stt and the rest — is pipeline-deployed only, so the deployer creates
+// else — observability and the rest — is pipeline-deployed only, so the deployer creates
 // their roles and databases during their own deployments from the resources: line in each
 // repository's deployments.yml. Adding them here would put a second authority on a credential that
 // has exactly one.

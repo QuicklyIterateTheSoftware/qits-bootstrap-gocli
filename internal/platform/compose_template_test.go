@@ -1124,12 +1124,13 @@ func TestComposeTemplateTheSeedsDatabaseConsumersAreHandedTheirTriples(t *testin
 		"qits-artifacts-data:", "qits-mirror-data",
 		// The Java qits-projects' mirrors went with it (qits-3398): the Go service mounts nothing.
 		// The Go workspaces service's own (qits-3354); the Java service's is not mounted.
-		"qits-projects-data", "qits-workspaces-data")
+		// qits-stt-goservice is retired (qits-6090): its volume is gone too.
+		"qits-projects-data", "qits-workspaces-data", "qits-stt-data:")
 	// What is left is FILES that no database replaced, plus the postgres those databases are in —
 	// which is what proves the sweep took the byte plane and not every volume in the file.
 	c1Contains(t, "compose", compose, "name: qits-githost-goservice-data", "name: qits-artifacts-goservice-data",
 		"name: qits-workspaces-goservice-data", "name: qits-workspaces-goservice-git-cache",
-		"qits-stt-data:", "qits-oci-postgresql-private-data:")
+		"qits-oci-postgresql-private-data:")
 }
 
 // THE SEED CANNOT DIAL A DATABASE NOBODY CREATED. Every service in this file is started before any

@@ -91,7 +91,6 @@ deploy-platform-access-monorepo
 deploy-projects-goservice
 deploy-maintenance-goservice
 deploy-release
-deploy-stt-goservice
 deploy-toggles-goservice
 deploy-workspaces-goservice
 deploy-deployments-goservice
