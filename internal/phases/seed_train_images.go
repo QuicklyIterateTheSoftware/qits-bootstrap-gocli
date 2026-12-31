@@ -243,6 +243,15 @@ func seedBrowserBaseDockerfile(committed, origin string) (string, error) {
 	return platform.SeedRefusePlatformBases(local, origin)
 }
 
+// seedBackupRunnerDockerfile is qits-build-images-oci's backup runner as backupRunnerSeed builds it (qits-6060).
+func seedBackupRunnerDockerfile(committed, origin string) (string, error) {
+	local, err := platform.SeedRefuseServers(platform.SeedRewrite(committed), origin)
+	if err != nil {
+		return "", err
+	}
+	return platform.SeedRefusePlatformBases(local, origin)
+}
+
 // seedWorkspaceDockerfile is qits-workspace-godaemon's Dockerfile as workspaceImageSeed builds it.
 func seedWorkspaceDockerfile(committed, origin string, modules []model.GoModule, base string) (string, error) {
 	local, err := platform.SeedLocalGo(platform.SeedRewrite(committed), origin, modules)
@@ -464,6 +473,59 @@ func (s *seedPhases) workspaceImageSeed() engine.Phase {
 				built = append(built, version)
 			}
 			if len(built) == 0 {
+				return engine.Skip("held: " + strings.Join(versions, ", "))
+			}
+			pc.Note(strings.Join(built, ", "))
+			return nil
+		}}
+}
+
+// backupRunnerSeed is qits/build-images/backup-runner AT EVERY RELEASE THE TRAIN'S DOCKERFILES PIN
+// (qits-6060), built from qits-build-images-oci's tag and tagged under the public registry name so
+// images-publish pushes it before the train runs.
+func (s *seedPhases) backupRunnerSeed() engine.Phase {
+	return engine.Phase{ID: "seed-backup-runner",
+		Title: "build the backup runner images the train's Dockerfiles pin",
+		Action: func(ctx context.Context, pc engine.PhaseContext) error {
+			b := s.boot
+			versions, err := s.pinnedBackupRunners(ctx)
+			if err != nil {
+				return err
+			}
+			var built []string
+			for _, version := range versions {
+				image := seedImage(SeedBackupRunnerImage, version)
+				if b.Docker.ImageExists(ctx, image) {
+					pc.Log("  " + image + ": held")
+				} else {
+					origin := model.Repo("oci") + "@" + version + "/" + SeedBackupRunnerDockerfile
+					committed, found := b.Git.FileAt(ctx, b.State.RepoDir("oci"), version, SeedBackupRunnerDockerfile)
+					if !found {
+						return errors.New("the train pins " + image + " and the " +
+							model.Repo("oci") + " checkout has no " + SeedBackupRunnerDockerfile +
+							" at that tag. Fetch its tags and rerun")
+					}
+					dockerfile, err := seedBackupRunnerDockerfile(committed, origin)
+					if err != nil {
+						return err
+					}
+					if err := s.inTree(ctx, pc, "oci", version, func(tree string) error {
+						pc.Status("building " + image)
+						return Must(b.Docker.BuildFromStdin(ctx, image, dockerfile, tree, nil, nil, pc.Log),
+							"the build of "+image+" failed")
+					}); err != nil {
+						return err
+					}
+					built = append(built, version)
+				}
+				if err := s.tagPublic(ctx, pc, SeedBackupRunnerImage, version); err != nil {
+					return err
+				}
+			}
+			if len(built) == 0 {
+				if len(versions) == 0 {
+					return engine.Skip("the train pins no backup runner")
+				}
 				return engine.Skip("held: " + strings.Join(versions, ", "))
 			}
 			pc.Note(strings.Join(built, ", "))

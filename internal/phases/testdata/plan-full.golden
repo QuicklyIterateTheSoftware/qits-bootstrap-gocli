@@ -40,6 +40,7 @@ seed-qits-cli
 seed-node-browser-base
 seed-workspace-base
 seed-workspace
+seed-backup-runner
 idp-bootstrap-client
 seed-idp
 idp-clients

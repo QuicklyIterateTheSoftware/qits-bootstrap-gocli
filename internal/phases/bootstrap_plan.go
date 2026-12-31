@@ -153,6 +153,9 @@ func BootstrapPlan(b *Boot) ([]engine.Phase, error) {
 		phases = append(phases, seed.browserBaseSeed())
 		phases = append(phases, seed.workspaceBaseSeed())
 		phases = append(phases, seed.workspaceImageSeed())
+		// Pinned backup runner images (qits/build-images/backup-runner, qits-6060), pushed by
+		// images-publish so the train's builds can resolve them from the new store.
+		phases = append(phases, seed.backupRunnerSeed())
 	}
 
 	// seed-postgres is inside BOTH arms above rather than here: the build arm starts it among

@@ -113,8 +113,13 @@ const SeedWorkspaceDockerfile = "docker/Dockerfile"
 // qits/workspace-base starts from.
 const SeedBrowserBaseDockerfile = "node-browser-base/Dockerfile"
 
+// SeedBackupRunnerDockerfile is where qits-build-images-oci keeps the backup runner image
+// qits-orchestrator's backup and restore-test processes run on (qits-6060).
+const SeedBackupRunnerDockerfile = "backup-runner/Dockerfile"
+
 const (
 	SeedBrowserBaseImage   = "qits/build-images/node-browser-base"
+	SeedBackupRunnerImage  = "qits/build-images/backup-runner"
 	SeedWorkspaceBaseImage = "qits/workspace-base"
 	SeedWorkspaceImage     = "qits/workspace"
 )
@@ -363,6 +368,13 @@ func (s *seedPhases) workspaceStoreImages(ctx context.Context) ([]pipelineStoreI
 	for _, v := range mirrors {
 		images = append(images, pipelineStoreImage{Repository: SeedMirrorNodeImage, Tag: v})
 	}
+	backupRunners, err := s.pinnedBackupRunners(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range backupRunners {
+		images = append(images, pipelineStoreImage{Repository: SeedBackupRunnerImage, Tag: v})
+	}
 	return images, nil
 }
 
@@ -379,6 +391,7 @@ var SeedPinnedImages = map[string]string{
 	SeedReleaseImage:       model.Release,
 	SeedCliImage:           "platform-access-monorepo",
 	SeedBrowserBaseImage:   "oci",
+	SeedBackupRunnerImage:  "oci",
 	SeedWorkspaceBaseImage: "oci-workspace",
 	SeedWorkspaceImage:     model.WorkspaceDaemon,
 }
@@ -519,4 +532,13 @@ func (s *seedPhases) pinnedReleases(ctx context.Context) ([]string, error) {
 		}
 	}
 	return versions, nil
+}
+
+// pinnedBackupRunners is the releases of qits/build-images/backup-runner the train pins (qits-6060).
+func (s *seedPhases) pinnedBackupRunners(ctx context.Context) ([]string, error) {
+	pins, err := s.trainImagePins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return seedVersions(pins.images(), SeedBackupRunnerImage), nil
 }

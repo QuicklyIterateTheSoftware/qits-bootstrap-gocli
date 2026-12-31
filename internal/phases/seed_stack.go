@@ -204,8 +204,9 @@ func (s *seedPhases) tokens(ctx context.Context) (*platform.TokenValues, error) 
 	values.Put("PG_PROJECTS_EVENTSTREAM_PASSWORD", st.PgProjectsEventstreamPassword)
 	values.Put("PG_CERTIFICATES_PASSWORD", st.PgCertificatesPassword)
 	values.Put("PG_CERTIFICATES_EVENTSTREAM_PASSWORD", st.PgCertificatesEventstreamPassword)
-	// The Go workspaces service's volume (qits-3354); its databases are spelled in the template.
+	// The Go workspaces service's volumes (qits-3354, qits-6060); its databases are spelled in the template.
 	values.Put("WORKSPACES_VOLUME", SeedWorkspacesVolume)
+	values.Put("WORKSPACES_GIT_CACHE_VOLUME", SeedWorkspacesGitCacheVolume)
 	values.Put("PG_WORKSPACES_PASSWORD", st.PgWorkspacesPassword)
 	values.Put("PG_WORKSPACES_EVENTSTREAM_PASSWORD", st.PgWorkspacesEventstreamPassword)
 	// The idp derives its own issuer from QITS_DOMAIN now (qits-730) and reads no

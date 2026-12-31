@@ -223,7 +223,7 @@ func seedNamedBuilds() map[string]string {
 		}
 		built[library] = what
 	}
-	built["oci"] = "the step images and qits/build-images/node-browser-base"
+	built["oci"] = "the step images, qits/build-images/node-browser-base and qits/build-images/backup-runner"
 	built[model.WorkspaceDaemon] = "qits/workspace"
 	built["oci-workspace"] = "qits/workspace-base"
 	built[SeedMirrorNodeRepo] = SeedMirrorNodeImage

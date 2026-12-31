@@ -132,10 +132,13 @@ volumes:
   # same volume the deployed container gets: the seed clones mirrors into it, and a
   # cutover that handed its successor an empty one would clone them all again. qits-stt's
   # is mounted by a deployed container alone.
-  # The Go workspaces service's (qits-3354): <application>-data from its
-  # ` + "`" + `volumes: private:data:/data` + "`" + `. Nothing of the Java service's storage is reused.
+  # The Go workspaces service's (qits-3354, qits-6060): <application>-data and
+  # <application>-git-cache from its ` + "`" + `volumes: private:data:/data, private:git-cache:/git-cache` + "`" + `.
+  # Nothing of the Java service's storage is reused.
   ${WORKSPACES_VOLUME}:
     name: ${WORKSPACES_VOLUME}
+  ${WORKSPACES_GIT_CACHE_VOLUME}:
+    name: ${WORKSPACES_GIT_CACHE_VOLUME}
   # The Go registry's files (qits-3560): <application>-data from its
   # ` + "`" + `volumes: private:data:/data` + "`" + `. Nothing of the Java registry's storage is reused.
   ${ARTIFACTS_VOLUME}:
@@ -744,10 +747,12 @@ services:
       # workspace daemon dials home to under qits.<domain>, never a wire alias. The image
       # sets QITS_WORKSPACES_DATA_DIR to /data/workspaces, on the volume below.
       QITS_OBSERVABILITY_URL: http://${ENV_NAME}-qits-observability:8080${SEED_DOMAIN}${TIER_ENV_WORKSPACES_GOSERVICE}${SOURCE_NAMES_WORKSPACES_GOSERVICE}
-    # THE SAME DATA VOLUME THE DEPLOYED CONTAINER GETS (its ` + "`" + `private:data:/data` + "`" + `): the
-    # transcript store and the git mirrors are files on it.
+    # THE SAME DATA AND GIT-CACHE VOLUMES THE DEPLOYED CONTAINER GETS (its
+    # ` + "`" + `private:data:/data, private:git-cache:/git-cache` + "`" + `): the transcript store and the git
+    # mirrors are files on them.
     volumes:
       - ${WORKSPACES_VOLUME}:/data
+      - ${WORKSPACES_GIT_CACHE_VOLUME}:/git-cache
     # Private, so on qits-private as well — see qits-idp's block above.
     ${SEED_NETWORKS_WORKSPACES_GOSERVICE}
     deploy:

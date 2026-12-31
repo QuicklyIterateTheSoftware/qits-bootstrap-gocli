@@ -849,10 +849,11 @@ func TestBootstrapPlanWorkspacesIsASeedImageAndConfigurationIsNone(t *testing.T)
 func TestBootstrapPlanTheWorkspaceImagesAreBuiltProducersFirstBeforeTheIdp(t *testing.T) {
 	ids := planIDs(t, nil)
 	planSubsequence(t, ids, "seed-qits-cli", "seed-node-browser-base", "seed-workspace-base",
-		"seed-workspace", "idp-bootstrap-client", "seed-idp", "store-seed",
+		"seed-workspace", "seed-backup-runner", "idp-bootstrap-client", "seed-idp", "store-seed",
 		"images-publish", "daemon-publish", "publish-credential-release")
 	planLacks(t, ids, "seed-project-agent")
-	planLacks(t, planIDs(t, planWarm), "seed-qits-cli", "seed-node-browser-base", "seed-workspace-base", "seed-workspace")
+	planLacks(t, planIDs(t, planWarm), "seed-qits-cli", "seed-node-browser-base", "seed-workspace-base",
+		"seed-workspace", "seed-backup-runner")
 }
 
 // QITS-CERTIFICATES IS THE WRITER FROM THE SEED STACK ON (qits-3273): no phase hands the role over,

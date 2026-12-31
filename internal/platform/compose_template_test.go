@@ -63,8 +63,9 @@ func c1Tokens(t *testing.T) *TokenValues {
 		{"GITHOST_EVENTSTREAM_DATABASE", "qits_githost_goservice_eventstream"},
 		{"GITHOST_VOLUME", "qits-githost-goservice-data"},
 		{"GITHOST_DATA_PATH", "/data"},
-		// The Go workspaces service's volume (qits-3354).
+		// The Go workspaces service's volumes (qits-3354, qits-6060).
 		{"WORKSPACES_VOLUME", "qits-workspaces-goservice-data"},
+		{"WORKSPACES_GIT_CACHE_VOLUME", "qits-workspaces-goservice-git-cache"},
 		// The Go registry's volume (qits-3560).
 		{"ARTIFACTS_VOLUME", "qits-artifacts-goservice-data"},
 		{"PUSH_TOKEN", "local-dev"},
@@ -246,6 +247,7 @@ func TestComposeTemplateFillsEveryPlaceholderOfTheComposeFile(t *testing.T) {
 		"${PG_DEPLOYMENTS_EVENTSTREAM_PASSWORD}", "${PG_CI_PASSWORD}", "${PG_CI_EVENTSTREAM_PASSWORD}",
 		"${PG_PLATFORM_IDP_PASSWORD}", "${PG_PLATFORM_IDP_EVENTSTREAM_PASSWORD}", "${PG_EVENTS_PASSWORD}",
 		"${PG_ARTIFACTS_PASSWORD}", "${PG_ARTIFACTS_EVENTSTREAM_PASSWORD}", "${ARTIFACTS_VOLUME}",
+		"${WORKSPACES_VOLUME}", "${WORKSPACES_GIT_CACHE_VOLUME}",
 		"${PG_GITHOST_PASSWORD}", "${PG_GITHOST_EVENTSTREAM_PASSWORD}", "${PG_PROJECTS_PASSWORD}",
 		"${PG_EPICS_PASSWORD}", "${PG_PROJECTS_EVENTSTREAM_PASSWORD}",
 		"${REGISTRY_PORT}", "${MIRROR_PORT}", "${GIT_HOST_PORT}",
@@ -1126,7 +1128,8 @@ func TestComposeTemplateTheSeedsDatabaseConsumersAreHandedTheirTriples(t *testin
 	// What is left is FILES that no database replaced, plus the postgres those databases are in —
 	// which is what proves the sweep took the byte plane and not every volume in the file.
 	c1Contains(t, "compose", compose, "name: qits-githost-goservice-data", "name: qits-artifacts-goservice-data",
-		"name: qits-workspaces-goservice-data", "qits-stt-data:", "qits-oci-postgresql-private-data:")
+		"name: qits-workspaces-goservice-data", "name: qits-workspaces-goservice-git-cache",
+		"qits-stt-data:", "qits-oci-postgresql-private-data:")
 }
 
 // THE SEED CANNOT DIAL A DATABASE NOBODY CREATED. Every service in this file is started before any
@@ -1321,7 +1324,10 @@ func TestComposeTemplateTheWorkspacesSeedServiceIsTheGoService(t *testing.T) {
 		"QITS_GITHOST_URL: http://prod-qits-githost-goservice:8080",
 		"QITS_EVENTS_URL: http://prod-qits-events-goservice:8080",
 		"QITS_ENVIRONMENT: prod", "- qits-workspaces-goservice-data:/data",
+		"- qits-workspaces-goservice-git-cache:/git-cache",
 		"networks: [qits-net, qits-private]")
+	c1Contains(t, "compose", compose, "  qits-workspaces-goservice-git-cache:\n"+
+		"    name: qits-workspaces-goservice-git-cache\n")
 	c1NotContains(t, "workspaces", workspaces, "QITS_CONTAINERS_URL", "docker.sock", "QITS_WORKSPACES_DAEMON_HOST:",
 		// qits-ci is retired (qits-3382): the service's derived default is as good.
 		"QITS_CI_URL:")

@@ -126,6 +126,7 @@ func TestSeedSiblings(t *testing.T) {
 	r.check(t, "seed-qits-cli", "platform-access-monorepo", "docker/Dockerfile", r.qitsCli)
 	r.check(t, "seed-qits-cli", "platform-access-monorepo", "go.mod", r.qitsCliModules)
 	r.check(t, "seed-node-browser-base", "oci", SeedBrowserBaseDockerfile, r.browserBases)
+	r.check(t, "seed-backup-runner", "oci", SeedBackupRunnerDockerfile, r.backupRunners)
 	r.check(t, "seed-workspace-base", "oci-workspace", "Dockerfile", r.workspaceBases)
 	r.check(t, "seed-workspace", model.WorkspaceDaemon, SeedWorkspaceDockerfile, r.workspaces)
 	r.check(t, "seed-workspace", model.WorkspaceDaemon, "go.mod", r.workspaceModules)
@@ -564,6 +565,23 @@ func (r *seedSibRun) browserBases() error {
 			return err
 		}
 		if _, err := seedBrowserBaseDockerfile(committed, model.Repo("oci")+"@"+version); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *seedSibRun) backupRunners() error {
+	versions, err := r.s.pinnedBackupRunners(r.ctx)
+	if err != nil {
+		return err
+	}
+	for _, version := range versions {
+		committed, err := r.fileAt("oci", version, SeedBackupRunnerDockerfile)
+		if err != nil {
+			return err
+		}
+		if _, err := seedBackupRunnerDockerfile(committed, model.Repo("oci")+"@"+version); err != nil {
 			return err
 		}
 	}

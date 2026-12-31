@@ -100,7 +100,8 @@ func seedWsAnEstateWhoseMainsPinOlderImages(t *testing.T) *seedWsTrain {
 	train.commit(t, model.Release, seedWsOld, map[string]string{"go.mod": "module x\n", "go.sum": "",
 		"docker/Dockerfile": release})
 	train.commit(t, model.Release, seedWsNew, map[string]string{"main.go": "package main\n"})
-	train.commit(t, "oci", seedWsOld, map[string]string{"node-browser-base/Dockerfile": "FROM scratch\n"})
+	train.commit(t, "oci", seedWsOld, map[string]string{"node-browser-base/Dockerfile": "FROM scratch\n",
+		"backup-runner/Dockerfile": "FROM alpine:3.23 AS backup-runner\nFROM backup-runner\n"})
 	train.commit(t, "oci", seedWsNew, map[string]string{"release-tools.Dockerfile": "# FROM " + seedWsRegistry +
 		"qits/qits-release:2026.1223.1\nARG QITS_RELEASE_IMAGE=" + seedWsRegistry + "qits/qits-release:" +
 		seedWsOld + "\n", "testdata/Dockerfile": "FROM qits/none:" + seedWsOld + "\n"})
@@ -296,4 +297,63 @@ func TestSeedTrainAPinnedNodeMirrorWithoutItsReleaseIsNamed(t *testing.T) {
 	if strings.Join(unprovided, "\n") != strings.Join(want, "\n") {
 		t.Errorf("unprovided = %q, want %q", unprovided, want)
 	}
+}
+
+// Pinned backup-runner images are included in workspaceStoreImages / provided, built from their
+// tag in qits-build-images-oci, skipped when held, and skipped when none are pinned (qits-6060).
+func TestSeedTrainBackupRunnerIsPushedAndBuiltFromItsTag(t *testing.T) {
+	w := seedWsAnEstateWhoseMainsPinOlderImages(t)
+	seed := newSeedPhases(w.boot)
+	ctx := context.Background()
+
+	// When nothing pins backup-runner, the phase skips cleanly.
+	phase := seed.backupRunnerSeed()
+	if err := phase.Action(ctx, w.pc); err == nil {
+		t.Fatal("expected skip when no backup-runner is pinned")
+	} else if _, skipped := engine.IsSkip(err); !skipped {
+		t.Fatalf("expected skip, got %v", err)
+	}
+	w.buildsNothing(t)
+
+	// Pin qits/build-images/backup-runner at seedWsOld from qits-orchestrator-goservice.
+	w.commit(t, "orchestrator-goservice", seedWsOld, map[string]string{
+		"docker/Dockerfile": "ARG BACKUP_RUNNER_IMAGE=" + seedWsRegistry + SeedBackupRunnerImage + ":" + seedWsOld + "\n",
+	})
+
+	workspace, err := seed.workspaceStoreImages(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushed := pipelineStoreImagesWith(workspace)
+	wantImage := pipelineStoreImage{Repository: SeedBackupRunnerImage, Tag: seedWsOld}
+	found := false
+	for _, p := range pushed {
+		if p == wantImage {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("%v is not in workspaceStoreImages: %v", wantImage, pushed)
+	}
+	if unprovided, err := seed.unprovidedImages(ctx); err != nil || len(unprovided) != 0 {
+		t.Fatalf("unprovided = %v, %v", unprovided, err)
+	}
+
+	// Built from its tag in qits-build-images-oci and tagged under the public registry.
+	w.runner.Argv = nil
+	if err := phase.Action(ctx, w.pc); err != nil {
+		t.Fatal(err)
+	}
+	w.builtFromItsTag(t, "qits-build-images-oci", SeedBackupRunnerImage+":"+seedWsOld)
+
+	// Held image skips and builds nothing.
+	w.imagesHeld = true
+	w.runner.Argv = nil
+	if err := phase.Action(ctx, w.pc); err == nil {
+		t.Fatal("expected skip when held")
+	} else if _, skipped := engine.IsSkip(err); !skipped {
+		t.Fatalf("a held backup-runner is a skip, not %v", err)
+	}
+	w.buildsNothing(t)
 }

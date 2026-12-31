@@ -30,6 +30,11 @@ const (
 // its `volumes: private:data:/data`, the volume the deployer hands its successor.
 const SeedWorkspacesVolume = "qits-workspaces-goservice-data"
 
+// SeedWorkspacesGitCacheVolume is the Go workspaces service's git cache volume (qits-6060):
+// <application>-git-cache from its `volumes: private:git-cache:/git-cache`, the volume the
+// deployer hands its successor.
+const SeedWorkspacesGitCacheVolume = "qits-workspaces-goservice-git-cache"
+
 // The Go registry's databases (qits-3560): the deployer's derivation from its application,
 // qits-artifacts-goservice, and the eventstream name its deployments.yml declares. A test holds
 // both to that file. Nothing of the Java registry's database is used.
