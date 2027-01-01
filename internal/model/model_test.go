@@ -512,9 +512,6 @@ func TestAContractNamedAfterAHostIsPublishedByTheServiceThatServesIt(t *testing.
 		// The Java toggles service is retired (qits-4662): the Go service publishes its golden
 		// masters.
 		"toggles": model.Toggles,
-		// qits-system-goservice is superseded (qits-5922) and kept cloned for
-		// qits-system-golden-masters until qits-5346 drops those pins.
-		"system": "system-goservice",
 	} {
 		eq(t, app, model.ContractProvider(app), want)
 	}
@@ -725,12 +722,30 @@ func TestEveryReleasePublisherIsARepositoryTheBootstrapSeeds(t *testing.T) {
 	hasNone(t, "repos", e.Repos(), "workspace-daemon", "projects-daemon", "coding-agents", "registries")
 }
 
-// qits-system-runner-godaemon is retired (qits-5922).
-func TestTheSystemRunnerIsRetired(t *testing.T) {
+// qits-system-goservice, qits-system-runner-godaemon and qits-system-golib are retired
+// (qits-5922, qits-5346): nodes-control and its agent replaced them, and no sibling go.mod pins
+// qits-system-golden-masters or qits-system-golib any more. Skipped while the wrapper declares them.
+func TestTheSystemRepositoriesAreRetired(t *testing.T) {
 	e := fixtureEstate(t)
-	hasNone(t, "pushes", e.Order.Pushes, "system-runner-godaemon")
-	hasNone(t, "deploys", e.Deploys(), "system-runner-godaemon")
-	hasNone(t, "replays", e.Order.Replays, "system-runner-godaemon")
+	for name, repository := range map[string]string{
+		"system-goservice":       "qits-system-goservice",
+		"system-runner-godaemon": "qits-system-runner-godaemon",
+		"system-golib":           "qits-system-golib",
+	} {
+		path := "components/qits-system/" + repository
+		eq(t, repository+" retired", model.IsRetiredRepository(repository), true)
+		eq(t, repository+" excluded", model.IsExcludedFromBuild(repository), true)
+		eq(t, repository+" declared", model.IsArchivedSubmodule(repository, path, repository), true)
+		archived := model.ArchivedPrefix + repository
+		eq(t, archived, model.IsArchivedSubmodule(archived, "components/qits-system/"+archived, archived), true)
+		hasNone(t, "source repos", e.SourceRepos(), name)
+		hasNone(t, "repos", e.Repos(), name)
+		hasNone(t, "pushes", e.Order.Pushes, name)
+		hasNone(t, "deploys", e.Deploys(), name)
+		hasNone(t, "replays", e.Order.Replays, name)
+		hasNone(t, "not built", names(model.NotBuilt), name)
+		hasNone(t, "deferred", names(model.DeferredToPhase4), name)
+	}
 }
 
 // So is qits-mirror-node-godaemon, the node mirror. The Java one it replaced is retired (qits-5049):
@@ -1136,8 +1151,8 @@ func TestTheReadOnlyRepositoriesAreClonedButNeverHosted(t *testing.T) {
 	hasAll(t, "source repos", e.SourceRepos(), e.Repos()...)
 	hasAll(t, "source repos", e.SourceRepos(), model.ReadOnlyRepos...)
 	hasNone(t, "repos", e.Repos(), model.ReadOnlyRepos...)
-	// The superseded ones too, as long as the wrapper declares them (qits-5922): the fixture does.
-	eq(t, "superseded", model.SupersededRepos, []string{"system-goservice", "system-golib"})
+	// No superseded repositories remain after qits-4989 and qits-5346 moved them to RetiredRepos.
+	eq(t, "superseded", model.SupersededRepos, []string(nil))
 	hasAll(t, "source repos", e.SourceRepos(), model.SupersededRepos...)
 	hasNone(t, "repos", e.Repos(), model.SupersededRepos...)
 	for repository, want := range map[string]string{"qits-landing-app": "landing-app", "qits-idp-frontend": "spa-idp",
@@ -1166,7 +1181,7 @@ func TestDeferredToPhaseFourIsExactlyTheSatellitesAndNotBuiltWhatTheTrainNeverRe
 	// qits-maintenance and qits-release left it: the seed builds them (qits-4061).
 	sameSet(t, "not built", names(model.NotBuilt), []string{"oci-workspace-editor",
 		// qits-4841: read, and never released by the train. bootstrap-javalib left with qits-4295.
-		"landing-app", "system-goservice", "system-golib"})
+		"landing-app"})
 	hasNone(t, "deferred", names(model.DeferredToPhase4), names(model.NotBuilt)...)
 	for _, reason := range append(slices.Clone(model.DeferredToPhase4), model.NotBuilt...) {
 		if strings.TrimSpace(reason.Reason) == "" {

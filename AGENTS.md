@@ -433,9 +433,9 @@ it.
   runs in steady state: `seed-images-publish` puts each `model.SeedDeployed` application's
   seed build in the store as `qits/<application>:<real release tag>`, and `seed-deploy-*` (`internal/phases/pipeline_seed_deploy.go`) hands the
   deployer that version at its manual door — nodes-control first, the registry last, once the host
-  has its way into the private network. The old VPN and qits-public are part of no boot (qits-5772):
+  has its way into the private network. The old VPN, qits-public, and qits-system are part of no boot (qits-5772, qits-5922):
   `model.SupersededRepos` are read while the wrapper declares them, and move to `RetiredRepos` once
-  they are archived (qits-4989). A Go
+  sibling pins are dropped (qits-4989, qits-5346). A Go
   seed build resolves a pinned `qits-<app>-golden-masters` module from the provider's
   `golden-masters/` at that release, packed the way the CLI's contract packager publishes it. (3) `edge-ready`, then this host's target, with the
   host's way into the private network made before its runner starts (`network-use`, see the

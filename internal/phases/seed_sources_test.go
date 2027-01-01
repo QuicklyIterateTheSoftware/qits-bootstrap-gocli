@@ -51,7 +51,9 @@ func seedPreWrapper(t *testing.T, javaRunner bool) *Boot {
 			"<qits.runner.version>" + seedPreRelease + "</qits.runner.version></properties></project>\n"})
 		seedPreSubmodule(t, b, seedPreJavaRunner[1], map[string]string{".config/qits/release.yml": "archetype: javalib\n" +
 			"artifacts:\n  - { type: maven, name: \"eu.wohlben.qits:qits-runner-protocol\" }\n"})
+		seedPreSubmodule(t, b, "qits-system-goservice", map[string]string{"a": "a"})
 		seedPreSubmodule(t, b, "qits-system-runner-godaemon", map[string]string{"a": "a"})
+		seedPreSubmodule(t, b, "qits-system-golib", map[string]string{"a": "a"})
 	}
 	return b
 }
