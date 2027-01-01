@@ -14,9 +14,9 @@ require (
 	qits.wohlben.eu/qits-githost-golden-masters v0.20261230.190134
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261231.174832
 	qits.wohlben.eu/qits-integrations-golib v0.20261231.81455
-	qits.wohlben.eu/qits-maintenance-golden-masters v0.20261231.165450
-	qits.wohlben.eu/qits-projects-goservice-golden-masters v0.20261231.165759
-	qits.wohlben.eu/qits-release-golden-masters v0.20261230.194939
+	qits.wohlben.eu/qits-maintenance-golden-masters v0.20270101.83115
+	qits.wohlben.eu/qits-projects-goservice-golden-masters v0.20270101.33515
+	qits.wohlben.eu/qits-release-golden-masters v0.20270101.81443
 	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
 
