@@ -122,35 +122,6 @@ func seedGoSeedModules(repo string) ([]model.GoModule, error) {
 	return model.GoModules(string(content))
 }
 
-// seedSeedImageDockerfile is THE DOCKERFILE seed-image-<name> BUILDS: the checkout's own, with
-// everything of the platform's servers taken out, or a refusal that names the file. An image
-// repository is only checked for them, a Go service gets platform.SeedLocalGo, a Quarkus service
-// platform.SeedLocalMaven.
-//
-// THE JARS COME OUT OF THE qits-maven-seed VOLUME, never off a server. The committed build RUN
-// derives https://registry.qits.$QITS_DOMAIN — the live platform, during a bootstrap — and the
-// rewrite points it at the volume, mounted as a named context, and refuses to build a Dockerfile it
-// cannot point there.
-func seedSeedImageDockerfile(name, repo string) (string, error) {
-	path := model.DockerfilePath(name)
-	origin := model.Repo(name) + "/" + path
-	dockerfile, err := platform.SeedRead(filepath.Join(repo, path))
-	if err != nil {
-		return "", err
-	}
-	if model.GoSeedImage(name) {
-		modules, err := seedGoSeedModules(repo)
-		if err != nil {
-			return "", err
-		}
-		return platform.SeedLocalGo(dockerfile, origin, modules)
-	}
-	if path == "Dockerfile" {
-		return platform.SeedRefuseServers(dockerfile, origin)
-	}
-	return platform.SeedLocalMaven(dockerfile, origin)
-}
-
 // SeedGoSource is where one platform Go module's source is: a repository this boot clones, and a
 // ref of it. Java: SeedPhases.GoSource.
 type SeedGoSource struct {

@@ -49,11 +49,11 @@ func (s *seedPhases) pinnedReleaseImages() engine.Phase {
 							return err
 						}
 						pc.Status("Go build of " + image)
-						dockerfile, err := seedSeedImageDockerfile(model.Release, tree)
+						plan, err := s.seedImageBuildPlan(model.Release, tree, version)
 						if err != nil {
 							return err
 						}
-						return Must(b.Docker.BuildFromStdin(ctx, image, dockerfile, tree, nil,
+						return Must(b.Docker.BuildFromStdin(ctx, image, plan.Dockerfile, tree, plan.BuildArgs,
 							seedVolumeContexts(), pc.Log), "the build of "+image+" failed")
 					}); err != nil {
 						return err

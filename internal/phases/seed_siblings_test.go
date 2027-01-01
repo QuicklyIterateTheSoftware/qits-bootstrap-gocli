@@ -54,10 +54,11 @@ func TestSeedSiblings(t *testing.T) {
 		library := library
 		r.check(t, "maven-seed", library, platform.MavenRootPom, func() error { return r.library(library) })
 	}
+	r.check(t, "seed-image-go-service", model.Release, SeedGoServiceDockerfilePath, r.sharedGoServiceDockerfile)
 	for _, image := range model.Core {
 		image := image
 		r.check(t, "seed-image-"+image, image, model.DockerfilePath(image), func() error {
-			_, err := seedSeedImageDockerfile(image, r.b.State.RepoDir(image))
+			_, err := r.s.seedImageBuildPlan(image, r.b.State.RepoDir(image), "")
 			return err
 		})
 		if model.GoSeedImage(image) {
@@ -115,12 +116,15 @@ func TestSeedSiblings(t *testing.T) {
 		_, err = seedWorkspaceImagePin(model.Workspaces, file)
 		return err
 	})
-	r.check(t, "workspace image pin", model.Projects, SeedGoWorkspaceImageFile, func() error {
-		file, err := r.read(model.Projects, SeedGoWorkspaceImageFile)
+	r.check(t, "workspace image pin", model.Projects, SeedProjectsWorkspaceImagePinsFile+" or "+SeedGoWorkspaceImageFile, func() error {
+		file, pinPath, err := seedReadProjectsWorkspacePinFile(r.b.State.RepoDir(model.Projects))
 		if err != nil {
 			return err
 		}
-		_, err = seedProjectsWorkspaceImagePin(file)
+		if pinPath == "" {
+			return errors.New("neither " + SeedProjectsWorkspaceImagePinsFile + " nor " + SeedGoWorkspaceImageFile + " exists")
+		}
+		_, err = seedProjectsWorkspaceImagePinAt(file, pinPath)
 		return err
 	})
 	r.check(t, "seed-qits-cli", "platform-access-monorepo", "docker/Dockerfile", r.qitsCli)
@@ -383,6 +387,35 @@ func (r *seedSibRun) goSourcesOf(name string) (string, error) {
 	return sources.String(), err
 }
 
+// sharedGoServiceDockerfile checks qits-release-service's shared go-service Dockerfile (qits-3026)
+// through SeedRewrite + SeedLocalGo + SeedRefuseServers + SeedRefusePlatformBases both with no
+// platform modules and with qits-release-service's own go.mod modules.
+func (r *seedSibRun) sharedGoServiceDockerfile() error {
+	path := filepath.Join(r.b.State.RepoDir(model.Release), filepath.FromSlash(SeedGoServiceDockerfilePath))
+	origin := model.Repo(model.Release) + "/" + SeedGoServiceDockerfilePath
+	rewritten, err := platform.SeedRead(path)
+	if err != nil {
+		return err
+	}
+	modules, err := seedGoSeedModules(r.b.State.RepoDir(model.Release))
+	if err != nil {
+		return err
+	}
+	for _, mods := range [][]model.GoModule{nil, modules} {
+		local, err := platform.SeedLocalGo(rewritten, origin, mods)
+		if err != nil {
+			return err
+		}
+		if _, err := platform.SeedRefuseServers(local, origin); err != nil {
+			return err
+		}
+		if _, err := platform.SeedRefusePlatformBases(local, origin); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // pinnedReleases is qits-release's Dockerfile and Go modules at each release
 // seed-image-release-pinned builds.
 func (r *seedSibRun) pinnedReleases() error {
@@ -392,19 +425,27 @@ func (r *seedSibRun) pinnedReleases() error {
 	}
 	for _, version := range versions {
 		tree := filepath.Join(r.temp, "release@"+version)
-		for _, path := range []string{"go.mod", model.DockerfilePath(model.Release)} {
-			text, err := r.fileAt(model.Release, version, path)
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(filepath.Join(tree, path)), 0o755); err != nil {
-				return err
-			}
-			if err := os.WriteFile(filepath.Join(tree, path), []byte(text), 0o644); err != nil {
-				return err
+		goMod, err := r.fileAt(model.Release, version, "go.mod")
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(tree, 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(tree, "go.mod"), []byte(goMod), 0o644); err != nil {
+			return err
+		}
+		for _, optional := range []string{graph.ReleasePath, model.DockerfilePath(model.Release), SeedGoServiceDockerfilePath} {
+			if text, ok := r.b.Git.FileAt(r.ctx, r.b.State.RepoDir(model.Release), version, optional); ok {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(tree, optional)), 0o755); err != nil {
+					return err
+				}
+				if err := os.WriteFile(filepath.Join(tree, optional), []byte(text), 0o644); err != nil {
+					return err
+				}
 			}
 		}
-		if _, err := seedSeedImageDockerfile(model.Release, tree); err != nil {
+		if _, err := r.s.seedImageBuildPlan(model.Release, tree, version); err != nil {
 			return err
 		}
 		modules, err := seedGoSeedModules(tree)

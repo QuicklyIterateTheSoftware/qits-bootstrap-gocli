@@ -78,7 +78,7 @@ func (s *seedPhases) seedImage(name string) engine.Phase {
 			// An image repository (qits-oci-postgresql) is its Dockerfile and nothing else; every
 			// other seed image is a Quarkus service whose build RUN resolves the platform's jars.
 			imageRepository := model.DockerfilePath(name) == "Dockerfile"
-			dockerfile, err := seedSeedImageDockerfile(name, repo)
+			plan, err := s.seedImageBuildPlan(name, repo, "")
 			if err != nil {
 				return err
 			}
@@ -100,7 +100,7 @@ func (s *seedPhases) seedImage(name string) engine.Phase {
 			} else {
 				pc.Status("cold GraalVM native build of qits/" + name + " — ~4 GB RAM, no maven cache")
 			}
-			result := b.Docker.BuildFromStdin(ctx, "qits/"+name+":latest", dockerfile, repo, nil, contexts, pc.Log)
+			result := b.Docker.BuildFromStdin(ctx, "qits/"+name+":latest", plan.Dockerfile, repo, plan.BuildArgs, contexts, pc.Log)
 			return Must(result, "build of qits/"+name+" failed")
 		}}
 }
@@ -129,7 +129,7 @@ func (s *seedPhases) goSeedImage(ctx context.Context, pc engine.PhaseContext, na
 	if err != nil {
 		return err
 	}
-	dockerfile, err := seedSeedImageDockerfile(name, repo)
+	plan, err := s.seedImageBuildPlan(name, repo, "")
 	if err != nil {
 		return err
 	}
@@ -144,16 +144,16 @@ func (s *seedPhases) goSeedImage(ctx context.Context, pc engine.PhaseContext, na
 	// qits-release is also a base: release-tools copies its binary (qits-4061).
 	var result proc.ProcessResult
 	if name == model.Release {
-		result = b.Docker.BuildSeedImage(ctx, SeedReleaseSeedImage, dockerfile, repo, nil,
+		result = b.Docker.BuildSeedImage(ctx, SeedReleaseSeedImage, plan.Dockerfile, repo, plan.BuildArgs,
 			contexts, nil, seedLayout("qits/"+name, "latest"), "", pc.Log)
 	} else {
-		result = b.Docker.BuildFromStdin(ctx, "qits/"+name+":latest", dockerfile, repo, nil, contexts, pc.Log)
+		result = b.Docker.BuildFromStdin(ctx, "qits/"+name+":latest", plan.Dockerfile, repo, plan.BuildArgs, contexts, pc.Log)
 	}
 	if err := Must(result, "build of qits/"+name+" failed"); err != nil {
 		return err
 	}
 	if name == model.NodesControl {
-		return s.nodesAgent(ctx, pc, repo, dockerfile)
+		return s.nodesAgent(ctx, pc, repo, plan.Dockerfile)
 	}
 	return nil
 }
