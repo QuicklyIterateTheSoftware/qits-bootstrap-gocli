@@ -67,10 +67,6 @@ Functions are named rather than lines, because lines move.
 - **A stale `SEED_DEPLOYED_` key.** A stop between a FINALIZED release and the clearing of that
   key leaves it in `.qits-bootstrap.env`. Only a note reads it. Where:
   `(*pipelinePhases).releaseRequest` (`internal/phases/pipeline_train.go`). Shows in: C mid-train.
-- **A "new" Android key deletes an earlier `keystore.p12`** in the output directory before it
-  writes the new one. Where: `(*androidSigningKeyPhases).newKey`, `androidSigningKeyWritePrivate`
-  (`internal/phases/android_signing_key_phases.go`). Shows in: a rerun with a new key after a data
-  reset.
 - **A partial jar counts as held.** The file registry probe is `[ -f ]`, so a file
   that maven's deploy-file left half written is never written again. Where:
   `seedFileRegistryProbeCommand` (`internal/phases/seed_maven.go`), `(*seedPhases).contractPhase`

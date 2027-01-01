@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
@@ -23,7 +24,8 @@ import (
 // Android app and nobody said which key it is signed with. See config.AndroidSigningKey for the
 // options.
 type androidSigningKeyPhases struct {
-	boot *Boot
+	boot     *Boot
+	generate func(domain string, now time.Time) (generatedAndroidKeystore, error)
 }
 
 func newAndroidSigningKeyPhases(b *Boot) *androidSigningKeyPhases {
@@ -160,49 +162,69 @@ func (a *androidSigningKeyPhases) newKey(ctx context.Context, pc engine.PhaseCon
 		return errors.New("qits-release did not say whether it holds an Android signing key: " +
 			androidSigningKeyProblem(stored))
 	}
+	out := asked.Out
+	keystoreFile := filepath.Join(out, config.SigningKeystoreFile)
+	passwordFile := filepath.Join(out, config.SigningPasswordFile)
+	for _, existing := range []string{keystoreFile, passwordFile} {
+		if _, err := os.Stat(existing); err == nil {
+			return errors.New("refusing to overwrite existing " + existing +
+				": move it aside before running with --android-signing-key=new, or pass --android-signing-key=" +
+				keystoreFile + " --android-signing-key-password-file=" + passwordFile + " to import it")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	pc.Status("making the Android signing key")
-	made, err := a.boot.Release.CreateSigningKey(ctx)
+	generate := a.generate
+	if generate == nil {
+		generate = func(domain string, now time.Time) (generatedAndroidKeystore, error) {
+			return generateAndroidSigningKey(domain, androidSigningKeyBits, now)
+		}
+	}
+	ks, err := generate(strings.TrimSpace(a.boot.Config.Domain), time.Now())
+	if err != nil {
+		return fmt.Errorf("making the Android signing key: %w", err)
+	}
+	if err := os.MkdirAll(out, 0o777); err != nil {
+		return err
+	}
+	if err := androidSigningKeyWritePrivate(keystoreFile, ks.PKCS12); err != nil {
+		return err
+	}
+	if err := androidSigningKeyWritePrivate(passwordFile, []byte(ks.Password)); err != nil {
+		_ = os.Remove(keystoreFile)
+		return err
+	}
+	pc.Status("importing the made Android signing key")
+	imported, err := a.boot.Release.ImportSigningKey(ctx, base64.StdEncoding.EncodeToString(ks.PKCS12), ks.Password)
 	if err != nil {
 		return err
 	}
-	if made.Status == 409 {
-		// Made by somebody else since the read above: theirs is the key, and nothing is made.
+	if imported.Status == 409 {
+		// Made by somebody else since the read above: remove the files we just wrote and keep theirs.
+		_ = os.Remove(keystoreFile)
+		_ = os.Remove(passwordFile)
 		theirs, err := a.boot.Release.SigningKey(ctx)
 		if err != nil {
 			return err
 		}
+		if theirs.Status != 200 {
+			return errors.New("qits-release holds an Android signing key already but did not describe it: " +
+				androidSigningKeyProblem(theirs))
+		}
 		androidSigningKeyKeep(pc, androidSigningKeyFingerprint(theirs))
 		return nil
 	}
-	if made.Status != 201 {
-		return errors.New("qits-release did not make the Android signing key: " + androidSigningKeyProblem(made))
+	if imported.Status != 201 {
+		if imported.Status == 400 || imported.Status == 503 {
+			_ = os.Remove(keystoreFile)
+			_ = os.Remove(passwordFile)
+		}
+		return errors.New("qits-release did not store the Android signing key: " + androidSigningKeyProblem(imported))
 	}
-	fingerprint := androidSigningKeyFingerprint(made)
-	exported, err := a.boot.Release.ExportSigningKey(ctx, fingerprint)
-	if err != nil {
-		return err
-	}
-	if exported.Status != 200 {
-		return errors.New("qits-release made the Android signing key " + fingerprint +
-			" but did not export it: " + androidSigningKeyProblem(exported) +
-			". Export it with `qits signing-keys export`, then run again with its path.")
-	}
-	body := api.Parse(exported.Body)
-	out := asked.Out
-	if err := os.MkdirAll(out, 0o777); err != nil {
-		return err
-	}
-	keystoreFile := filepath.Join(out, config.SigningKeystoreFile)
-	passwordFile := filepath.Join(out, config.SigningPasswordFile)
-	keystore, err := base64.StdEncoding.DecodeString(api.Text(body, "keystore"))
-	if err != nil {
-		return fmt.Errorf("qits-release exported the Android signing key %s as no base64 keystore: %w", fingerprint, err)
-	}
-	if err := androidSigningKeyWritePrivate(keystoreFile, keystore); err != nil {
-		return err
-	}
-	if err := androidSigningKeyWritePrivate(passwordFile, []byte(api.Text(body, "password"))); err != nil {
-		return err
+	fingerprint := androidSigningKeyFingerprint(imported)
+	if fingerprint == "" {
+		fingerprint = ks.Fingerprint
 	}
 	pc.Log("  made the Android signing key: " + fingerprint)
 	pc.Log("  wrote " + keystoreFile + " and " + passwordFile + " (mode 0600)")
@@ -216,20 +238,23 @@ func androidSigningKeyKeep(pc engine.PhaseContext, fingerprint string) {
 	pc.Note("kept " + fingerprint)
 }
 
-// androidSigningKeyWritePrivate is owner read and write only, from the moment the file exists.
+// androidSigningKeyWritePrivate is owner read and write only, from the moment the file exists,
+// and refuses to overwrite an existing file.
 func androidSigningKeyWritePrivate(file string, content []byte) error {
-	if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
 	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
 	if _, err := f.Write(content); err != nil {
 		_ = f.Close()
+		_ = os.Remove(file)
 		return err
 	}
-	return f.Close()
+	if err := f.Close(); err != nil {
+		_ = os.Remove(file)
+		return err
+	}
+	return nil
 }
 
 func androidSigningKeyFingerprint(answer api.Response) string {

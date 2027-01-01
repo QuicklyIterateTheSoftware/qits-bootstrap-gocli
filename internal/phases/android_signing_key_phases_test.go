@@ -3,12 +3,19 @@ package phases
 import (
 	"bytes"
 	"context"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"software.sslmate.com/src/go-pkcs12"
+
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/api/apitest"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/config"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
@@ -264,24 +271,111 @@ func TestAndroidSigningKeyADifferentKeyStopsTheRunNamingBothFingerprints(t *test
 
 // --- new ---------------------------------------------------------------------------------------
 
-func TestAndroidSigningKeyNewMakesExportsWritesTheFilesAndStops(t *testing.T) {
+func TestGenerateAndroidSigningKeyMatchesReleaseServiceParameters(t *testing.T) {
+	now := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	ks, err := generateAndroidSigningKey("example.test", 2048, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := base64.RawURLEncoding.DecodeString(ks.Password); err != nil || len(raw) != 32 {
+		t.Fatalf("password %q: %d bytes, %v", ks.Password, len(raw), err)
+	}
+	key, cert, err := pkcs12.Decode(ks.PKCS12, ks.Password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rsaKey, ok := key.(*rsa.PrivateKey)
+	if !ok || rsaKey.N.BitLen() != 2048 {
+		t.Fatalf("key %T", key)
+	}
+	if cert.Subject.String() != "CN=qits,O=example.test" || cert.Issuer.String() != cert.Subject.String() ||
+		cert.SignatureAlgorithm != x509.SHA256WithRSA || cert.PublicKeyAlgorithm != x509.RSA ||
+		cert.KeyUsage != x509.KeyUsageDigitalSignature ||
+		!cert.NotBefore.Equal(now) || !cert.NotAfter.Equal(now.AddDate(50, 0, 0)) ||
+		cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) != nil {
+		t.Fatalf("certificate: %s %s %v %v..%v", cert.Subject, cert.Issuer, cert.SignatureAlgorithm, cert.NotBefore, cert.NotAfter)
+	}
+	if ks.Fingerprint != androidCertificateFingerprint(cert.Raw) ||
+		!regexp.MustCompile(`^[0-9A-F]{2}(:[0-9A-F]{2}){31}$`).MatchString(ks.Fingerprint) {
+		t.Fatalf("fingerprint %q", ks.Fingerprint)
+	}
+	if got := androidFriendlyNames(t, ks.PKCS12, ks.Password); got != "PRIVATE KEY:"+androidSigningKeyAlias {
+		t.Fatalf("friendly names: %q", got)
+	}
+
+	noDomain, err := generateAndroidSigningKey("", 2048, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, noDomainCert, err := pkcs12.Decode(noDomain.PKCS12, noDomain.Password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noDomainCert.Subject.String() != "CN=qits" {
+		t.Fatalf("subject without domain: %q", noDomainCert.Subject.String())
+	}
+}
+
+func androidFriendlyNames(t *testing.T, pfx []byte, password string) string {
+	t.Helper()
+	blocks, err := pkcs12.ToPEM(pfx, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, b := range blocks {
+		if name, ok := b.Headers["friendlyName"]; ok {
+			out = append(out, b.Type+":"+name)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+func TestAndroidSigningKeyNewGeneratesWritesImportsAndStops(t *testing.T) {
 	temp := t.TempDir()
 	out := filepath.Join(temp, "keys")
-	keystore := base64.StdEncoding.EncodeToString([]byte{1, 2, 3})
+	var sentFingerprint string
+	var sentKeystore []byte
+	var sentPassword string
 	http := androidHTTP().
-		Answer("GET "+androidKeyURL, 404, `{"code":"no-signing-key","message":"No Android signing key is stored."}`).
-		Answer("POST "+androidKeyURL, 201, androidDto(androidStored, "generated")).
-		Answer("POST "+androidKeyURL+"/export", 200, `{"keystore":"`+keystore+
-			`","password":"made-password","alias":"qits-release","certificateSha256":"`+androidStored+`"}`)
+		Answer("GET "+androidKeyURL, 404, `{"code":"no-signing-key","message":"No Android signing key is stored."}`)
+	http.AnswerWith("PUT "+androidKeyURL+"/keystore", func() api.Response {
+		body := api.Parse(http.Bodies["PUT "+androidKeyURL+"/keystore"])
+		raw, err := base64.StdEncoding.DecodeString(api.Text(body, "keystore"))
+		if err != nil {
+			t.Errorf("sent keystore base64: %v", err)
+			return api.Response{Status: 400}
+		}
+		pw := api.Text(body, "password")
+		_, cert, err := pkcs12.Decode(raw, pw)
+		if err != nil {
+			t.Errorf("sent keystore decode: %v", err)
+			return api.Response{Status: 400}
+		}
+		sentKeystore = raw
+		sentPassword = pw
+		sentFingerprint = androidCertificateFingerprint(cert.Raw)
+		return api.Response{Status: 201, Body: androidDto(sentFingerprint, "imported")}
+	})
 	pc := &recorder{}
-	b := androidBoot(t, temp, http, map[string]string{"QITS_ANDROID_SIGNING_KEY": "new",
-		"QITS_ANDROID_SIGNING_KEY_OUT": out})
+	b := androidBoot(t, temp, http, map[string]string{
+		"QITS_DOMAIN":                  "example.test",
+		"QITS_ANDROID_SIGNING_KEY":     "new",
+		"QITS_ANDROID_SIGNING_KEY_OUT": out,
+	})
 
 	err := newAndroidSigningKeyPhases(b).settle().Action(context.Background(), pc)
 	if err == nil {
 		t.Fatal("a made key stops the run")
 	}
-	for _, want := range []string{androidStored,
+	if sentFingerprint == "" {
+		t.Fatal("PUT /keystore did not receive a valid PKCS#12 keystore")
+	}
+	if calls := androidSigningCalls(http.Calls); len(calls) != 2 ||
+		calls[0] != "GET "+androidKeyURL || calls[1] != "PUT "+androidKeyURL+"/keystore" {
+		t.Fatalf("calls: %v", calls)
+	}
+	for _, want := range []string{sentFingerprint,
 		"copy both files somewhere safe outside this machine, then run again with --android-signing-key=" +
 			filepath.Join(out, config.SigningKeystoreFile) + " --android-signing-key-password-file=" +
 			filepath.Join(out, config.SigningPasswordFile),
@@ -291,34 +385,128 @@ func TestAndroidSigningKeyNewMakesExportsWritesTheFilesAndStops(t *testing.T) {
 			t.Errorf("no %q in %q", want, err.Error())
 		}
 	}
-	if body, ok := http.Bodies["POST "+androidKeyURL]; ok && body != "" {
-		t.Errorf("the create sent a body: %q", body)
-	}
-	if got := http.Bodies["POST "+androidKeyURL+"/export"]; got != `{"confirm":"`+androidStored+`"}` {
-		t.Errorf("export body %s", got)
-	}
 	p12 := filepath.Join(out, config.SigningKeystoreFile)
 	password := filepath.Join(out, config.SigningPasswordFile)
-	if data, _ := os.ReadFile(p12); !bytes.Equal(data, []byte{1, 2, 3}) {
-		t.Errorf("keystore %v", data)
+	diskP12, err := os.ReadFile(p12)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(password); string(data) != "made-password" {
-		t.Errorf("password %q", data)
+	diskPW, err := os.ReadFile(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(diskP12, sentKeystore) {
+		t.Error("written keystore differs from what was imported")
+	}
+	if string(diskPW) != sentPassword {
+		t.Errorf("written password %q differs from imported %q", string(diskPW), sentPassword)
 	}
 	for _, file := range []string{p12, password} {
 		if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v %v", file, info.Mode(), err)
 		}
 	}
-	if !androidAnyLog(pc, func(line string) bool { return strings.Contains(line, androidStored) }) {
+	key, cert, err := pkcs12.Decode(diskP12, string(diskPW))
+	if err != nil {
+		t.Fatalf("decode written keystore: %v", err)
+	}
+	rsaKey, ok := key.(*rsa.PrivateKey)
+	if !ok || rsaKey.N.BitLen() != androidSigningKeyBits {
+		t.Errorf("written key: %T, bits=%d", key, rsaKey.N.BitLen())
+	}
+	if cert.Subject.String() != "CN=qits,O=example.test" {
+		t.Errorf("written cert subject: %q", cert.Subject.String())
+	}
+	if got := androidFriendlyNames(t, diskP12, string(diskPW)); got != "PRIVATE KEY:"+androidSigningKeyAlias {
+		t.Errorf("written friendly names: %q", got)
+	}
+	if !androidAnyLog(pc, func(line string) bool { return strings.Contains(line, sentFingerprint) }) {
 		t.Errorf("logs: %v", pc.logs)
 	}
-	if strings.Contains(strings.Join(pc.logs, "\n"), "made-password") {
+	if strings.Contains(strings.Join(pc.logs, "\n"), sentPassword) {
 		t.Error("the password was logged")
 	}
 	// Nothing is remembered: the rerun names the files, and that is the confirmation.
 	if _, ok := androidRecorded(t, temp).Value(config.RecordedSigningKey); ok {
 		t.Error("a made key was remembered")
+	}
+}
+
+func TestAndroidSigningKeyNewHandles409RaceByRemovingLocalFilesAndKeepingStored(t *testing.T) {
+	temp := t.TempDir()
+	out := filepath.Join(temp, "keys")
+	gets := 0
+	http := androidHTTP().
+		AnswerWith("GET "+androidKeyURL, func() api.Response {
+			gets++
+			if gets == 1 {
+				return api.Response{Status: 404, Body: `{"code":"no-signing-key","message":"No Android signing key is stored."}`}
+			}
+			return api.Response{Status: 200, Body: androidDto(androidStored, "imported")}
+		}).
+		Answer("PUT "+androidKeyURL+"/keystore", 409,
+			`{"code":"signing-key-differs","message":"Another Android signing key is stored."}`)
+	pc := &recorder{}
+	b := androidBoot(t, temp, http, map[string]string{
+		"QITS_ANDROID_SIGNING_KEY":     "new",
+		"QITS_ANDROID_SIGNING_KEY_OUT": out,
+	})
+	p := newAndroidSigningKeyPhases(b)
+	p.generate = func(domain string, now time.Time) (generatedAndroidKeystore, error) {
+		return generateAndroidSigningKey(domain, 2048, now)
+	}
+
+	if err := p.settle().Action(context.Background(), pc); err != nil {
+		t.Fatal(err)
+	}
+	if calls := androidSigningCalls(http.Calls); len(calls) != 3 ||
+		calls[0] != "GET "+androidKeyURL ||
+		calls[1] != "PUT "+androidKeyURL+"/keystore" ||
+		calls[2] != "GET "+androidKeyURL {
+		t.Errorf("calls: %v", calls)
+	}
+	for _, file := range []string{filepath.Join(out, config.SigningKeystoreFile), filepath.Join(out, config.SigningPasswordFile)} {
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Errorf("%s still exists after 409 race: %v", file, err)
+		}
+	}
+	if !androidAnyLog(pc, func(line string) bool {
+		return strings.Contains(line, androidStored) && strings.Contains(line, "made nothing")
+	}) {
+		t.Errorf("logs: %v", pc.logs)
+	}
+}
+
+func TestAndroidSigningKeyNewRefusesToOverwriteExistingFiles(t *testing.T) {
+	for _, file := range []string{config.SigningKeystoreFile, config.SigningPasswordFile} {
+		t.Run(file, func(t *testing.T) {
+			temp := t.TempDir()
+			out := filepath.Join(temp, "keys")
+			if err := os.MkdirAll(out, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			existing := filepath.Join(out, file)
+			if err := os.WriteFile(existing, []byte("precious"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			http := androidHTTP().
+				Answer("GET "+androidKeyURL, 404, `{"code":"no-signing-key","message":"No Android signing key is stored."}`)
+			b := androidBoot(t, temp, http, map[string]string{
+				"QITS_ANDROID_SIGNING_KEY":     "new",
+				"QITS_ANDROID_SIGNING_KEY_OUT": out,
+			})
+
+			err := newAndroidSigningKeyPhases(b).settle().Action(context.Background(), &recorder{})
+			if err == nil || !strings.Contains(err.Error(), "refusing to overwrite") || !strings.Contains(err.Error(), existing) {
+				t.Fatalf("got %v", err)
+			}
+			if calls := androidSigningCalls(http.Calls); len(calls) != 1 || calls[0] != "GET "+androidKeyURL {
+				t.Errorf("calls: %v", calls)
+			}
+			if data, err := os.ReadFile(existing); err != nil || string(data) != "precious" {
+				t.Errorf("existing file changed: %q %v", data, err)
+			}
+		})
 	}
 }
 

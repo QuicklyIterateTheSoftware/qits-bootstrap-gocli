@@ -293,7 +293,7 @@ func (p *ProjectsAPI) CreateProject(ctx context.Context, name, slug, description
 //
 // The bootstrap asks it to open a request for one branch, to show one request, to rerun a failed
 // phase of one, and to list a repository's requests; and it settles the platform's Android signing
-// key through the four signing-key doors (qits-2397). It presents its own bearer, which holds
+// key through the signing-key doors (qits-2397, qits-2406). It presents its own bearer, which holds
 // qits:system.
 type ReleaseAPI struct {
 	http   Requester
@@ -380,15 +380,6 @@ func (r *ReleaseAPI) SigningKey(ctx context.Context) (Response, error) {
 	return r.http.Get(ctx, r.androidKey(), h), nil
 }
 
-// CreateSigningKey is createSigningKey: make the key; 201, or 409 signing-key-exists.
-func (r *ReleaseAPI) CreateSigningKey(ctx context.Context) (Response, error) {
-	h, err := r.headers()
-	if err != nil {
-		return Response{}, err
-	}
-	return Post(ctx, r.http, r.androidKey(), h), nil
-}
-
 // ImportSigningKey is importSigningKey: store this PKCS#12 keystore, given in base64. 201 when
 // none was stored, 200 when the same key is, 409 signing-key-differs naming both fingerprints
 // otherwise.
@@ -398,16 +389,6 @@ func (r *ReleaseAPI) ImportSigningKey(ctx context.Context, keystoreBase64, passw
 		return Response{}, err
 	}
 	return r.http.PutJSON(ctx, r.androidKey()+"/keystore", Object("keystore", keystoreBase64, "password", password), h), nil
-}
-
-// ExportSigningKey is exportSigningKey: the keystore (base64), its password, alias and
-// fingerprint. confirm is the stored fingerprint; that is the confirmation.
-func (r *ReleaseAPI) ExportSigningKey(ctx context.Context, confirm string) (Response, error) {
-	h, err := r.headers()
-	if err != nil {
-		return Response{}, err
-	}
-	return r.http.PostJSON(ctx, r.androidKey()+"/export", Object("confirm", confirm), h), nil
 }
 
 // PlacementNodes is GET /release/api/placement-nodes: the nodes that take release containers.

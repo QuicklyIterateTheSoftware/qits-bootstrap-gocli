@@ -65,10 +65,6 @@ const (
 // probeBearer is what the auth-plane probes in seed-health present: a bearer no idp issued.
 var probeBearer = phases.ProbeBearer()["Authorization"]
 
-// signingKeySHA256 is the fingerprint qits-release's signing-key states record (qits-2397).
-const signingKeySHA256 = "02:FE:EF:64:91:37:29:1D:6A:12:4C:FD:8D:1A:0E:D9:FC:00" +
-	":0D:B8:C6:13:61:04:07:A3:20:37:F3:77:59:18"
-
 // provider is one provider: its repository (what a pact is named by) and its golden masters.
 type provider struct {
 	repository string
@@ -394,29 +390,8 @@ func rows() []row {
 			a, err := releaseAPI(base).SigningKey(ctx)
 			return status(a, err, 404)
 		})
-	add(release, phase("android-signing-key (new, none stored)"), "no signing key", "createSigningKey",
-		[]string{"$.certificateSha256"}, nil, viaHTTP,
-		func(ctx context.Context, base string, _ contracts.Operation, _ api.Node) error {
-			a, err := releaseAPI(base).CreateSigningKey(ctx)
-			return fingerprinted(a, err, 201)
-		})
-	add(release, phase("android-signing-key (new, made meanwhile)"), "a generated android signing key", "createSigningKey", nil, nil, viaHTTP,
-		func(ctx context.Context, base string, _ contracts.Operation, _ api.Node) error {
-			a, err := releaseAPI(base).CreateSigningKey(ctx)
-			return status(a, err, 409)
-		})
-	add(release, phase("android-signing-key (new, the export)"), "a generated android signing key", "exportSigningKey",
-		[]string{"$.keystore", "$.password"}, nil, viaHTTP,
-		func(ctx context.Context, base string, _ contracts.Operation, _ api.Node) error {
-			a, err := releaseAPI(base).ExportSigningKey(ctx, signingKeySHA256)
-			if err := status(a, err, 200); err != nil {
-				return err
-			}
-			body := api.Parse(a.Body)
-			keystore, err := base64.StdEncoding.DecodeString(api.Text(body, "keystore"))
-			return want(err == nil && len(keystore) > 0 && api.Text(body, "password") != "", "export %s", a.Body)
-		})
-	// The keystore is data the bootstrap reads from a file, so the row sends the recording's.
+	// The keystore is data the bootstrap reads from a file or generates locally (qits-2406), so the
+	// row sends the recording's.
 	add(release, phase("android-signing-key (a keystore path)"), "no signing key", "importSigningKey",
 		[]string{"$.certificateSha256"}, nil, viaHTTP,
 		func(ctx context.Context, base string, op contracts.Operation, _ api.Node) error {
