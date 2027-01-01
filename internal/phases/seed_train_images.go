@@ -49,7 +49,7 @@ func (s *seedPhases) pinnedReleaseImages() engine.Phase {
 							return err
 						}
 						pc.Status("Go build of " + image)
-						plan, err := s.seedImageBuildPlan(model.Release, tree, version)
+						plan, err := s.seedPinnedImageBuildPlan(model.Release, tree, version)
 						if err != nil {
 							return err
 						}

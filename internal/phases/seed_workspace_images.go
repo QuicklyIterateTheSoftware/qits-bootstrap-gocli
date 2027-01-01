@@ -26,9 +26,8 @@ const SeedWorkspaceImageArg = "WORKSPACE_IMAGE"
 const SeedGoWorkspaceImageFile = "docker/Dockerfile"
 
 // SeedProjectsWorkspaceImagePinsFile is where qits-projects-goservice holds SeedWorkspaceImageArg
-// once it adopts the shared go-service Dockerfile and deletes docker/Dockerfile (qits-3026).
-// Lives directly in docker/ beside docker/pin.go so both qits-maintenance and graph.ReadManifests
-// discover it automatically.
+// (qits-3026). Lives directly in docker/ beside docker/pin.go so both qits-maintenance and
+// graph.ReadManifests discover it automatically.
 const SeedProjectsWorkspaceImagePinsFile = "docker/Dockerfile.pins"
 
 // SeedCliImageArg is how qits-workspace-oci pins the qits binary (qits-4393): the default of this
@@ -182,12 +181,7 @@ func seedWorkspaceImagesOf(consumerPins map[string]string, projectsDockerfile st
 // (trainImagePins, qits-4828). The repositories of the bases pin newer versions on main than the
 // releases the consumers lead to, and it is main that the train builds. Java: the four-argument
 // SeedPhases.workspaceImages.
-func seedWorkspaceImagesOfTrain(consumerPins map[string]string, projectsDockerfile string,
-	train []pipelineStoreImage, files seedReleaseFiles) (seedWorkspaceImages, error) {
-	return seedWorkspaceImagesOfTrainAt(consumerPins, projectsDockerfile, SeedGoWorkspaceImageFile, train, files)
-}
-
-func seedWorkspaceImagesOfTrainAt(consumerPins map[string]string, projectsDockerfile, projectsPinPath string,
+func seedWorkspaceImagesOfTrain(consumerPins map[string]string, projectsPins string,
 	train []pipelineStoreImage, files seedReleaseFiles) (seedWorkspaceImages, error) {
 	workspaces := map[string]string{}
 	var workspaceOrder []string
@@ -216,7 +210,7 @@ func seedWorkspaceImagesOfTrainAt(consumerPins map[string]string, projectsDocker
 			return seedWorkspaceImages{}, err
 		}
 	}
-	projectsWorkspace, err := seedProjectsWorkspaceImagePinAt(projectsDockerfile, projectsPinPath)
+	projectsWorkspace, err := seedProjectsWorkspaceImagePin(projectsPins)
 	if err != nil {
 		return seedWorkspaceImages{}, err
 	}
@@ -273,37 +267,22 @@ func seedAddOnce(list []string, value string) []string {
 	return append(list, value)
 }
 
-// seedProjectsWorkspaceImagePin is the qits/workspace version qits-projects pins, or "" when it
-// pins none (no file — "" — or a Dockerfile without SeedWorkspaceImageArg).
+// seedProjectsWorkspaceImagePin is the qits/workspace version qits-projects pins in
+// SeedProjectsWorkspaceImagePinsFile, or "" when it pins none (no file — "" — or a file without
+// SeedWorkspaceImageArg).
 //
 // The error is a pin that names no released version.
-func seedProjectsWorkspaceImagePin(dockerfile string) (string, error) {
-	return seedProjectsWorkspaceImagePinAt(dockerfile, SeedGoWorkspaceImageFile)
-}
-
-// seedProjectsWorkspaceImagePinAt is seedProjectsWorkspaceImagePin naming the file read
-// (SeedProjectsWorkspaceImagePinsFile or SeedGoWorkspaceImageFile) in any refusal.
-func seedProjectsWorkspaceImagePinAt(content, file string) (string, error) {
+func seedProjectsWorkspaceImagePin(content string) (string, error) {
 	if content == "" {
 		return "", nil
 	}
-	return seedWorkspaceImageArgAt(content, model.Projects, file)
+	return seedWorkspaceImageArgAt(content, model.Projects, SeedProjectsWorkspaceImagePinsFile)
 }
 
-// seedReadProjectsWorkspacePinFile reads qits-projects-goservice's workspace image pin file:
-// docker/Dockerfile.pins once migrated to the shared go-service Dockerfile (qits-3026), falling
-// back to docker/Dockerfile during migration. Returns ("", "", nil) when neither exists.
-func seedReadProjectsWorkspacePinFile(repo string) (content, path string, err error) {
-	for _, candidate := range []string{SeedProjectsWorkspaceImagePinsFile, SeedGoWorkspaceImageFile} {
-		text, ok, readErr := seedReadRegularFile(filepath.Join(repo, candidate))
-		if readErr != nil {
-			return "", "", readErr
-		}
-		if ok {
-			return text, candidate, nil
-		}
-	}
-	return "", "", nil
+// seedReadProjectsWorkspacePinFile reads qits-projects-goservice's workspace image pin file
+// (docker/Dockerfile.pins, qits-3026). Returns ("", false, nil) when the file does not exist.
+func seedReadProjectsWorkspacePinFile(repo string) (content string, ok bool, err error) {
+	return seedReadRegularFile(filepath.Join(repo, SeedProjectsWorkspaceImagePinsFile))
 }
 
 // seedBaseOf is the tag of the platform-built base a release's Dockerfile names in ARG <arg>.
@@ -338,7 +317,7 @@ func (s *seedPhases) workspaceImages(ctx context.Context) (seedWorkspaceImages, 
 			pins[consumer] = content
 		}
 	}
-	projectsPinContent, projectsPinPath, err := seedReadProjectsWorkspacePinFile(b.State.RepoDir(model.Projects))
+	projectsPinContent, _, err := seedReadProjectsWorkspacePinFile(b.State.RepoDir(model.Projects))
 	if err != nil {
 		return seedWorkspaceImages{}, err
 	}
@@ -346,7 +325,7 @@ func (s *seedPhases) workspaceImages(ctx context.Context) (seedWorkspaceImages, 
 	if err != nil {
 		return seedWorkspaceImages{}, err
 	}
-	return seedWorkspaceImagesOfTrainAt(pins, projectsPinContent, projectsPinPath, train.images(),
+	return seedWorkspaceImagesOfTrain(pins, projectsPinContent, train.images(),
 		func(repository, version, path string) (string, bool) {
 			return b.Git.FileAt(ctx, b.State.RepoDir(repository), version, path)
 		})

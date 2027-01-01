@@ -203,7 +203,7 @@ func TestSeedTheGoProjectsServicePinsTheWorkspaceImageInItsDockerfile(t *testing
 		}
 	}
 	_, err := seedProjectsWorkspaceImagePin("ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:${V}\n")
-	seedWsRefused(t, err, "qits-projects-goservice", SeedGoWorkspaceImageFile)
+	seedWsRefused(t, err, "qits-projects-goservice", SeedProjectsWorkspaceImagePinsFile)
 	estateFile, err := os.ReadFile("../estate/testdata/estate/qits-projects-goservice/files/docker/Dockerfile.fixture")
 	if err != nil {
 		t.Fatal(err)
@@ -214,60 +214,55 @@ func TestSeedTheGoProjectsServicePinsTheWorkspaceImageInItsDockerfile(t *testing
 	}
 }
 
-// Once qits-projects-goservice adopts the shared go-service Dockerfile and deletes
-// docker/Dockerfile, its WORKSPACE_IMAGE pin lives in docker/Dockerfile.pins (qits-3026), with
-// fallback to docker/Dockerfile during migration.
-func TestSeedProjectsWorkspaceImagePinReadsDockerfilePinsAndFallsBack(t *testing.T) {
-	// 1. docker/Dockerfile.pins only (migrated state).
+// qits-projects-goservice holds its WORKSPACE_IMAGE pin in docker/Dockerfile.pins (qits-3026) and
+// does not fall back to docker/Dockerfile.
+func TestSeedProjectsWorkspaceImagePinReadsDockerfilePinsOnly(t *testing.T) {
+	// 1. docker/Dockerfile.pins present.
 	migrated := t.TempDir()
 	writeSeedRepoFiles(t, migrated, map[string]string{
 		SeedProjectsWorkspaceImagePinsFile: "ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:2026.1231.173602\n",
 	})
-	content, pinPath, err := seedReadProjectsWorkspacePinFile(migrated)
-	if err != nil || pinPath != SeedProjectsWorkspaceImagePinsFile {
-		t.Fatalf("migrated = (%q, %v), want %q", pinPath, err, SeedProjectsWorkspaceImagePinsFile)
+	content, ok, err := seedReadProjectsWorkspacePinFile(migrated)
+	if err != nil || !ok {
+		t.Fatalf("migrated = (ok=%v, %v), want ok=true", ok, err)
 	}
-	if pin, err := seedProjectsWorkspaceImagePinAt(content, pinPath); err != nil || pin != "2026.1231.173602" {
+	if pin, err := seedProjectsWorkspaceImagePin(content); err != nil || pin != "2026.1231.173602" {
 		t.Errorf("migrated pin = %q, %v", pin, err)
 	}
 
-	// 2. docker/Dockerfile only (pre-migration fallback).
-	legacy := t.TempDir()
-	writeSeedRepoFiles(t, legacy, map[string]string{
+	// 2. Stray docker/Dockerfile only: ignored, no fallback.
+	stray := t.TempDir()
+	writeSeedRepoFiles(t, stray, map[string]string{
 		SeedGoWorkspaceImageFile: "ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:2026.1220.155923\n",
 	})
-	content, pinPath, err = seedReadProjectsWorkspacePinFile(legacy)
-	if err != nil || pinPath != SeedGoWorkspaceImageFile {
-		t.Fatalf("legacy = (%q, %v), want %q", pinPath, err, SeedGoWorkspaceImageFile)
-	}
-	if pin, err := seedProjectsWorkspaceImagePinAt(content, pinPath); err != nil || pin != "2026.1220.155923" {
-		t.Errorf("legacy pin = %q, %v", pin, err)
+	content, ok, err = seedReadProjectsWorkspacePinFile(stray)
+	if err != nil || ok || content != "" {
+		t.Fatalf("stray = (%q, ok=%v, %v), want empty without fallback", content, ok, err)
 	}
 
-	// 3. Both present: docker/Dockerfile.pins takes precedence over docker/Dockerfile.
+	// 3. Both present: reads docker/Dockerfile.pins and ignores docker/Dockerfile.
 	both := t.TempDir()
 	writeSeedRepoFiles(t, both, map[string]string{
 		SeedProjectsWorkspaceImagePinsFile: "ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:2026.1231.200000\n",
 		SeedGoWorkspaceImageFile:           "ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:2026.1220.155923\n",
 	})
-	content, pinPath, err = seedReadProjectsWorkspacePinFile(both)
-	if err != nil || pinPath != SeedProjectsWorkspaceImagePinsFile {
-		t.Fatalf("both = (%q, %v), want %q", pinPath, err, SeedProjectsWorkspaceImagePinsFile)
+	content, ok, err = seedReadProjectsWorkspacePinFile(both)
+	if err != nil || !ok {
+		t.Fatalf("both = (ok=%v, %v), want ok=true", ok, err)
 	}
-	if pin, err := seedProjectsWorkspaceImagePinAt(content, pinPath); err != nil || pin != "2026.1231.200000" {
+	if pin, err := seedProjectsWorkspaceImagePin(content); err != nil || pin != "2026.1231.200000" {
 		t.Errorf("both pin = %q, %v", pin, err)
 	}
 
 	// 4. Neither present: empty without error.
 	empty := t.TempDir()
-	content, pinPath, err = seedReadProjectsWorkspacePinFile(empty)
-	if err != nil || content != "" || pinPath != "" {
-		t.Errorf("empty = (%q, %q, %v), want empty", content, pinPath, err)
+	content, ok, err = seedReadProjectsWorkspacePinFile(empty)
+	if err != nil || ok || content != "" {
+		t.Errorf("empty = (%q, ok=%v, %v), want empty", content, ok, err)
 	}
 
-	// 5. Invalid pin in docker/Dockerfile.pins names docker/Dockerfile.pins in the refusal.
-	_, err = seedProjectsWorkspaceImagePinAt("ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:${V}\n",
-		SeedProjectsWorkspaceImagePinsFile)
+	// 5. Invalid pin names docker/Dockerfile.pins in the refusal.
+	_, err = seedProjectsWorkspaceImagePin("ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:${V}\n")
 	seedWsRefused(t, err, "qits-projects-goservice's "+SeedProjectsWorkspaceImagePinsFile)
 }
 
@@ -314,7 +309,7 @@ func TestSeedAWorkspacePinOfAnotherImageStopsTheBoot(t *testing.T) {
 		_, err := seedWorkspaceImagePin(model.Workspaces, dockerfile)
 		seedWsRefused(t, err, "qits-workspaces-goservice's docker/Dockerfile", "names no released qits/workspace")
 		_, err = seedProjectsWorkspaceImagePin(dockerfile)
-		seedWsRefused(t, err, "qits-projects-goservice's docker/Dockerfile")
+		seedWsRefused(t, err, "qits-projects-goservice's "+SeedProjectsWorkspaceImagePinsFile)
 	}
 	if got, err := seedWorkspaceImagePin(model.Workspaces, "ARG WORKSPACE_IMAGE=qits/workspace:7\n"); err != nil || got != "7" {
 		t.Errorf("pin = %q, %v", got, err)

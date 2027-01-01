@@ -116,15 +116,12 @@ func TestSeedSiblings(t *testing.T) {
 		_, err = seedWorkspaceImagePin(model.Workspaces, file)
 		return err
 	})
-	r.check(t, "workspace image pin", model.Projects, SeedProjectsWorkspaceImagePinsFile+" or "+SeedGoWorkspaceImageFile, func() error {
-		file, pinPath, err := seedReadProjectsWorkspacePinFile(r.b.State.RepoDir(model.Projects))
+	r.check(t, "workspace image pin", model.Projects, SeedProjectsWorkspaceImagePinsFile, func() error {
+		file, err := r.read(model.Projects, SeedProjectsWorkspaceImagePinsFile)
 		if err != nil {
 			return err
 		}
-		if pinPath == "" {
-			return errors.New("neither " + SeedProjectsWorkspaceImagePinsFile + " nor " + SeedGoWorkspaceImageFile + " exists")
-		}
-		_, err = seedProjectsWorkspaceImagePinAt(file, pinPath)
+		_, err = seedProjectsWorkspaceImagePin(file)
 		return err
 	})
 	r.check(t, "seed-qits-cli", "platform-access-monorepo", "docker/Dockerfile", r.qitsCli)
@@ -445,7 +442,7 @@ func (r *seedSibRun) pinnedReleases() error {
 				}
 			}
 		}
-		if _, err := r.s.seedImageBuildPlan(model.Release, tree, version); err != nil {
+		if _, err := r.s.seedPinnedImageBuildPlan(model.Release, tree, version); err != nil {
 			return err
 		}
 		modules, err := seedGoSeedModules(tree)

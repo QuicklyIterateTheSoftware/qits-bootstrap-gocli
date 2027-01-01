@@ -166,8 +166,8 @@ artifacts:
 }
 
 // A go-service declaring runtime-packages, runtime-dirs, version-var, and args uses the shared
-// Dockerfile (even if a transitional docker/Dockerfile still sits on disk) and produces the exact
-// --build-arg flags expected by internal/dsl/goservice/Dockerfile.
+// Dockerfile (even if a stray docker/Dockerfile sits on disk) and produces the exact --build-arg
+// flags expected by internal/dsl/goservice/Dockerfile.
 func TestSeedImageBuildGoServiceOptionsAndBuildArgs(t *testing.T) {
 	releaseRepo := seedReleaseRepoFixture(t)
 	repo := filepath.Join(t.TempDir(), "qits-githost-goservice")
@@ -304,9 +304,10 @@ artifacts:
 	}
 }
 
-// Transitional go-service with docker/Dockerfile on disk and no build: options falls back to the
-// repository's docker/Dockerfile.
-func TestSeedImageBuildTransitionalGoServiceFallsBackToRepoDockerfile(t *testing.T) {
+// A go-service without build.dockerfile ignores any stray docker/Dockerfile on disk and always
+// uses the shared go-service Dockerfile from qits-release-service (matching qits-release-service's
+// enforced rule from qits-3026).
+func TestSeedImageBuildGoServiceIgnoresStrayRepoDockerfile(t *testing.T) {
 	releaseRepo := seedReleaseRepoFixture(t)
 	repo := filepath.Join(t.TempDir(), "qits-artifacts-goservice")
 	writeSeedRepoFiles(t, repo, map[string]string{
@@ -322,13 +323,80 @@ artifacts:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Shared {
-		t.Fatal("expected Shared = false for transitional go-service with docker/Dockerfile")
+	if !plan.Shared {
+		t.Fatal("expected Shared = true even when a stray docker/Dockerfile exists on disk")
 	}
 	if len(plan.BuildArgs) != 0 {
 		t.Errorf("BuildArgs = %v, want empty", plan.BuildArgs)
 	}
-	seedWsContains(t, plan.Dockerfile, `ENTRYPOINT ["/work/repo-owned"]`)
+	seedWsContains(t, plan.Dockerfile, `ENTRYPOINT ["/work/service"]`)
+	if strings.Contains(plan.Dockerfile, `ENTRYPOINT ["/work/repo-owned"]`) {
+		t.Errorf("unexpected stray docker/Dockerfile content:\n%s", plan.Dockerfile)
+	}
+}
+
+// Historical pinned release tags (seed-image-release-pinned) still honor a pre-qits-3026
+// docker/Dockerfile committed at that tag when no shared go-service options are set, while
+// post-qits-3026 tags use the shared Dockerfile.
+func TestSeedImageBuildHistoricalPinnedTag(t *testing.T) {
+	releaseRepo := seedReleaseRepoFixture(t)
+
+	// Pre-qits-3026 tag of qits-release-service: docker/Dockerfile exists and no version-var.
+	preMigration := filepath.Join(t.TempDir(), "qits-release-service@pre")
+	writeSeedRepoFiles(t, preMigration, map[string]string{
+		"go.mod":            sampleGoModFixture,
+		"docker/Dockerfile": repoGoServiceDockerfileFixture,
+		graph.ReleasePath: `archetype: go-service
+artifacts:
+  - type: docker
+    name: qits/qits-release
+    sbom: .sbom/sbom.json
+    build:
+      args:
+        QITS_VERSION: "${VERSION}"
+`,
+	})
+	prePlan, err := seedHistoricalImageBuild(model.Release, preMigration, releaseRepo, "example.org", "2027.101.113048")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prePlan.Shared {
+		t.Fatal("expected Shared = false for pre-qits-3026 historical pinned tag with docker/Dockerfile")
+	}
+	if !reflect.DeepEqual(prePlan.BuildArgs, []string{"QITS_VERSION=2027.101.113048"}) {
+		t.Errorf("prePlan.BuildArgs = %v", prePlan.BuildArgs)
+	}
+	seedWsContains(t, prePlan.Dockerfile, `ENTRYPOINT ["/work/repo-owned"]`)
+
+	// Post-qits-3026 tag of qits-release-service: docker/Dockerfile deleted, version-var set.
+	postMigration := filepath.Join(t.TempDir(), "qits-release-service@post")
+	writeSeedRepoFiles(t, postMigration, map[string]string{
+		"go.mod":                    sampleGoModFixture,
+		SeedGoServiceDockerfilePath: sharedGoServiceDockerfileFixture,
+		graph.ReleasePath: `archetype: go-service
+artifacts:
+  - type: docker
+    name: qits/qits-release
+    sbom: .sbom/sbom.json
+    build:
+      version-var: qits.wohlben.eu/qits-release-service/internal/buildinfo.Version
+`,
+	})
+	postPlan, err := seedHistoricalImageBuild(model.Release, postMigration, releaseRepo, "example.org", "2027.101.120000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !postPlan.Shared {
+		t.Fatal("expected Shared = true for post-qits-3026 historical pinned tag")
+	}
+	wantPostArgs := []string{
+		"QITS_VERSION=2027.101.120000",
+		"QITS_VERSION_VAR=qits.wohlben.eu/qits-release-service/internal/buildinfo.Version",
+	}
+	if !reflect.DeepEqual(postPlan.BuildArgs, wantPostArgs) {
+		t.Errorf("postPlan.BuildArgs = %v, want %v", postPlan.BuildArgs, wantPostArgs)
+	}
+	seedWsContains(t, postPlan.Dockerfile, `ENTRYPOINT ["/work/service"]`)
 }
 
 // goSeedImage forwards the resolved --build-arg options from .config/qits/release.yml into the
