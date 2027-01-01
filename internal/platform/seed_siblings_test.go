@@ -112,7 +112,9 @@ func (s *seedSiblings) retired() error {
 	retired := map[string]bool{"qits-system-runner-daemon": true, "qits-runner-javalib": true,
 		"qits-eventstream-javalib": true, "qits-userflows-javalib": true,
 		// The Java bootstrap and its two libraries, retired by this Go port (qits-4295).
-		"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true}
+		"qits-bootstrap-cli": true, "qits-bootstrap-javalib": true, "qits-containers-javalib": true,
+		// qits-system, its Go runner and library, retired (qits-5922, qits-5346).
+		"qits-system-goservice": true, "qits-system-runner-godaemon": true, "qits-system-golib": true}
 	var read []string
 	for _, name := range s.estate.SourceRepos() {
 		if retired[model.Repo(name)] {

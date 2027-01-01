@@ -645,8 +645,15 @@ func TestPinnedVersionsTheRetiredJavaRunnerIsNoPartOfTheBoot(t *testing.T) {
 			}
 		}
 	}
-	if !model.IsExcludedFromBuild("qits-system-runner-godaemon") {
-		t.Error("qits-system-runner-godaemon is not excluded from the build")
+	for _, repository := range []string{"qits-system-goservice", "qits-system-runner-godaemon", "qits-system-golib"} {
+		if !model.IsExcludedFromBuild(repository) {
+			t.Errorf("%s is not excluded from the build", repository)
+		}
+		for _, name := range e.SourceRepos() {
+			if model.Repo(name) == repository {
+				t.Errorf("%s is a source repository", repository)
+			}
+		}
 	}
 }
 

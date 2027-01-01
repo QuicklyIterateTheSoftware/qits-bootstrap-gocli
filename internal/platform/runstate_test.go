@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/estate"
+	"qits.wohlben.eu/qits-bootstrap-gocli/internal/model"
 	"qits.wohlben.eu/qits-bootstrap-gocli/internal/platform"
 )
 
@@ -121,17 +122,19 @@ func TestRunStatePlatformRepos(t *testing.T) {
 				"\turl = ../qits-toggles-goservice.git\n",
 			platform: []string{"toggles-goservice", "nodes-control"},
 			sources:  []string{"toggles-goservice", "nodes-control", "bootstrap-gocli", "landing-app", "public-ingress-golib"}},
-		// Superseded repositories (qits-5922): read as long as the wrapper declares them, and
-		// never hosted. The cases around this one declare none, and clone none.
-		{name: "superseded repositories are read while they are declared",
+		// Retired qits-system repositories (qits-5922, qits-5346): skipped while the wrapper still
+		// declares them, excluded from both PlatformRepos and SourceRepos.
+		{name: "retired qits-system repositories are excluded from build and sources",
 			gitmodules: "[submodule \"qits-system-goservice\"]\n" +
 				"\tpath = components/qits-system/qits-system-goservice\n" +
 				"\turl = ../qits-system-goservice.git\n" +
 				"[submodule \"qits-system-golib\"]\n" +
 				"\tpath = components/qits-system/qits-system-golib\n" +
-				"\turl = ../qits-system-golib.git\n",
-			sources: []string{"bootstrap-gocli", "landing-app", "public-ingress-golib",
-				"system-goservice", "system-golib"}},
+				"\turl = ../qits-system-golib.git\n" +
+				"[submodule \"qits-system-runner-godaemon\"]\n" +
+				"\tpath = components/qits-system/qits-system-runner-godaemon\n" +
+				"\turl = ../qits-system-runner-godaemon.git\n",
+			sources: []string{"bootstrap-gocli", "landing-app", "public-ingress-golib"}},
 		// Defense-in-depth (qits-3743): an archived_ entry still present in .gitmodules is
 		// excluded from PlatformRepos and SourceRepos while normal repositories stay included.
 		{name: "archived repositories in gitmodules are excluded from the build list",
@@ -167,6 +170,19 @@ func TestRunStatePlatformRepos(t *testing.T) {
 	none.WrapperDir = filepath.Join(t.TempDir(), "no-wrapper-yet")
 	// A cold start before the wrapper phase.
 	runStateTestEqual(t, "PlatformRepos with no wrapper", none.PlatformRepos(), []string{})
+}
+
+func TestRunStateSupersededReposAreReadWhileDeclared(t *testing.T) {
+	saved := model.SupersededRepos
+	t.Cleanup(func() { model.SupersededRepos = saved })
+	model.SupersededRepos = []string{"example-superseded-goservice"}
+
+	state, _ := runStateTestDeclaring(t, "[submodule \"qits-example-superseded-goservice\"]\n"+
+		"\tpath = components/qits-example/qits-example-superseded-goservice\n"+
+		"\turl = ../qits-example-superseded-goservice.git\n")
+	runStateTestEqual(t, "PlatformRepos", state.PlatformRepos(), []string(nil))
+	runStateTestEqual(t, "SourceRepos", state.SourceRepos(),
+		[]string{"bootstrap-gocli", "landing-app", "public-ingress-golib", "example-superseded-goservice"})
 }
 
 // The old layout is read the same way, because it is read rather than derived.

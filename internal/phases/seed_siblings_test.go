@@ -488,14 +488,14 @@ func (r *seedSibRun) newestGoDaemon(name string) error {
 		r.b.State.RepoDir(name), "main")))
 }
 
-// mirrorNode is the node mirror at the release qits-system pins (qits-4827).
+// mirrorNode is the node mirror at the release nodes-control pins (qits-4827, qits-5922).
 func (r *seedSibRun) mirrorNode() error {
 	pins, err := r.s.mirrorNodePins(r.ctx)
 	if err != nil {
 		return err
 	}
 	if len(pins) == 0 {
-		return errors.New("qits-system pins no node mirror, so none was read")
+		return errors.New("nodes-control pins no node mirror, so none was read")
 	}
 	for _, version := range pins {
 		fmt.Println("        " + seedImage(SeedMirrorNodeImage, version) + " <- " + model.Repo(SeedMirrorNodeRepo))
